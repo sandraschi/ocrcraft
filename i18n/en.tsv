@@ -32,6 +32,8 @@
 @id	ui.action.run_ocr	Run OCR
 @id	ui.action.scan_page	Scan Page
 @id	ui.action.load_file	Load File
+@id	ui.action.browse_file	Browse...
+@id	ui.action.hot_folder	Run Hot Folder...
 @id	ui.action.rotate	Rotate 90
 @id	ui.action.split_spread	Split Spread
 @id	ui.action.clean_shadow	Clean Shadow
@@ -81,3 +83,4 @@
 @id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
 @id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
 @id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
+@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder

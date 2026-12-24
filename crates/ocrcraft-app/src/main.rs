@@ -43,6 +43,7 @@ struct OcrCraftApp {
     show_welcome_on_startup: bool,
     active_view: ActiveView,
     selected_engine: String,
+    selected_scan_mode: String,
     file_path_input: String,
     corpus_query: String,
     pages: Vec<PageCard>,
@@ -78,6 +79,7 @@ impl OcrCraftApp {
             show_welcome_on_startup: true,
             active_view: ActiveView::Workspace,
             selected_engine: "auto".to_string(),
+            selected_scan_mode: "document".to_string(),
             file_path_input: String::new(),
             corpus_query: String::new(),
             pages: Vec::new(),
@@ -247,7 +249,7 @@ impl OcrCraftApp {
             device_id: None,
             source: "default".to_string(),
             output_dir: None,
-            mode: "document".to_string(),
+            mode: self.selected_scan_mode.clone(),
             dpi: None,
         }) {
             Ok(CommandResult::ScanCapture(rep)) => {
@@ -438,7 +440,47 @@ impl eframe::App for OcrCraftApp {
 
             match self.active_view {
                 ActiveView::Workspace | ActiveView::BookScan => {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .button(self.catalog.tr("ui.action.browse_file"))
+                            .clicked()
+                        {
+                            if let Some(files) = rfd::FileDialog::new()
+                                .add_filter(
+                                    "Documents & Photos",
+                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
+                                )
+                                .pick_files()
+                            {
+                                for p in files {
+                                    self.add_page_from_path(&ctx, p);
+                                }
+                            }
+                        }
+                        if ui.button(self.catalog.tr("ui.action.hot_folder")).clicked() {
+                            if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                                match self.engine.dispatch(Command::BatchProcessFolder {
+                                    inbox_dir: folder.to_string_lossy().into_owned(),
+                                    output_dir: None,
+                                    engine: self.selected_engine.clone(),
+                                    create_searchable_pdf: true,
+                                    organize: true,
+                                    move_processed: true,
+                                }) {
+                                    Ok(CommandResult::Batch(rep)) => {
+                                        self.last_status = format!(
+                                            "Hot Folder: {} processed, {} failed, {} skipped -> {}",
+                                            rep.processed_count,
+                                            rep.failed_count,
+                                            rep.skipped_count,
+                                            rep.output_dir
+                                        );
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                        }
                         ui.text_edit_singleline(&mut self.file_path_input);
                         if ui.button(self.catalog.tr("ui.action.load_file")).clicked() {
                             let p = PathBuf::from(self.file_path_input.trim());
@@ -464,6 +506,23 @@ impl eframe::App for OcrCraftApp {
                                         &mut self.selected_engine,
                                         eng.to_string(),
                                         eng,
+                                    );
+                                }
+                            });
+                        egui::ComboBox::from_id_salt("scan_mode_select")
+                            .selected_text(&self.selected_scan_mode)
+                            .show_ui(ui, |ui| {
+                                for mode in [
+                                    "document",
+                                    "photo",
+                                    "slide",
+                                    "negative_color",
+                                    "negative_bw",
+                                ] {
+                                    ui.selectable_value(
+                                        &mut self.selected_scan_mode,
+                                        mode.to_string(),
+                                        mode,
                                     );
                                 }
                             });

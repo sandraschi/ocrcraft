@@ -32,6 +32,8 @@
 @id	ui.action.run_ocr	[!! Ruun OOCR !!]
 @id	ui.action.scan_page	[!! Scaan Paagee !!]
 @id	ui.action.load_file	[!! Looaad Fiilee !!]
+@id	ui.action.browse_file	[!! Broowsee... !!]
+@id	ui.action.hot_folder	[!! Ruun Hoot Foooldeer... !!]
 @id	ui.action.rotate	[!! Rootaatee 90 !!]
 @id	ui.action.split_spread	[!! Spliit Spreeaad !!]
 @id	ui.action.clean_shadow	[!! Cleeaan Shaadoow !!]
@@ -81,3 +83,4 @@
 @id	photo.split_bed	[!! Spliit flaatbeed phootoos !!]
 @id	photo.despeckle	[!! Deespeecklee phootoo !!]
 @id	photocraft.send	[!! Seend too PhootooCraaft !!]
+@id	batch.process_folder	[!! Ruun Hoot Foooldeer baatch !!]
