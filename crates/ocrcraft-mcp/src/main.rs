@@ -126,6 +126,26 @@ fn tool_input_schema(id: &str) -> Value {
             },
             "additionalProperties": false
         }),
+        "scan.escl_capabilities" => json!({
+            "type": "object",
+            "properties": {
+                "base_url": { "type": "string", "description": "Scanner HTTP/HTTPS base URL (e.g. http://192.168.1.50:8080)" }
+            },
+            "required": ["base_url"],
+            "additionalProperties": false
+        }),
+        "scan.escl_capture" => json!({
+            "type": "object",
+            "properties": {
+                "base_url": { "type": "string" },
+                "source": { "type": "string", "default": "default", "description": "flatbed or feeder" },
+                "dpi": { "type": "integer", "default": 300 },
+                "color_mode": { "type": "string", "default": "color", "description": "color, grayscale, negative_color, or negative_bw" },
+                "output_dir": { "type": "string" }
+            },
+            "required": ["base_url"],
+            "additionalProperties": false
+        }),
         "image.rotate" => json!({
             "type": "object",
             "properties": {
@@ -211,6 +231,32 @@ fn tool_input_schema(id: &str) -> Value {
                 }
             },
             "required": ["path", "output_path", "plan"],
+            "additionalProperties": false
+        }),
+        "pdf.redact" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "output_path": { "type": "string" },
+                "redactions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "page_index": { "type": "integer" },
+                            "rect": {
+                                "type": "array",
+                                "items": { "type": "number" },
+                                "minItems": 4,
+                                "maxItems": 4
+                            }
+                        },
+                        "required": ["page_index", "rect"],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": ["path", "output_path", "redactions"],
             "additionalProperties": false
         }),
         "export.docx" | "export.rtf" => json!({
@@ -621,7 +667,7 @@ mod tests {
         let tools = list["result"]["tools"]
             .as_array()
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
-        assert_eq!(tools.len(), 30);
+        assert_eq!(tools.len(), 33);
         let batch = tools
             .iter()
             .find(|t| t["name"] == "batch.process_folder")
@@ -672,7 +718,11 @@ mod tests {
                     .get("items")
                     .cloned()
                     .unwrap_or_else(|| json!({"type": "string"}));
-                json!([synthesize_from_schema(&item_schema)])
+                let count = schema.get("minItems").and_then(Value::as_u64).unwrap_or(1) as usize;
+                let items: Vec<Value> = (0..count)
+                    .map(|_| synthesize_from_schema(&item_schema))
+                    .collect();
+                Value::Array(items)
             }
             "object" => {
                 let mut map = serde_json::Map::new();

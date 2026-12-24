@@ -1,0 +1,387 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::CoreError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EsclCapabilities {
+    pub base_url: String,
+    pub make_and_model: String,
+    pub serial_number: Option<String>,
+    pub has_platen: bool,
+    pub has_adf: bool,
+    pub supported_formats: Vec<String>,
+    pub supported_dpis: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EsclCaptureReport {
+    pub base_url: String,
+    pub source: String,
+    pub dpi: u32,
+    pub color_mode: String,
+    pub output_path: String,
+    pub size_bytes: usize,
+    pub warnings: Vec<String>,
+}
+
+fn validate_escl_base_url(raw: &str) -> Result<String, CoreError> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() || !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err(CoreError::InvalidParameter(
+            "base_url must start with http:// or https:// (e.g. http://192.168.1.50:8080)"
+                .to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn extract_xml_tag_text(xml: &str, local_name: &str) -> Option<String> {
+    let open_plain = format!("<{local_name}>");
+    let open_ns = format!(":{local_name}>");
+    let close_plain = format!("</{local_name}>");
+    let close_ns = format!(":{local_name}>");
+
+    let start_pos = xml
+        .find(&open_plain)
+        .map(|i| i + open_plain.len())
+        .or_else(|| xml.find(&open_ns).map(|i| i + open_ns.len()))?;
+    let rest = &xml[start_pos..];
+    let end_rel = rest.find(&close_plain).or_else(|| {
+        rest.find("</").and_then(|c| {
+            let tail = &rest[c..];
+            tail.find(&close_ns).map(|_| c)
+        })
+    })?;
+    let val = rest[..end_rel].trim();
+    if val.is_empty() {
+        None
+    } else {
+        Some(val.to_string())
+    }
+}
+
+fn extract_all_xml_tag_texts(xml: &str, local_name: &str) -> Vec<String> {
+    let mut results = Vec::new();
+    let needle = format!("{local_name}>");
+    let mut cursor = 0usize;
+    while let Some(rel) = xml[cursor..].find(&needle) {
+        let abs = cursor + rel;
+        let is_tag_start =
+            abs > 0 && (xml.as_bytes()[abs - 1] == b'<' || xml.as_bytes()[abs - 1] == b':');
+        let is_closing = xml[..abs]
+            .rfind('<')
+            .is_some_and(|lt| xml.as_bytes().get(lt + 1) == Some(&b'/'));
+        let content_start = abs + needle.len();
+        if !is_closing && is_tag_start {
+            if let Some(close_rel) = xml[content_start..].find("</") {
+                let val = xml[content_start..content_start + close_rel].trim();
+                if !val.is_empty() && !results.iter().any(|x| x == val) {
+                    results.push(val.to_string());
+                }
+                cursor = content_start + close_rel + 2;
+                continue;
+            }
+        }
+        cursor = content_start;
+    }
+    results
+}
+
+pub fn parse_escl_capabilities(base_url: &str, xml: &str) -> EsclCapabilities {
+    let make_and_model = extract_xml_tag_text(xml, "MakeAndModel")
+        .unwrap_or_else(|| "Unknown eSCL Scanner".to_string());
+    let serial_number = extract_xml_tag_text(xml, "SerialNumber");
+    let has_platen = xml.contains("Platen");
+    let has_adf = xml.contains("Adf");
+    let supported_formats = extract_all_xml_tag_texts(xml, "DocumentFormat");
+    let mut supported_dpis: Vec<u32> = extract_all_xml_tag_texts(xml, "XResolution")
+        .into_iter()
+        .filter_map(|s| s.parse::<u32>().ok())
+        .collect();
+    supported_dpis.sort_unstable();
+    supported_dpis.dedup();
+
+    EsclCapabilities {
+        base_url: base_url.to_string(),
+        make_and_model,
+        serial_number,
+        has_platen,
+        has_adf,
+        supported_formats,
+        supported_dpis,
+    }
+}
+
+pub fn build_escl_scan_settings_xml(
+    source: &str,
+    dpi: u32,
+    color_mode: &str,
+    mime: &str,
+) -> String {
+    let input_source = match source.trim().to_ascii_lowercase().as_str() {
+        "feeder" | "adf" => "Feeder",
+        _ => "Platen",
+    };
+    let escl_color = match color_mode.trim().to_ascii_lowercase().as_str() {
+        "grayscale" | "gray" | "bw" | "negative_bw" => "Grayscale8",
+        _ => "RGB24",
+    };
+    let clamped_dpi = dpi.clamp(75, 4800);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+  <pwg:Version>2.0</pwg:Version>
+  <scan:Intent>Document</scan:Intent>
+  <pwg:InputSource>{input_source}</pwg:InputSource>
+  <scan:ColorMode>{escl_color}</scan:ColorMode>
+  <scan:XResolution>{clamped_dpi}</scan:XResolution>
+  <scan:YResolution>{clamped_dpi}</scan:YResolution>
+  <pwg:DocumentFormat>{mime}</pwg:DocumentFormat>
+</scan:ScanSettings>"#
+    )
+}
+
+/// Query an AirScan / eSCL network scanner's capabilities over HTTP/HTTPS.
+pub fn fetch_escl_capabilities(base_url: &str) -> Result<EsclCapabilities, CoreError> {
+    let clean = validate_escl_base_url(base_url)?;
+    let url = format!("{clean}/eSCL/ScannerCapabilities");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(10))
+        .build();
+    let resp = agent
+        .get(&url)
+        .call()
+        .map_err(|e| CoreError::Processing(format!("eSCL capabilities GET failed: {e}")))?;
+    let xml = resp
+        .into_string()
+        .map_err(|e| CoreError::Processing(format!("eSCL capabilities body read failed: {e}")))?;
+    Ok(parse_escl_capabilities(&clean, &xml))
+}
+
+fn allocate_unique_escl_file(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let mut counter: u32 = 1;
+    loop {
+        let name = if counter == 1 {
+            format!("{stem}.{ext}")
+        } else {
+            format!("{stem}_{counter}.{ext}")
+        };
+        let cand = dir.join(name);
+        if !cand.exists() {
+            return cand;
+        }
+        counter = counter.saturating_add(1);
+    }
+}
+
+/// Trigger a scan job on an AirScan / eSCL network scanner and download the scanned image.
+pub fn capture_escl_scan(
+    base_url: &str,
+    source: &str,
+    dpi: u32,
+    color_mode: &str,
+    output_dir: Option<&str>,
+) -> Result<EsclCaptureReport, CoreError> {
+    let clean = validate_escl_base_url(base_url)?;
+    let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            if raw.contains("..") {
+                return Err(CoreError::InvalidParameter(
+                    "output_dir must not contain '..'".to_string(),
+                ));
+            }
+            PathBuf::from(raw)
+        }
+        None => {
+            let base = std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| std::env::temp_dir());
+            base.join("ocrcraft").join("scans")
+        }
+    };
+    std::fs::create_dir_all(&dest_dir)
+        .map_err(|e| CoreError::Processing(format!("failed creating scan dir: {e}")))?;
+
+    let mime = "image/jpeg";
+    let settings_xml = build_escl_scan_settings_xml(source, dpi, color_mode, mime);
+    let jobs_url = format!("{clean}/eSCL/ScanJobs");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(60))
+        .build();
+
+    let post_resp = agent
+        .post(&jobs_url)
+        .set("Content-Type", "text/xml")
+        .send_string(&settings_xml)
+        .map_err(|e| CoreError::Processing(format!("eSCL ScanJobs POST failed: {e}")))?;
+
+    let location = post_resp
+        .header("Location")
+        .ok_or_else(|| {
+            CoreError::Processing("eSCL ScanJobs response missing Location header".to_string())
+        })?
+        .trim()
+        .to_string();
+
+    let doc_url = if location.starts_with("http://") || location.starts_with("https://") {
+        format!("{}/NextDocument", location.trim_end_matches('/'))
+    } else {
+        format!("{}/{}/NextDocument", clean, location.trim_matches('/'))
+    };
+
+    let doc_resp = agent
+        .get(&doc_url)
+        .call()
+        .map_err(|e| CoreError::Processing(format!("eSCL NextDocument GET failed: {e}")))?;
+
+    let content_type = doc_resp.content_type().to_ascii_lowercase();
+    let ext = if content_type.contains("png") {
+        "png"
+    } else if content_type.contains("pdf") {
+        "pdf"
+    } else {
+        "jpg"
+    };
+
+    let mut bytes = Vec::new();
+    use std::io::Read as _;
+    doc_resp
+        .into_reader()
+        .take(100 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| CoreError::Processing(format!("eSCL document read failed: {e}")))?;
+
+    if bytes.is_empty() {
+        return Err(CoreError::Processing(
+            "eSCL scanner returned an empty document".to_string(),
+        ));
+    }
+
+    let stamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
+    let out_path = allocate_unique_escl_file(&dest_dir, &format!("escl_{stamp}"), ext);
+    std::fs::write(&out_path, &bytes)
+        .map_err(|e| CoreError::Processing(format!("failed writing eSCL scan: {e}")))?;
+
+    let mut warnings = Vec::new();
+    let mut final_path = out_path.to_string_lossy().into_owned();
+    let mode_low = color_mode.trim().to_ascii_lowercase();
+    if mode_low == "negative_color" {
+        match crate::photo::invert_negative(&final_path, "c41", 1.0) {
+            Ok(inv) => final_path = inv.output_path,
+            Err(err) => warnings.push(format!("C-41 negative inversion failed: {err}")),
+        }
+    } else if mode_low == "negative_bw" {
+        match crate::photo::invert_negative(&final_path, "bw", 1.0) {
+            Ok(inv) => final_path = inv.output_path,
+            Err(err) => warnings.push(format!("B&W negative inversion failed: {err}")),
+        }
+    }
+
+    Ok(EsclCaptureReport {
+        base_url: clean,
+        source: source.to_string(),
+        dpi: dpi.clamp(75, 4800),
+        color_mode: color_mode.to_string(),
+        output_path: final_path,
+        size_bytes: bytes.len(),
+        warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn parse_escl_capabilities_extracts_model_sources_and_dpis() {
+        let sample_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+  <pwg:MakeAndModel>Canon LiDE 400 AirScan</pwg:MakeAndModel>
+  <pwg:SerialNumber>SN-12345</pwg:SerialNumber>
+  <scan:Platen>
+    <scan:PlatenInputCaps>
+      <scan:DocumentFormats>
+        <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+        <pwg:DocumentFormat>image/png</pwg:DocumentFormat>
+      </scan:DocumentFormats>
+      <scan:DiscreteResolutions>
+        <scan:DiscreteResolution><scan:XResolution>300</scan:XResolution></scan:DiscreteResolution>
+        <scan:DiscreteResolution><scan:XResolution>600</scan:XResolution></scan:DiscreteResolution>
+      </scan:DiscreteResolutions>
+    </scan:PlatenInputCaps>
+  </scan:Platen>
+</scan:ScannerCapabilities>"#;
+        let caps = parse_escl_capabilities("http://127.0.0.1:8080", sample_xml);
+        assert_eq!(caps.make_and_model, "Canon LiDE 400 AirScan");
+        assert_eq!(caps.serial_number.as_deref(), Some("SN-12345"));
+        assert!(caps.has_platen);
+        assert!(!caps.has_adf);
+        assert_eq!(caps.supported_dpis, vec![300, 600]);
+        assert!(caps.supported_formats.iter().any(|f| f == "image/png"));
+    }
+
+    #[test]
+    fn escl_capabilities_and_capture_work_against_local_mock_scanner() -> Result<(), CoreError> {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| CoreError::Processing(format!("bind failed: {e}")))?;
+        let addr = listener
+            .local_addr()
+            .map_err(|e| CoreError::Processing(format!("local_addr failed: {e}")))?;
+        let base_url = format!("http://{addr}");
+
+        let server = std::thread::spawn(move || {
+            for _ in 0..3 {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if req.starts_with("GET /eSCL/ScannerCapabilities") {
+                        let body = "<ScannerCapabilities><MakeAndModel>Mock AirScan</MakeAndModel><Platen><XResolution>300</XResolution></Platen></ScannerCapabilities>";
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                    } else if req.starts_with("POST /eSCL/ScanJobs") {
+                        let resp = "HTTP/1.1 201 Created\r\nLocation: /eSCL/ScanJobs/42\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        let _ = stream.write_all(resp.as_bytes());
+                    } else if req.starts_with("GET /eSCL/ScanJobs/42/NextDocument") {
+                        let body = b"\xFF\xD8\xFF\xE0FAKEJPEGDATA\xFF\xD9";
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = stream.write_all(header.as_bytes());
+                        let _ = stream.write_all(body);
+                    }
+                }
+            }
+        });
+
+        let caps = fetch_escl_capabilities(&base_url)?;
+        assert_eq!(caps.make_and_model, "Mock AirScan");
+        assert!(caps.has_platen);
+
+        let dir = std::env::temp_dir().join(format!("ocrcraft_escl_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rep = capture_escl_scan(
+            &base_url,
+            "flatbed",
+            300,
+            "color",
+            Some(&dir.to_string_lossy()),
+        )?;
+        assert!(Path::new(&rep.output_path).is_file());
+        assert!(rep.size_bytes > 10);
+
+        let _ = server.join();
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

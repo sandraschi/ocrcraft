@@ -773,7 +773,179 @@ impl eframe::App for OcrCraftApp {
             ui.separator();
 
             match self.active_view {
-                ActiveView::Workspace | ActiveView::BookScan => {
+                ActiveView::BookScan => {
+                    let total_pages = self.pages.len();
+                    let selected_count = self.pages.iter().filter(|p| p.selected).count();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(self.catalog.tr("ui.welcome.card_book"));
+                        ui.separator();
+                        ui.small(format!(
+                            "{}: {} ({} selected)",
+                            self.catalog.tr("ui.pages.header"),
+                            total_pages,
+                            selected_count
+                        ));
+                        ui.separator();
+                        if ui
+                            .button(self.catalog.tr("ui.action.browse_file"))
+                            .clicked()
+                        {
+                            if let Some(files) = rfd::FileDialog::new()
+                                .add_filter(
+                                    "Book Scans & PDFs",
+                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
+                                )
+                                .pick_files()
+                            {
+                                for p in files {
+                                    self.add_page_from_path(&ctx, p);
+                                }
+                            }
+                        }
+                        if ui
+                            .button(self.catalog.tr("ui.action.export_multi_pdf"))
+                            .clicked()
+                        {
+                            self.spawn_multi_searchable_pdf();
+                        }
+                        if ui
+                            .button(self.catalog.tr("ui.action.export_epub"))
+                            .clicked()
+                            && !self.pages.is_empty()
+                        {
+                            let chapters: Vec<EpubChapter> = self
+                                .pages
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, p)| selected_count == 0 || p.selected)
+                                .map(|(i, p)| EpubChapter {
+                                    title: format!("Page {} - {}", i + 1, p.label),
+                                    text: p.ocr_text.clone(),
+                                })
+                                .collect();
+                            let base = self
+                                .pages
+                                .first()
+                                .and_then(|p| p.file_path.as_ref())
+                                .map(|p| p.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "book".to_string());
+                            let out = format!("{base}_book.epub");
+                            match self.engine.dispatch(Command::ExportEpub {
+                                title: self
+                                    .pages
+                                    .first()
+                                    .map_or_else(|| "Book".to_string(), |p| p.label.clone()),
+                                author: "OCRCraft".to_string(),
+                                chapters,
+                                output_path: out,
+                            }) {
+                                Ok(CommandResult::Export(rep)) => {
+                                    self.last_status =
+                                        format!("Book EPUB exported -> {}", rep.output_path);
+                                }
+                                Err(err) => self.last_status = err.to_string(),
+                                Ok(_) => {}
+                            }
+                        }
+                    });
+                    ui.separator();
+
+                    if self.active_page_idx < self.pages.len() {
+                        let page_path = self.pages[self.active_page_idx]
+                            .file_path
+                            .as_ref()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| self.pages[self.active_page_idx].label.clone());
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button(self.catalog.tr("ui.action.run_ocr")).clicked() {
+                                self.spawn_ocr_active_page();
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.split_spread"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::ImageSplitSpread {
+                                    path: page_path.clone(),
+                                    gutter_search_ratio: 0.2,
+                                    trim_margin_px: 4,
+                                }) {
+                                    Ok(CommandResult::SplitSpread(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.left_path),
+                                        );
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.right_path),
+                                        );
+                                        self.last_status = format!(
+                                            "Book spread split at x={} -> left/right added",
+                                            rep.split_x
+                                        );
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.clean_shadow"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::ImageCleanShadow {
+                                    path: page_path.clone(),
+                                    radius: 12,
+                                }) {
+                                    Ok(CommandResult::CleanShadow(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.last_status =
+                                            format!("Shadow cleaned -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui.button(self.catalog.tr("ui.action.rotate")).clicked() {
+                                match self.engine.dispatch(Command::ImageRotate {
+                                    path: page_path,
+                                    degrees: 90,
+                                }) {
+                                    Ok(CommandResult::Rotate(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.last_status =
+                                            format!("Rotated 90 -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                        });
+                        ui.separator();
+                        ui.columns(2, |cols| {
+                            if let Some(tex) = &self.pages[self.active_page_idx].texture {
+                                egui::ScrollArea::both().id_salt("book_img_scroll").show(
+                                    &mut cols[0],
+                                    |ui| {
+                                        ui.add(egui::Image::new(tex).shrink_to_fit());
+                                    },
+                                );
+                            }
+                            cols[1].add(
+                                egui::TextEdit::multiline(
+                                    &mut self.pages[self.active_page_idx].ocr_text,
+                                )
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(20),
+                            );
+                        });
+                    }
+                }
+                ActiveView::Workspace => {
                     ui.horizontal_wrapped(|ui| {
                         if ui
                             .button(self.catalog.tr("ui.action.browse_file"))

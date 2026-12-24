@@ -11,6 +11,7 @@
 pub mod batch;
 pub mod corpus;
 pub mod diff;
+pub mod escl;
 pub mod export;
 pub mod imaging;
 pub mod ocr_http;
@@ -29,6 +30,9 @@ use thiserror::Error;
 use crate::batch::{process_hot_folder, BatchReport};
 use crate::corpus::{CorpusDocument, CorpusStore};
 use crate::diff::{compare_texts, DiffReport};
+use crate::escl::{
+    capture_escl_scan, fetch_escl_capabilities, EsclCapabilities, EsclCaptureReport,
+};
 use crate::export::{export_docx, export_epub, export_rtf, export_xlsx, EpubChapter, ExportReport};
 use crate::imaging::{
     is_blank_page, remove_gutter_shadow, rotate_image, split_facing_pages, BlankPageReport,
@@ -42,8 +46,9 @@ use crate::organizer::{
     classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
 };
 use crate::pdf::{
-    create_multipage_searchable_pdf, inspect_pdf, rasterize_pdf_pages, transform_pdf,
-    PdfInspectReport, PdfPageOp, PdfTransformReport, SearchablePageInput, SearchablePdfReport,
+    create_multipage_searchable_pdf, inspect_pdf, rasterize_pdf_pages, redact_pdf, transform_pdf,
+    PdfInspectReport, PdfPageOp, PdfRedactReport, PdfRedactionBox, PdfTransformReport,
+    SearchablePageInput, SearchablePdfReport,
 };
 use crate::photo::{
     despeckle_photo, invert_negative, send_to_photocraft, split_bed_photos, BedSplitReport,
@@ -134,6 +139,20 @@ pub enum Command {
         #[serde(default)]
         dpi: Option<u32>,
     },
+    #[serde(rename = "scan.escl_capabilities")]
+    ScanEsclCapabilities { base_url: String },
+    #[serde(rename = "scan.escl_capture")]
+    ScanEsclCapture {
+        base_url: String,
+        #[serde(default = "default_scan_source")]
+        source: String,
+        #[serde(default = "default_escl_dpi")]
+        dpi: u32,
+        #[serde(default = "default_escl_color")]
+        color_mode: String,
+        #[serde(default)]
+        output_dir: Option<String>,
+    },
     #[serde(rename = "image.rotate")]
     ImageRotate { path: String, degrees: u16 },
     #[serde(rename = "image.split_spread")]
@@ -177,6 +196,12 @@ pub enum Command {
         path: String,
         output_path: String,
         plan: Vec<PdfPageOp>,
+    },
+    #[serde(rename = "pdf.redact")]
+    PdfRedact {
+        path: String,
+        output_path: String,
+        redactions: Vec<PdfRedactionBox>,
     },
     #[serde(rename = "export.docx")]
     ExportDocx {
@@ -278,6 +303,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_escl_dpi() -> u32 {
+    300
+}
+
+fn default_escl_color() -> String {
+    "color".to_string()
+}
+
 fn default_scan_mode() -> String {
     "document".to_string()
 }
@@ -363,6 +396,8 @@ pub enum CommandResult {
     },
     Scanners(ScannerInventory),
     ScanCapture(ScanCaptureReport),
+    EsclCapabilities(EsclCapabilities),
+    EsclCapture(EsclCaptureReport),
     Rotate(RotateReport),
     SplitSpread(SplitSpreadReport),
     CleanShadow(CleanShadowReport),
@@ -370,6 +405,7 @@ pub enum CommandResult {
     SearchablePdf(SearchablePdfReport),
     PdfInspect(PdfInspectReport),
     PdfTransform(PdfTransformReport),
+    PdfRedact(PdfRedactReport),
     Export(ExportReport),
     Classification(ClassificationReport),
     Organized(FileOrganizeReport),
@@ -422,6 +458,16 @@ pub fn command_catalog() -> Vec<CommandSpec> {
             description: "Capture a scan from a connected flatbed or feeder scanner".to_string(),
         },
         CommandSpec {
+            id: "scan.escl_capabilities".to_string(),
+            description: "Query capabilities of an AirScan / eSCL network scanner over HTTP"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "scan.escl_capture".to_string(),
+            description: "Capture a scan over HTTP from an AirScan / eSCL network scanner"
+                .to_string(),
+        },
+        CommandSpec {
             id: "image.rotate".to_string(),
             description: "Rotate a scanned page image by 90, 180, or 270 degrees".to_string(),
         },
@@ -456,6 +502,12 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         CommandSpec {
             id: "pdf.transform".to_string(),
             description: "Reorder, drop, and rotate pages in a PDF".to_string(),
+        },
+        CommandSpec {
+            id: "pdf.redact".to_string(),
+            description:
+                "Irreversibly burn solid black redaction boxes into PDF pages and strip hidden text"
+                    .to_string(),
         },
         CommandSpec {
             id: "export.docx".to_string(),
@@ -838,6 +890,22 @@ impl OcrCraftEngine {
                 &mode,
                 dpi,
             )?)),
+            Command::ScanEsclCapabilities { base_url } => Ok(CommandResult::EsclCapabilities(
+                fetch_escl_capabilities(&base_url)?,
+            )),
+            Command::ScanEsclCapture {
+                base_url,
+                source,
+                dpi,
+                color_mode,
+                output_dir,
+            } => Ok(CommandResult::EsclCapture(capture_escl_scan(
+                &base_url,
+                &source,
+                dpi,
+                &color_mode,
+                output_dir.as_deref(),
+            )?)),
             Command::ImageRotate { path, degrees } => {
                 Ok(CommandResult::Rotate(rotate_image(&path, degrees)?))
             }
@@ -948,6 +1016,15 @@ impl OcrCraftEngine {
                 &path,
                 &output_path,
                 &plan,
+            )?)),
+            Command::PdfRedact {
+                path,
+                output_path,
+                redactions,
+            } => Ok(CommandResult::PdfRedact(redact_pdf(
+                &path,
+                &output_path,
+                &redactions,
             )?)),
             Command::ExportDocx {
                 text,
@@ -1328,9 +1405,9 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_thirty_commands() {
+    fn command_catalog_has_all_thirty_three_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 30);
+        assert_eq!(cat.len(), 33);
     }
 
     #[test]

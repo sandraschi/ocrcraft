@@ -15,6 +15,8 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `corpus.list` | List registered documents in the Corpus Depot |
 | `scan.list` | List connected WIA/TWAIN/eSCL scanners |
 | `scan.capture` | Capture a scan from a connected flatbed or feeder scanner |
+| `scan.escl_capabilities` | Query capabilities of an AirScan / eSCL network scanner over HTTP |
+| `scan.escl_capture` | Capture a scan over HTTP from an AirScan / eSCL network scanner |
 | `image.rotate` | Rotate a scanned page image by 90, 180, or 270 degrees |
 | `image.split_spread` | Split a two-page book spread along the center spine gutter |
 | `image.clean_shadow` | Normalize uneven book-spine lighting and gutter shadows |
@@ -23,6 +25,7 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `pdf.create_searchable_batch` | Run OCR on multiple images or PDFs in order and combine them into one searchable PDF |
 | `pdf.inspect` | Inspect a PDF and return page count, rotations, and text previews |
 | `pdf.transform` | Reorder, drop, and rotate pages in a PDF |
+| `pdf.redact` | Irreversibly burn solid black redaction boxes into PDF pages and strip hidden text |
 | `export.docx` | Export OCR text and Markdown tables to a Word .docx file |
 | `export.rtf` | Export OCR text and Markdown tables to a Rich Text Format .rtf file |
 | `export.xlsx` | Export OCR tables or structured lines to an Excel .xlsx workbook |

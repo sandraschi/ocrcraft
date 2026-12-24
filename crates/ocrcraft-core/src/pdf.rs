@@ -45,6 +45,22 @@ pub struct PdfTransformReport {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfRedactionBox {
+    pub page_index: usize,
+    /// Normalized [x0, y0, x1, y1] in 0.0..=1.0 from top-left.
+    pub rect: [f32; 4],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfRedactReport {
+    pub source_path: String,
+    pub output_path: String,
+    pub page_count: usize,
+    pub redactions_applied: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchablePdfReport {
     pub source_path: String,
     pub output_path: String,
@@ -847,6 +863,108 @@ pub fn rasterize_pdf_pages(
     Ok(rendered)
 }
 
+/// Irreversibly redact regions of a PDF by rasterizing pages at 150 DPI via `hayro`,
+/// burning solid black pixels over each normalized `[x0, y0, x1, y1]` box, and writing
+/// a fresh PDF with zero surviving hidden text underneath.
+pub fn redact_pdf(
+    path_str: &str,
+    output_path: &str,
+    redactions: &[PdfRedactionBox],
+) -> Result<PdfRedactReport, CoreError> {
+    let src = check_safe_path(path_str)?;
+    if !src.is_file() {
+        return Err(CoreError::NotFound(format!("pdf not found: {path_str}")));
+    }
+    if redactions.is_empty() {
+        return Err(CoreError::InvalidParameter(
+            "at least one redaction box is required".to_string(),
+        ));
+    }
+    let out = check_safe_path(output_path)?;
+
+    let temp_dir = std::env::temp_dir().join(format!(
+        "ocrcraft_redact_{}_{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let page_pngs = rasterize_pdf_pages(path_str, 150.0, &temp_dir)?;
+    let page_count = page_pngs.len();
+
+    for box_item in redactions {
+        if box_item.page_index >= page_count {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(CoreError::InvalidParameter(format!(
+                "redaction page_index {} out of range (document has {} pages)",
+                box_item.page_index, page_count
+            )));
+        }
+        let [x0, y0, x1, y1] = box_item.rect;
+        if !(0.0..=1.0).contains(&x0)
+            || !(0.0..=1.0).contains(&y0)
+            || !(0.0..=1.0).contains(&x1)
+            || !(0.0..=1.0).contains(&y1)
+            || x1 <= x0
+            || y1 <= y0
+        {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(CoreError::InvalidParameter(
+                "redaction rect must be normalized [x0, y0, x1, y1] with 0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0".to_string(),
+            ));
+        }
+    }
+
+    let mut applied = 0usize;
+    for (p_idx, png_path) in page_pngs.iter().enumerate() {
+        let page_boxes: Vec<&PdfRedactionBox> = redactions
+            .iter()
+            .filter(|r| r.page_index == p_idx)
+            .collect();
+        if page_boxes.is_empty() {
+            continue;
+        }
+        let mut rgb = image::open(png_path)
+            .map_err(|e| CoreError::Processing(format!("failed opening rasterized page: {e}")))?
+            .to_rgb8();
+        let (w, h) = rgb.dimensions();
+        for r in page_boxes {
+            let px0 = ((r.rect[0] * w as f32).floor() as u32).min(w);
+            let py0 = ((r.rect[1] * h as f32).floor() as u32).min(h);
+            let px1 = ((r.rect[2] * w as f32).ceil() as u32).min(w);
+            let py1 = ((r.rect[3] * h as f32).ceil() as u32).min(h);
+            for y in py0..py1 {
+                for x in px0..px1 {
+                    rgb.put_pixel(x, y, image::Rgb([0, 0, 0]));
+                }
+            }
+            applied += 1;
+        }
+        save_png_preserving_dpi(
+            &image::DynamicImage::ImageRgb8(rgb),
+            png_path,
+            Some((150.0, 150.0)),
+        )?;
+    }
+
+    let page_inputs: Vec<SearchablePageInput> = page_pngs
+        .iter()
+        .map(|p| SearchablePageInput {
+            image_path: p.clone(),
+            words: Vec::new(),
+            fallback_text: String::new(),
+        })
+        .collect();
+    let res = create_multipage_searchable_pdf(&page_inputs, &out.to_string_lossy());
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    let rep = res?;
+
+    Ok(PdfRedactReport {
+        source_path: src.to_string_lossy().into_owned(),
+        output_path: rep.output_path,
+        page_count: rep.page_count,
+        redactions_applied: applied,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1021,6 +1139,57 @@ mod tests {
             rep.width_pt,
             rep.height_pt
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn redact_pdf_burns_black_pixels_and_strips_hidden_text() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_redact_t_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("white.png");
+        let src_pdf = dir.join("secret.pdf");
+        let out_pdf = dir.join("redacted.pdf");
+
+        assert!(RgbImage::from_pixel(200, 200, Rgb([255, 255, 255]))
+            .save(&img_p)
+            .is_ok());
+        create_searchable_pdf(
+            &img_p.to_string_lossy(),
+            &src_pdf.to_string_lossy(),
+            &[],
+            "TOP SECRET IBAN AT611904300234573201",
+        )?;
+
+        let rep = redact_pdf(
+            &src_pdf.to_string_lossy(),
+            &out_pdf.to_string_lossy(),
+            &[PdfRedactionBox {
+                page_index: 0,
+                rect: [0.25, 0.25, 0.75, 0.75],
+            }],
+        )?;
+        assert_eq!(rep.page_count, 1);
+        assert_eq!(rep.redactions_applied, 1);
+
+        // Hidden text MUST be completely gone from the redacted PDF
+        let insp = inspect_pdf(&out_pdf.to_string_lossy())?;
+        assert!(!insp.pages[0].text_preview.contains("SECRET"));
+        assert_eq!(insp.pages[0].char_count, 0);
+
+        // Rasterized center pixel MUST be solid black (0, 0, 0) while corner stays white
+        let check_dir = dir.join("check");
+        let rendered = rasterize_pdf_pages(&out_pdf.to_string_lossy(), 150.0, &check_dir)?;
+        let img = image::open(&rendered[0])
+            .map_err(|e| CoreError::Processing(e.to_string()))?
+            .to_rgb8();
+        let (w, h) = img.dimensions();
+        let center = img.get_pixel(w / 2, h / 2);
+        let corner = img.get_pixel(4, 4);
+        assert!(center[0] < 10 && center[1] < 10 && center[2] < 10);
+        assert!(corner[0] > 240 && corner[1] > 240 && corner[2] > 240);
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
