@@ -83,11 +83,43 @@ pub struct ScanCaptureReport {
     pub device_id: String,
     pub source: String,
     pub mode: String,
+    pub duplex: bool,
+    pub duplex_supported: Option<bool>,
     pub requested_dpi: Option<u32>,
     pub actual_dpi: Option<u32>,
     pub output_dir: String,
     pub files: Vec<String>,
     pub warnings: Vec<String>,
+}
+
+/// Interleave odd and even page paths from a manual duplex scan on a simplex feeder.
+/// When `reverse_even` is true (standard face-up stack flip), `even_paths` is reversed
+/// so `[p1, p3, p5]` + `[p6, p4, p2]` becomes `[p1, p2, p3, p4, p5, p6]`.
+pub fn interleave_duplex_pages(
+    odd_paths: &[String],
+    even_paths: &[String],
+    reverse_even: bool,
+) -> Result<Vec<String>, CoreError> {
+    if odd_paths.is_empty() && even_paths.is_empty() {
+        return Err(CoreError::InvalidParameter(
+            "odd_paths and even_paths cannot both be empty".to_string(),
+        ));
+    }
+    let mut evens: Vec<String> = even_paths.to_vec();
+    if reverse_even {
+        evens.reverse();
+    }
+    let max_len = odd_paths.len().max(evens.len());
+    let mut out = Vec::with_capacity(odd_paths.len() + evens.len());
+    for i in 0..max_len {
+        if let Some(o) = odd_paths.get(i) {
+            out.push(o.clone());
+        }
+        if let Some(e) = evens.get(i) {
+            out.push(e.clone());
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(target_os = "windows")]
@@ -97,6 +129,7 @@ pub fn capture_scan(
     output_dir: Option<&str>,
     mode: &str,
     dpi: Option<u32>,
+    duplex: bool,
 ) -> Result<ScanCaptureReport, CoreError> {
     use std::path::PathBuf;
 
@@ -179,42 +212,103 @@ pub fn capture_scan(
         _ => None,
     });
     let mut actual_dpi: Option<u32> = None;
-    match scanner.FlatbedConfiguration() {
-        Ok(cfg) => {
-            if let Some(d) = target_dpi {
-                let res = windows::Devices::Scanners::ImageScannerResolution {
-                    DpiX: d as f32,
-                    DpiY: d as f32,
-                };
-                if let Err(err) = cfg.SetDesiredResolution(res) {
-                    warnings.push(format!("SetDesiredResolution({d} DPI) rejected: {err}"));
+    let mut duplex_supported: Option<bool> = None;
+
+    let use_feeder = matches!(scan_source, ImageScannerScanSource::Feeder) || duplex;
+    if use_feeder {
+        match scanner.FeederConfiguration() {
+            Ok(cfg) => {
+                if let Ok(can_dup) = cfg.CanScanDuplex() {
+                    duplex_supported = Some(can_dup);
+                    if duplex {
+                        if can_dup {
+                            if let Err(err) = cfg.SetDuplex(true) {
+                                warnings.push(format!("SetDuplex(true) rejected: {err}"));
+                            }
+                        } else {
+                            warnings.push(
+                                "Scanner feeder does not support hardware duplex; use manual duplex interleave instead".to_string(),
+                            );
+                        }
+                    } else {
+                        let _ = cfg.SetDuplex(false);
+                    }
+                }
+                if let Some(d) = target_dpi {
+                    let res = windows::Devices::Scanners::ImageScannerResolution {
+                        DpiX: d as f32,
+                        DpiY: d as f32,
+                    };
+                    if let Err(err) = cfg.SetDesiredResolution(res) {
+                        warnings.push(format!(
+                            "Feeder SetDesiredResolution({d} DPI) rejected: {err}"
+                        ));
+                    }
+                }
+                if let Ok(actual) = cfg.ActualResolution() {
+                    if actual.DpiX > 0.0 {
+                        actual_dpi = Some(actual.DpiX.round() as u32);
+                    }
+                }
+                let mode_low = mode.to_lowercase();
+                if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
+                    if let Err(err) =
+                        cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color)
+                    {
+                        warnings.push(format!("Feeder SetColorMode(Color) rejected: {err}"));
+                    }
+                } else if mode_low == "negative_bw" {
+                    if let Err(err) = cfg
+                        .SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale)
+                    {
+                        warnings.push(format!("Feeder SetColorMode(Grayscale) rejected: {err}"));
+                    }
                 }
             }
-            if let Ok(actual) = cfg.ActualResolution() {
-                if actual.DpiX > 0.0 {
-                    actual_dpi = Some(actual.DpiX.round() as u32);
-                }
-            }
-            let mode_low = mode.to_lowercase();
-            if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
-                if let Err(err) =
-                    cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color)
-                {
-                    warnings.push(format!("SetColorMode(Color) rejected: {err}"));
-                }
-            } else if mode_low == "negative_bw" {
-                if let Err(err) =
-                    cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale)
-                {
-                    warnings.push(format!("SetColorMode(Grayscale) rejected: {err}"));
-                }
+            Err(err) => {
+                warnings.push(format!(
+                    "FeederConfiguration unavailable on this scanner: {err}"
+                ));
             }
         }
-        Err(err) => {
-            if target_dpi.is_some() {
-                warnings.push(format!(
-                    "FlatbedConfiguration unavailable; requested DPI/color mode could not be applied: {err}"
-                ));
+    } else {
+        match scanner.FlatbedConfiguration() {
+            Ok(cfg) => {
+                if let Some(d) = target_dpi {
+                    let res = windows::Devices::Scanners::ImageScannerResolution {
+                        DpiX: d as f32,
+                        DpiY: d as f32,
+                    };
+                    if let Err(err) = cfg.SetDesiredResolution(res) {
+                        warnings.push(format!("SetDesiredResolution({d} DPI) rejected: {err}"));
+                    }
+                }
+                if let Ok(actual) = cfg.ActualResolution() {
+                    if actual.DpiX > 0.0 {
+                        actual_dpi = Some(actual.DpiX.round() as u32);
+                    }
+                }
+                let mode_low = mode.to_lowercase();
+                if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
+                    if let Err(err) =
+                        cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color)
+                    {
+                        warnings.push(format!("SetColorMode(Color) rejected: {err}"));
+                    }
+                } else if mode_low == "negative_bw" {
+                    if let Err(err) = cfg
+                        .SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale)
+                    {
+                        warnings.push(format!("SetColorMode(Grayscale) rejected: {err}"));
+                    }
+                }
+            }
+            Err(err) => {
+                if target_dpi.is_some() {
+                    warnings.push(format!(
+                        "FlatbedConfiguration unavailable; requested DPI/color mode could not be applied: {err}"
+                    ));
+                }
             }
         }
     }
@@ -296,6 +390,8 @@ pub fn capture_scan(
         device_id: chosen_id,
         source: source.to_string(),
         mode: mode.to_string(),
+        duplex,
+        duplex_supported,
         requested_dpi: target_dpi,
         actual_dpi,
         output_dir: clean_dir,
@@ -311,6 +407,7 @@ pub fn capture_scan(
     _output_dir: Option<&str>,
     _mode: &str,
     _dpi: Option<u32>,
+    _duplex: bool,
 ) -> Result<ScanCaptureReport, CoreError> {
     Err(CoreError::NotImplemented(
         "scan.capture via ImageScanner is Windows-only; eSCL/SANE capture lands in a future release".to_string(),
@@ -391,6 +488,26 @@ mod tests {
         assert!(diff[0].ends_with("SCN_20261224.bmp"));
 
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn interleave_duplex_pages_reverses_even_stack() -> Result<(), CoreError> {
+        let odd = vec![
+            "p1.png".to_string(),
+            "p3.png".to_string(),
+            "p5.png".to_string(),
+        ];
+        let even = vec![
+            "p6.png".to_string(),
+            "p4.png".to_string(),
+            "p2.png".to_string(),
+        ];
+        let merged = interleave_duplex_pages(&odd, &even, true)?;
+        assert_eq!(
+            merged,
+            vec!["p1.png", "p2.png", "p3.png", "p4.png", "p5.png", "p6.png"]
+        );
         Ok(())
     }
 }

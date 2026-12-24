@@ -17,6 +17,7 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `scan.capture` | Capture a scan from a connected flatbed or feeder scanner |
 | `scan.escl_capabilities` | Query capabilities of an AirScan / eSCL network scanner over HTTP |
 | `scan.escl_capture` | Capture a scan over HTTP from an AirScan / eSCL network scanner |
+| `scan.interleave_duplex` | Interleave odd and even page stacks from a manual duplex scan into reading order |
 | `image.rotate` | Rotate a scanned page image by 90, 180, or 270 degrees |
 | `image.split_spread` | Split a two-page book spread along the center spine gutter |
 | `image.clean_shadow` | Normalize uneven book-spine lighting and gutter shadows |

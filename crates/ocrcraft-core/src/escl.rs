@@ -22,7 +22,9 @@ pub struct EsclCaptureReport {
     pub source: String,
     pub dpi: u32,
     pub color_mode: String,
+    pub duplex: bool,
     pub output_path: String,
+    pub files: Vec<String>,
     pub size_bytes: usize,
     pub warnings: Vec<String>,
 }
@@ -120,6 +122,7 @@ pub fn build_escl_scan_settings_xml(
     dpi: u32,
     color_mode: &str,
     mime: &str,
+    duplex: bool,
 ) -> String {
     let input_source = match source.trim().to_ascii_lowercase().as_str() {
         "feeder" | "adf" => "Feeder",
@@ -130,12 +133,17 @@ pub fn build_escl_scan_settings_xml(
         _ => "RGB24",
     };
     let clamped_dpi = dpi.clamp(75, 4800);
+    let duplex_tag = if duplex {
+        "\n  <scan:Duplex>true</scan:Duplex>"
+    } else {
+        ""
+    };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
   <pwg:Version>2.0</pwg:Version>
   <scan:Intent>Document</scan:Intent>
-  <pwg:InputSource>{input_source}</pwg:InputSource>
+  <pwg:InputSource>{input_source}</pwg:InputSource>{duplex_tag}
   <scan:ColorMode>{escl_color}</scan:ColorMode>
   <scan:XResolution>{clamped_dpi}</scan:XResolution>
   <scan:YResolution>{clamped_dpi}</scan:YResolution>
@@ -177,13 +185,15 @@ fn allocate_unique_escl_file(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     }
 }
 
-/// Trigger a scan job on an AirScan / eSCL network scanner and download the scanned image.
+/// Trigger a scan job on an AirScan / eSCL network scanner and download all scanned pages
+/// (looping `/NextDocument` until HTTP 404 for multi-page ADF and duplex stacks).
 pub fn capture_escl_scan(
     base_url: &str,
     source: &str,
     dpi: u32,
     color_mode: &str,
     output_dir: Option<&str>,
+    duplex: bool,
 ) -> Result<EsclCaptureReport, CoreError> {
     let clean = validate_escl_base_url(base_url)?;
     let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
@@ -206,7 +216,7 @@ pub fn capture_escl_scan(
         .map_err(|e| CoreError::Processing(format!("failed creating scan dir: {e}")))?;
 
     let mime = "image/jpeg";
-    let settings_xml = build_escl_scan_settings_xml(source, dpi, color_mode, mime);
+    let settings_xml = build_escl_scan_settings_xml(source, dpi, color_mode, mime, duplex);
     let jobs_url = format!("{clean}/eSCL/ScanJobs");
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(60))
@@ -232,61 +242,94 @@ pub fn capture_escl_scan(
         format!("{}/{}/NextDocument", clean, location.trim_matches('/'))
     };
 
-    let doc_resp = agent
-        .get(&doc_url)
-        .call()
-        .map_err(|e| CoreError::Processing(format!("eSCL NextDocument GET failed: {e}")))?;
-
-    let content_type = doc_resp.content_type().to_ascii_lowercase();
-    let ext = if content_type.contains("png") {
-        "png"
-    } else if content_type.contains("pdf") {
-        "pdf"
-    } else {
-        "jpg"
-    };
-
-    let mut bytes = Vec::new();
-    use std::io::Read as _;
-    doc_resp
-        .into_reader()
-        .take(100 * 1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| CoreError::Processing(format!("eSCL document read failed: {e}")))?;
-
-    if bytes.is_empty() {
-        return Err(CoreError::Processing(
-            "eSCL scanner returned an empty document".to_string(),
-        ));
-    }
-
     let stamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-    let out_path = allocate_unique_escl_file(&dest_dir, &format!("escl_{stamp}"), ext);
-    std::fs::write(&out_path, &bytes)
-        .map_err(|e| CoreError::Processing(format!("failed writing eSCL scan: {e}")))?;
-
+    let mut files = Vec::new();
+    let mut total_bytes = 0usize;
     let mut warnings = Vec::new();
-    let mut final_path = out_path.to_string_lossy().into_owned();
-    let mode_low = color_mode.trim().to_ascii_lowercase();
-    if mode_low == "negative_color" {
-        match crate::photo::invert_negative(&final_path, "c41", 1.0) {
-            Ok(inv) => final_path = inv.output_path,
-            Err(err) => warnings.push(format!("C-41 negative inversion failed: {err}")),
-        }
-    } else if mode_low == "negative_bw" {
-        match crate::photo::invert_negative(&final_path, "bw", 1.0) {
-            Ok(inv) => final_path = inv.output_path,
-            Err(err) => warnings.push(format!("B&W negative inversion failed: {err}")),
+    let is_feeder = matches!(
+        source.trim().to_ascii_lowercase().as_str(),
+        "feeder" | "adf"
+    ) || duplex;
+    let max_pages = if is_feeder { 200usize } else { 1usize };
+
+    for page_num in 1..=max_pages {
+        match agent.get(&doc_url).call() {
+            Ok(doc_resp) => {
+                let content_type = doc_resp.content_type().to_ascii_lowercase();
+                let ext = if content_type.contains("png") {
+                    "png"
+                } else if content_type.contains("pdf") {
+                    "pdf"
+                } else {
+                    "jpg"
+                };
+
+                let mut bytes = Vec::new();
+                use std::io::Read as _;
+                doc_resp
+                    .into_reader()
+                    .take(100 * 1024 * 1024)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| {
+                        CoreError::Processing(format!("eSCL document read failed: {e}"))
+                    })?;
+
+                if bytes.is_empty() {
+                    if files.is_empty() {
+                        return Err(CoreError::Processing(
+                            "eSCL scanner returned an empty document".to_string(),
+                        ));
+                    }
+                    break;
+                }
+
+                total_bytes += bytes.len();
+                let stem = format!("escl_{stamp}_p{page_num:03}");
+                let out_path = allocate_unique_escl_file(&dest_dir, &stem, ext);
+                std::fs::write(&out_path, &bytes)
+                    .map_err(|e| CoreError::Processing(format!("failed writing eSCL scan: {e}")))?;
+
+                let mut final_path = out_path.to_string_lossy().into_owned();
+                let mode_low = color_mode.trim().to_ascii_lowercase();
+                if mode_low == "negative_color" {
+                    match crate::photo::invert_negative(&final_path, "c41", 1.0) {
+                        Ok(inv) => final_path = inv.output_path,
+                        Err(err) => warnings.push(format!("C-41 negative inversion failed: {err}")),
+                    }
+                } else if mode_low == "negative_bw" {
+                    match crate::photo::invert_negative(&final_path, "bw", 1.0) {
+                        Ok(inv) => final_path = inv.output_path,
+                        Err(err) => warnings.push(format!("B&W negative inversion failed: {err}")),
+                    }
+                }
+                files.push(final_path);
+            }
+            Err(ureq::Error::Status(404, _)) if !files.is_empty() => {
+                // Standard eSCL end-of-stack signal for ADF/duplex jobs
+                break;
+            }
+            Err(err) => {
+                if files.is_empty() {
+                    return Err(CoreError::Processing(format!(
+                        "eSCL NextDocument GET failed: {err}"
+                    )));
+                }
+                warnings.push(format!("eSCL stopped after {} page(s): {err}", files.len()));
+                break;
+            }
         }
     }
 
+    let first_path = files.first().cloned().unwrap_or_default();
     Ok(EsclCaptureReport {
         base_url: clean,
         source: source.to_string(),
         dpi: dpi.clamp(75, 4800),
         color_mode: color_mode.to_string(),
-        output_path: final_path,
-        size_bytes: bytes.len(),
+        duplex,
+        output_path: first_path,
+        files,
+        size_bytes: total_bytes,
         warnings,
     })
 }
@@ -335,13 +378,14 @@ mod tests {
         let base_url = format!("http://{addr}");
 
         let server = std::thread::spawn(move || {
-            for _ in 0..3 {
+            let mut next_doc_calls = 0usize;
+            for _ in 0..5 {
                 if let Ok((mut stream, _)) = listener.accept() {
                     let mut buf = [0u8; 4096];
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]);
                     if req.starts_with("GET /eSCL/ScannerCapabilities") {
-                        let body = "<ScannerCapabilities><MakeAndModel>Mock AirScan</MakeAndModel><Platen><XResolution>300</XResolution></Platen></ScannerCapabilities>";
+                        let body = "<ScannerCapabilities><MakeAndModel>Mock AirScan</MakeAndModel><Platen><XResolution>300</XResolution></Platen><Adf/></ScannerCapabilities>";
                         let resp = format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             body.len(),
@@ -352,13 +396,19 @@ mod tests {
                         let resp = "HTTP/1.1 201 Created\r\nLocation: /eSCL/ScanJobs/42\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                         let _ = stream.write_all(resp.as_bytes());
                     } else if req.starts_with("GET /eSCL/ScanJobs/42/NextDocument") {
-                        let body = b"\xFF\xD8\xFF\xE0FAKEJPEGDATA\xFF\xD9";
-                        let header = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        let _ = stream.write_all(header.as_bytes());
-                        let _ = stream.write_all(body);
+                        next_doc_calls += 1;
+                        if next_doc_calls <= 2 {
+                            let body = b"\xFF\xD8\xFF\xE0FAKEJPEGDATA\xFF\xD9";
+                            let header = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            );
+                            let _ = stream.write_all(header.as_bytes());
+                            let _ = stream.write_all(body);
+                        } else {
+                            let resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            let _ = stream.write_all(resp.as_bytes());
+                        }
                     }
                 }
             }
@@ -367,18 +417,23 @@ mod tests {
         let caps = fetch_escl_capabilities(&base_url)?;
         assert_eq!(caps.make_and_model, "Mock AirScan");
         assert!(caps.has_platen);
+        assert!(caps.has_adf);
 
         let dir = std::env::temp_dir().join(format!("ocrcraft_escl_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let rep = capture_escl_scan(
             &base_url,
-            "flatbed",
+            "feeder",
             300,
             "color",
             Some(&dir.to_string_lossy()),
+            true,
         )?;
-        assert!(Path::new(&rep.output_path).is_file());
-        assert!(rep.size_bytes > 10);
+        assert_eq!(rep.files.len(), 2);
+        assert!(rep.duplex);
+        assert!(Path::new(&rep.files[0]).is_file());
+        assert!(Path::new(&rep.files[1]).is_file());
+        assert!(rep.size_bytes > 20);
 
         let _ = server.join();
         let _ = std::fs::remove_dir_all(&dir);

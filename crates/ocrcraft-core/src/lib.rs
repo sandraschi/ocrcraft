@@ -54,7 +54,9 @@ use crate::photo::{
     despeckle_photo, invert_negative, send_to_photocraft, split_bed_photos, BedSplitReport,
     PhotoCraftHandoffReport, PhotoProcessReport,
 };
-use crate::scanner::{capture_scan, list_scanners, ScanCaptureReport, ScannerInventory};
+use crate::scanner::{
+    capture_scan, interleave_duplex_pages, list_scanners, ScanCaptureReport, ScannerInventory,
+};
 use crate::wikicraft_bridge::{
     publish_to_wikicraft, search_wikicraft, WikiPublishReport, WikiSearchReport,
 };
@@ -138,6 +140,8 @@ pub enum Command {
         mode: String,
         #[serde(default)]
         dpi: Option<u32>,
+        #[serde(default)]
+        duplex: bool,
     },
     #[serde(rename = "scan.escl_capabilities")]
     ScanEsclCapabilities { base_url: String },
@@ -152,6 +156,15 @@ pub enum Command {
         color_mode: String,
         #[serde(default)]
         output_dir: Option<String>,
+        #[serde(default)]
+        duplex: bool,
+    },
+    #[serde(rename = "scan.interleave_duplex")]
+    ScanInterleaveDuplex {
+        odd_paths: Vec<String>,
+        even_paths: Vec<String>,
+        #[serde(default = "default_true")]
+        reverse_even: bool,
     },
     #[serde(rename = "image.rotate")]
     ImageRotate { path: String, degrees: u16 },
@@ -398,6 +411,9 @@ pub enum CommandResult {
     ScanCapture(ScanCaptureReport),
     EsclCapabilities(EsclCapabilities),
     EsclCapture(EsclCaptureReport),
+    InterleavedPages {
+        pages: Vec<String>,
+    },
     Rotate(RotateReport),
     SplitSpread(SplitSpreadReport),
     CleanShadow(CleanShadowReport),
@@ -466,6 +482,12 @@ pub fn command_catalog() -> Vec<CommandSpec> {
             id: "scan.escl_capture".to_string(),
             description: "Capture a scan over HTTP from an AirScan / eSCL network scanner"
                 .to_string(),
+        },
+        CommandSpec {
+            id: "scan.interleave_duplex".to_string(),
+            description:
+                "Interleave odd and even page stacks from a manual duplex scan into reading order"
+                    .to_string(),
         },
         CommandSpec {
             id: "image.rotate".to_string(),
@@ -883,12 +905,14 @@ impl OcrCraftEngine {
                 output_dir,
                 mode,
                 dpi,
+                duplex,
             } => Ok(CommandResult::ScanCapture(capture_scan(
                 device_id.as_deref(),
                 &source,
                 output_dir.as_deref(),
                 &mode,
                 dpi,
+                duplex,
             )?)),
             Command::ScanEsclCapabilities { base_url } => Ok(CommandResult::EsclCapabilities(
                 fetch_escl_capabilities(&base_url)?,
@@ -899,13 +923,22 @@ impl OcrCraftEngine {
                 dpi,
                 color_mode,
                 output_dir,
+                duplex,
             } => Ok(CommandResult::EsclCapture(capture_escl_scan(
                 &base_url,
                 &source,
                 dpi,
                 &color_mode,
                 output_dir.as_deref(),
+                duplex,
             )?)),
+            Command::ScanInterleaveDuplex {
+                odd_paths,
+                even_paths,
+                reverse_even,
+            } => Ok(CommandResult::InterleavedPages {
+                pages: interleave_duplex_pages(&odd_paths, &even_paths, reverse_even)?,
+            }),
             Command::ImageRotate { path, degrees } => {
                 Ok(CommandResult::Rotate(rotate_image(&path, degrees)?))
             }
@@ -1405,9 +1438,9 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_thirty_three_commands() {
+    fn command_catalog_has_all_thirty_four_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 33);
+        assert_eq!(cat.len(), 34);
     }
 
     #[test]

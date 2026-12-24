@@ -122,7 +122,8 @@ fn tool_input_schema(id: &str) -> Value {
                 "source": { "type": "string", "default": "default", "description": "flatbed, feeder, transparency, auto, or default" },
                 "output_dir": { "type": "string" },
                 "mode": { "type": "string", "default": "document", "description": "document, photo, slide, negative_color, or negative_bw" },
-                "dpi": { "type": "integer", "description": "Desired DPI (e.g. 300, 600, 1200, 2400)" }
+                "dpi": { "type": "integer", "description": "Desired DPI (e.g. 300, 600, 1200, 2400)" },
+                "duplex": { "type": "boolean", "default": false, "description": "Enable dual-side (duplex) ADF scanning when supported by feeder" }
             },
             "additionalProperties": false
         }),
@@ -141,9 +142,20 @@ fn tool_input_schema(id: &str) -> Value {
                 "source": { "type": "string", "default": "default", "description": "flatbed or feeder" },
                 "dpi": { "type": "integer", "default": 300 },
                 "color_mode": { "type": "string", "default": "color", "description": "color, grayscale, negative_color, or negative_bw" },
-                "output_dir": { "type": "string" }
+                "output_dir": { "type": "string" },
+                "duplex": { "type": "boolean", "default": false }
             },
             "required": ["base_url"],
+            "additionalProperties": false
+        }),
+        "scan.interleave_duplex" => json!({
+            "type": "object",
+            "properties": {
+                "odd_paths": { "type": "array", "items": { "type": "string" } },
+                "even_paths": { "type": "array", "items": { "type": "string" } },
+                "reverse_even": { "type": "boolean", "default": true }
+            },
+            "required": ["odd_paths", "even_paths"],
             "additionalProperties": false
         }),
         "image.rotate" => json!({
@@ -667,7 +679,7 @@ mod tests {
         let tools = list["result"]["tools"]
             .as_array()
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
-        assert_eq!(tools.len(), 33);
+        assert_eq!(tools.len(), 34);
         let batch = tools
             .iter()
             .find(|t| t["name"] == "batch.process_folder")
