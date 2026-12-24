@@ -9,6 +9,9 @@
 )]
 
 mod i18n;
+mod llm_chat;
+mod prefs;
+mod theme;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,6 +22,15 @@ use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
 use crate::i18n::{Catalog, Locale};
+use crate::llm_chat::{list_ollama_models, query_ollama_chat, ChatMessage};
+use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
+use crate::theme::ThemeId;
+
+struct LogEntry {
+    time: String,
+    level: &'static str,
+    message: String,
+}
 
 enum BgResult {
     StartupProbe {
@@ -37,34 +49,8 @@ enum BgResult {
         res: Result<Vec<PathBuf>, String>,
     },
     MultiPdfDone(Result<CommandResult, String>),
-}
-
-fn prefs_path() -> Option<PathBuf> {
-    std::env::var("LOCALAPPDATA")
-        .ok()
-        .map(|base| PathBuf::from(base).join("ocrcraft").join("prefs.json"))
-}
-
-fn load_show_welcome_pref(path: Option<&std::path::Path>) -> bool {
-    let Some(p) = path else { return true };
-    let Ok(raw) = std::fs::read_to_string(p) else {
-        return true;
-    };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return true;
-    };
-    val.get("show_welcome_on_startup")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true)
-}
-
-fn save_show_welcome_pref(path: Option<&std::path::Path>, show: bool) {
-    let Some(p) = path else { return };
-    if let Some(parent) = p.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let body = serde_json::json!({ "show_welcome_on_startup": show }).to_string();
-    let _ = std::fs::write(p, body);
+    OllamaModels(Result<Vec<String>, String>),
+    ChatReply(Result<String, String>),
 }
 
 fn open_worker_engine() -> Result<OcrCraftEngine, String> {
@@ -83,6 +69,9 @@ enum ActiveView {
     BookScan,
     Compare,
     Corpus,
+    Chat,
+    Log,
+    Settings,
 }
 
 struct PageCard {
@@ -96,10 +85,10 @@ struct PageCard {
 
 struct OcrCraftApp {
     engine: OcrCraftEngine,
+    prefs: AppPrefs,
+    locale: Locale,
     catalog: Catalog,
-    dark_mode: bool,
     show_welcome: bool,
-    show_welcome_on_startup: bool,
     active_view: ActiveView,
     selected_engine: String,
     selected_scan_mode: String,
@@ -118,6 +107,10 @@ struct OcrCraftApp {
     bg_tx: Sender<BgResult>,
     bg_rx: Receiver<BgResult>,
     busy_label: Option<String>,
+    ollama_models: Vec<String>,
+    chat_input: String,
+    chat_history: Vec<ChatMessage>,
+    logs: Vec<LogEntry>,
     left_diff: String,
     right_diff: String,
     diff_output: String,
@@ -133,7 +126,11 @@ impl OcrCraftApp {
             OcrCraftEngine::new()?
         };
 
-        let show_welcome = load_show_welcome_pref(prefs_path().as_deref());
+        let prefs = load_prefs(default_prefs_path().as_deref());
+        let locale = Locale::from_code(&prefs.locale);
+        let show_welcome = prefs.show_welcome_on_startup;
+        let selected_engine = prefs.default_engine.clone();
+        let selected_scan_mode = prefs.default_scan_mode.clone();
         let (bg_tx, bg_rx) = mpsc::channel();
 
         // A2: probe engines, scanners, and corpus count ONCE in background (zero per-frame stalls)
@@ -157,15 +154,15 @@ impl OcrCraftApp {
             }
         });
 
-        Ok(Self {
+        let mut app = Self {
             engine,
-            catalog: Catalog::load(Locale::from_env()),
-            dark_mode: true,
+            prefs,
+            locale,
+            catalog: Catalog::load(locale),
             show_welcome,
-            show_welcome_on_startup: show_welcome,
             active_view: ActiveView::Workspace,
-            selected_engine: "auto".to_string(),
-            selected_scan_mode: "document".to_string(),
+            selected_engine,
+            selected_scan_mode,
             file_path_input: String::new(),
             corpus_query: String::new(),
             last_corpus_query: String::new(),
@@ -181,11 +178,78 @@ impl OcrCraftApp {
             bg_tx,
             bg_rx,
             busy_label: None,
+            ollama_models: Vec::new(),
+            chat_input: String::new(),
+            chat_history: Vec::new(),
+            logs: Vec::new(),
             left_diff: String::new(),
             right_diff: String::new(),
             diff_output: String::new(),
             last_status: String::new(),
-        })
+        };
+        app.push_log("INFO", "OCRCraft started");
+        Ok(app)
+    }
+
+    fn push_log(&mut self, level: &'static str, message: impl Into<String>) {
+        let msg = message.into();
+        self.last_status = msg.clone();
+        let time = chrono::Local::now().format("%H:%M:%S").to_string();
+        self.logs.push(LogEntry {
+            time,
+            level,
+            message: msg,
+        });
+        if self.logs.len() > 200 {
+            self.logs.remove(0);
+        }
+    }
+
+    fn persist_prefs(&self) {
+        save_prefs(default_prefs_path().as_deref(), &self.prefs);
+    }
+
+    fn set_locale(&mut self, locale: Locale) {
+        self.locale = locale;
+        self.catalog = Catalog::load(locale);
+        self.prefs.locale = locale.code().to_string();
+        self.persist_prefs();
+    }
+
+    fn spawn_chat_message(&mut self, prompt: String) {
+        let trimmed = prompt.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        let doc_context = if self.active_page_idx < self.pages.len() {
+            self.pages[self.active_page_idx].ocr_text.clone()
+        } else {
+            String::new()
+        };
+        let history = self.chat_history.clone();
+        self.chat_history.push(ChatMessage {
+            role: "user".to_string(),
+            content: trimmed.clone(),
+        });
+        let host = self.prefs.ollama_host.clone();
+        let model = self.prefs.ollama_model.clone();
+        self.busy_label = Some(format!("Asking {model}..."));
+        self.push_log("INFO", format!("Chat -> {model}: {trimmed}"));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = query_ollama_chat(&host, &model, &doc_context, &history, &trimmed);
+            let _ = tx.send(BgResult::ChatReply(res));
+        });
+    }
+
+    fn spawn_test_ollama(&mut self) {
+        let host = self.prefs.ollama_host.clone();
+        self.busy_label = Some(format!("Probing Ollama at {host}..."));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = list_ollama_models(&host);
+            let _ = tx.send(BgResult::OllamaModels(res));
+        });
     }
 
     fn poll_background(&mut self, ctx: &egui::Context) {
@@ -231,14 +295,37 @@ impl OcrCraftApp {
                             } else {
                                 format!(" ({})", rep.warnings.join("; "))
                             };
-                            self.last_status = format!(
-                                "Scanned {} file(s) -> {}{}",
-                                rep.files.len(),
-                                rep.output_dir,
-                                warn_suffix
-                            );
+                            if rep.files.is_empty() {
+                                self.push_log(
+                                    "WARN",
+                                    format!(
+                                        "Scan finished with 0 files reported in {}{}",
+                                        rep.output_dir, warn_suffix
+                                    ),
+                                );
+                            } else {
+                                self.show_welcome = false;
+                                if !matches!(
+                                    self.active_view,
+                                    ActiveView::Workspace | ActiveView::BookScan
+                                ) {
+                                    self.active_view = ActiveView::Workspace;
+                                }
+                                self.push_log(
+                                    "INFO",
+                                    format!(
+                                        "Scanned {} file(s) -> {}{}",
+                                        rep.files.len(),
+                                        rep.output_dir,
+                                        warn_suffix
+                                    ),
+                                );
+                                if self.prefs.auto_ocr_after_scan {
+                                    self.spawn_ocr_active_page();
+                                }
+                            }
                         }
-                        Err(err) => self.last_status = err,
+                        Err(err) => self.push_log("ERR", format!("Scan failed: {err}")),
                         Ok(_) => {}
                     }
                 }
@@ -288,13 +375,40 @@ impl OcrCraftApp {
                     self.busy_label = None;
                     match res {
                         Ok(CommandResult::SearchablePdf(rep)) => {
-                            self.last_status = format!(
-                                "Searchable PDF ({} page(s), {} spans) -> {}",
-                                rep.page_count, rep.aligned_spans, rep.output_path
+                            self.push_log(
+                                "INFO",
+                                format!(
+                                    "Searchable PDF ({} page(s), {} spans) -> {}",
+                                    rep.page_count, rep.aligned_spans, rep.output_path
+                                ),
                             );
                         }
-                        Err(err) => self.last_status = err,
+                        Err(err) => self.push_log("ERR", err),
                         Ok(_) => {}
+                    }
+                }
+                BgResult::OllamaModels(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(models) => {
+                            let count = models.len();
+                            self.ollama_models = models;
+                            self.push_log("INFO", format!("Ollama connected: {count} model(s)"));
+                        }
+                        Err(err) => self.push_log("ERR", err),
+                    }
+                }
+                BgResult::ChatReply(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(reply) => {
+                            self.chat_history.push(ChatMessage {
+                                role: "assistant".to_string(),
+                                content: reply,
+                            });
+                            self.push_log("INFO", "AI Chat reply received");
+                        }
+                        Err(err) => self.push_log("ERR", err),
                     }
                 }
             }
@@ -444,15 +558,7 @@ impl OcrCraftApp {
     }
 
     fn apply_theme(&self, ctx: &egui::Context) {
-        if self.dark_mode {
-            let mut visuals = egui::Visuals::dark();
-            visuals.panel_fill = egui::Color32::from_rgb(10, 13, 18);
-            visuals.window_fill = egui::Color32::from_rgb(16, 26, 46);
-            visuals.override_text_color = Some(egui::Color32::from_rgb(245, 247, 250));
-            ctx.set_visuals(visuals);
-        } else {
-            ctx.set_visuals(egui::Visuals::light());
-        }
+        self.prefs.theme.apply(ctx);
     }
 
     fn handle_zoom(ctx: &egui::Context) {
@@ -505,13 +611,17 @@ impl OcrCraftApp {
                         ui.close();
                     }
                 });
-                ui.menu_button(self.catalog.tr("menu.view"), |ui| {
-                    if ui.button(self.catalog.tr("menu.view.zoom_reset")).clicked() {
+                let menu_view = self.catalog.tr("menu.view").to_string();
+                let zoom_lbl = self.catalog.tr("menu.view.zoom_reset").to_string();
+                let theme_lbl = self.catalog.tr("menu.view.theme").to_string();
+                ui.menu_button(menu_view, |ui| {
+                    if ui.button(&zoom_lbl).clicked() {
                         ctx.set_zoom_factor(1.0);
                         ui.close();
                     }
-                    if ui.button(self.catalog.tr("menu.view.theme")).clicked() {
-                        self.dark_mode = !self.dark_mode;
+                    if ui.button(&theme_lbl).clicked() {
+                        self.prefs.theme = self.prefs.theme.toggle_light_dark();
+                        self.persist_prefs();
                         ui.close();
                     }
                 });
@@ -545,6 +655,9 @@ impl OcrCraftApp {
                         (ActiveView::BookScan, "ui.nav.book_scan"),
                         (ActiveView::Compare, "ui.nav.compare"),
                         (ActiveView::Corpus, "ui.nav.corpus"),
+                        (ActiveView::Chat, "ui.nav.chat"),
+                        (ActiveView::Log, "ui.nav.log"),
+                        (ActiveView::Settings, "ui.nav.settings"),
                     ] {
                         if ui.button(self.catalog.tr(key)).clicked() {
                             self.active_view = view;
@@ -718,12 +831,12 @@ impl OcrCraftApp {
                 ui.add_space(8.0);
                 if ui
                     .checkbox(
-                        &mut self.show_welcome_on_startup,
+                        &mut self.prefs.show_welcome_on_startup,
                         self.catalog.tr("ui.welcome.show_on_startup"),
                     )
                     .changed()
                 {
-                    save_show_welcome_pref(prefs_path().as_deref(), self.show_welcome_on_startup);
+                    self.persist_prefs();
                 }
                 if ui.button(self.catalog.tr("ui.action.close")).clicked() {
                     self.show_welcome = false;
@@ -761,6 +874,9 @@ impl eframe::App for OcrCraftApp {
                     (ActiveView::BookScan, "ui.nav.book_scan"),
                     (ActiveView::Compare, "ui.nav.compare"),
                     (ActiveView::Corpus, "ui.nav.corpus"),
+                    (ActiveView::Chat, "ui.nav.chat"),
+                    (ActiveView::Log, "ui.nav.log"),
+                    (ActiveView::Settings, "ui.nav.settings"),
                 ] {
                     if ui
                         .selectable_label(self.active_view == view, self.catalog.tr(key))
@@ -1439,6 +1555,249 @@ impl eframe::App for OcrCraftApp {
                         }
                     });
                 }
+                ActiveView::Chat => {
+                    let sum_lbl = self.catalog.tr("ui.chat.summarize").to_string();
+                    let proof_lbl = self.catalog.tr("ui.chat.proofread").to_string();
+                    let clear_lbl = self.catalog.tr("ui.chat.clear").to_string();
+                    let send_lbl = self.catalog.tr("ui.chat.send").to_string();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.small(format!(
+                            "{}: {} @ {}",
+                            self.catalog.tr("ui.settings.ollama_model"),
+                            self.prefs.ollama_model,
+                            self.prefs.ollama_host
+                        ));
+                        if ui.button(&sum_lbl).clicked() {
+                            self.spawn_chat_message(
+                                "Summarize this scanned document in 5 concise bullet points."
+                                    .to_string(),
+                            );
+                        }
+                        if ui.button(&proof_lbl).clicked() {
+                            self.spawn_chat_message(
+                                "Fix obvious OCR typos in this document and return the cleaned text."
+                                    .to_string(),
+                            );
+                        }
+                        if ui.button(&clear_lbl).clicked() {
+                            self.chat_history.clear();
+                        }
+                    });
+                    ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("chat_scroll")
+                        .max_height(360.0)
+                        .show(ui, |ui| {
+                            for msg in &self.chat_history {
+                                ui.group(|ui| {
+                                    ui.strong(&msg.role);
+                                    ui.label(&msg.content);
+                                });
+                            }
+                        });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        let resp = ui.text_edit_singleline(&mut self.chat_input);
+                        let enter =
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if (enter || ui.button(&send_lbl).clicked())
+                            && !self.chat_input.trim().is_empty()
+                        {
+                            let prompt = std::mem::take(&mut self.chat_input);
+                            self.spawn_chat_message(prompt);
+                        }
+                    });
+                }
+                ActiveView::Log => {
+                    let clear_lbl = self.catalog.tr("ui.log.clear").to_string();
+                    let open_lbl = self.catalog.tr("ui.log.open_scans").to_string();
+                    ui.horizontal(|ui| {
+                        if ui.button(&open_lbl).clicked() {
+                            if let Ok(base) = std::env::var("LOCALAPPDATA") {
+                                let dir = PathBuf::from(base).join("ocrcraft").join("scans");
+                                let _ = std::fs::create_dir_all(&dir);
+                                #[cfg(target_os = "windows")]
+                                {
+                                    let _ = std::process::Command::new("explorer.exe")
+                                        .arg(&dir)
+                                        .spawn();
+                                }
+                            }
+                        }
+                        if ui.button(&clear_lbl).clicked() {
+                            self.logs.clear();
+                        }
+                    });
+                    ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("log_scroll")
+                        .show(ui, |ui| {
+                            for entry in self.logs.iter().rev() {
+                                ui.monospace(format!(
+                                    "[{}] [{}] {}",
+                                    entry.time, entry.level, entry.message
+                                ));
+                            }
+                        });
+                }
+                ActiveView::Settings => {
+                    let title_lbl = self.catalog.tr("ui.settings.title").to_string();
+                    let theme_lbl = self.catalog.tr("ui.settings.theme").to_string();
+                    let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
+                    let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
+                    let mode_lbl = self.catalog.tr("ui.settings.default_scan_mode").to_string();
+                    let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
+                    let welcome_lbl = self.catalog.tr("ui.welcome.show_on_startup").to_string();
+                    let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
+                    let host_lbl = self.catalog.tr("ui.settings.ollama_host").to_string();
+                    let model_lbl = self.catalog.tr("ui.settings.ollama_model").to_string();
+                    let test_lbl = self.catalog.tr("ui.settings.test_ollama").to_string();
+                    let escl_lbl = self.catalog.tr("ui.settings.escl_url").to_string();
+                    let save_lbl = self.catalog.tr("ui.settings.save").to_string();
+
+                    ui.heading(&title_lbl);
+                    ui.separator();
+
+                    ui.horizontal(|ui| {
+                        ui.label(&theme_lbl);
+                        egui::ComboBox::from_id_salt("settings_theme")
+                            .selected_text(self.prefs.theme.label())
+                            .show_ui(ui, |ui| {
+                                for theme in ThemeId::ALL {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.prefs.theme,
+                                            theme,
+                                            theme.label(),
+                                        )
+                                        .changed()
+                                    {
+                                        self.persist_prefs();
+                                    }
+                                }
+                            });
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label(&lang_lbl);
+                        let mut picked = self.locale;
+                        egui::ComboBox::from_id_salt("settings_locale")
+                            .selected_text(self.locale.display_name())
+                            .show_ui(ui, |ui| {
+                                for loc in Locale::ALL {
+                                    ui.selectable_value(&mut picked, loc, loc.display_name());
+                                }
+                            });
+                        if picked != self.locale {
+                            self.set_locale(picked);
+                        }
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label(&eng_lbl);
+                        egui::ComboBox::from_id_salt("settings_engine")
+                            .selected_text(&self.prefs.default_engine)
+                            .show_ui(ui, |ui| {
+                                for eng in [
+                                    "auto",
+                                    "winrt",
+                                    "ollama-vlm",
+                                    "mistral-ocr",
+                                    "deepseek-api",
+                                    "demo",
+                                ] {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.prefs.default_engine,
+                                            eng.to_string(),
+                                            eng,
+                                        )
+                                        .changed()
+                                    {
+                                        self.selected_engine = eng.to_string();
+                                        self.persist_prefs();
+                                    }
+                                }
+                            });
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label(&mode_lbl);
+                        egui::ComboBox::from_id_salt("settings_scan_mode")
+                            .selected_text(&self.prefs.default_scan_mode)
+                            .show_ui(ui, |ui| {
+                                for mode in [
+                                    "document",
+                                    "photo",
+                                    "slide",
+                                    "negative_color",
+                                    "negative_bw",
+                                ] {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.prefs.default_scan_mode,
+                                            mode.to_string(),
+                                            mode,
+                                        )
+                                        .changed()
+                                    {
+                                        self.selected_scan_mode = mode.to_string();
+                                        self.persist_prefs();
+                                    }
+                                }
+                            });
+                    });
+
+                    if ui
+                        .checkbox(&mut self.prefs.auto_ocr_after_scan, &auto_ocr_lbl)
+                        .changed()
+                    {
+                        self.persist_prefs();
+                    }
+                    if ui
+                        .checkbox(&mut self.prefs.show_welcome_on_startup, &welcome_lbl)
+                        .changed()
+                    {
+                        self.persist_prefs();
+                    }
+
+                    ui.separator();
+                    ui.strong(&llm_hdr);
+                    ui.horizontal(|ui| {
+                        ui.label(&host_lbl);
+                        ui.text_edit_singleline(&mut self.prefs.ollama_host);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(&model_lbl);
+                        ui.text_edit_singleline(&mut self.prefs.ollama_model);
+                        if ui.button(&test_lbl).clicked() {
+                            self.spawn_test_ollama();
+                        }
+                    });
+                    if !self.ollama_models.is_empty() {
+                        let models = self.ollama_models.clone();
+                        ui.horizontal_wrapped(|ui| {
+                            for m in models {
+                                if ui.small_button(&m).clicked() {
+                                    self.prefs.ollama_model = m;
+                                    self.persist_prefs();
+                                }
+                            }
+                        });
+                    }
+
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(&escl_lbl);
+                        ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
+                    });
+
+                    ui.add_space(6.0);
+                    if ui.button(&save_lbl).clicked() {
+                        self.persist_prefs();
+                        self.push_log("INFO", "Settings saved");
+                    }
+                }
             }
 
             if !self.last_status.is_empty() {
@@ -1464,8 +1823,6 @@ fn main() -> eframe::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn glyph_allowlist_forbids_tofu_symbols() {
         let src = include_str!("main.rs");
@@ -1476,18 +1833,5 @@ mod tests {
                 ch as u32
             );
         }
-    }
-
-    #[test]
-    fn welcome_pref_persists_to_disk() {
-        let dir = std::env::temp_dir().join(format!("ocrcraft_pref_{}", std::process::id()));
-        let p = dir.join("prefs.json");
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(load_show_welcome_pref(Some(&p)));
-        save_show_welcome_pref(Some(&p), false);
-        assert!(!load_show_welcome_pref(Some(&p)));
-        save_show_welcome_pref(Some(&p), true);
-        assert!(load_show_welcome_pref(Some(&p)));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
