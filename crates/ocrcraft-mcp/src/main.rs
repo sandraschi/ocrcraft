@@ -149,7 +149,7 @@ fn tool_input_schema(id: &str) -> Value {
             "type": "object",
             "properties": {
                 "path": { "type": "string" },
-                "radius": { "type": "integer", "default": 24 }
+                "radius": { "type": "integer", "default": 12 }
             },
             "required": ["path"],
             "additionalProperties": false
@@ -188,14 +188,15 @@ fn tool_input_schema(id: &str) -> Value {
                 "output_path": { "type": "string" },
                 "plan": {
                     "type": "array",
+                    "description": "Ordered list of pages to keep (omit a page index to drop it)",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "page_index": { "type": "integer" },
-                            "rotate": { "type": "integer", "default": 0 },
-                            "drop": { "type": "boolean", "default": false }
+                            "index": { "type": "integer", "description": "0-based source page index" },
+                            "rotation": { "type": "integer", "default": 0, "description": "Additional clockwise rotation in degrees (0, 90, 180, 270)" }
                         },
-                        "required": ["page_index"]
+                        "required": ["index"],
+                        "additionalProperties": false
                     }
                 }
             },
@@ -232,9 +233,10 @@ fn tool_input_schema(id: &str) -> Value {
                         "type": "object",
                         "properties": {
                             "title": { "type": "string" },
-                            "body": { "type": "string" }
+                            "text": { "type": "string" }
                         },
-                        "required": ["title", "body"]
+                        "required": ["title", "text"],
+                        "additionalProperties": false
                     }
                 },
                 "output_path": { "type": "string" }
@@ -629,6 +631,127 @@ mod tests {
         )
         .ok_or_else(|| ocrcraft_core::CoreError::Processing("missing error response".into()))?;
         assert_eq!(resp["error"]["code"], json!(-32601));
+        Ok(())
+    }
+
+    fn synthesize_from_schema(schema: &Value) -> Value {
+        if let Some(def) = schema.get("default") {
+            return def.clone();
+        }
+        match schema
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("string")
+        {
+            "string" => json!("sample"),
+            "integer" => {
+                if let Some(first) = schema
+                    .get("enum")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.first())
+                {
+                    first.clone()
+                } else {
+                    json!(1)
+                }
+            }
+            "number" => json!(1.0),
+            "boolean" => json!(true),
+            "array" => {
+                let item_schema = schema
+                    .get("items")
+                    .cloned()
+                    .unwrap_or_else(|| json!({"type": "string"}));
+                json!([synthesize_from_schema(&item_schema)])
+            }
+            "object" => {
+                let mut map = serde_json::Map::new();
+                if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                    let req: Vec<&str> = schema
+                        .get("required")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(Value::as_str).collect())
+                        .unwrap_or_default();
+                    for (k, prop_schema) in props {
+                        if req.contains(&k.as_str()) || prop_schema.get("default").is_some() {
+                            map.insert(k.clone(), synthesize_from_schema(prop_schema));
+                        }
+                    }
+                }
+                Value::Object(map)
+            }
+            _ => json!("sample"),
+        }
+    }
+
+    #[test]
+    fn every_mcp_schema_parses_into_command_and_rejects_unknown_fields(
+    ) -> Result<(), ocrcraft_core::CoreError> {
+        for spec in command_catalog() {
+            let schema = tool_input_schema(&spec.id);
+            let params = synthesize_from_schema(&schema);
+            let payload = if params == json!({}) {
+                json!({ "command": spec.id })
+            } else {
+                json!({ "command": spec.id, "params": params.clone() })
+            };
+            let parsed: Result<Command, _> = serde_json::from_value(payload);
+            assert!(
+                parsed.is_ok(),
+                "command '{}' failed to parse from its own MCP schema: {:?} (params: {})",
+                spec.id,
+                parsed.err(),
+                params
+            );
+
+            // Unknown fields must be rejected for parameterized commands
+            if let Some(mut obj) = params.as_object().cloned() {
+                if !obj.is_empty() {
+                    obj.insert("__unknown_field__".to_string(), json!(123));
+                    let bad_payload = json!({ "command": spec.id, "params": Value::Object(obj) });
+                    assert!(
+                        serde_json::from_value::<Command>(bad_payload).is_err(),
+                        "command '{}' silently ignored __unknown_field__",
+                        spec.id
+                    );
+                }
+            }
+        }
+
+        // Verify nested structs reject unknown fields
+        let bad_plan = json!({
+            "command": "pdf.transform",
+            "params": {
+                "path": "a.pdf",
+                "output_path": "b.pdf",
+                "plan": [{ "index": 0, "rotate": 90 }]
+            }
+        });
+        assert!(serde_json::from_value::<Command>(bad_plan).is_err());
+
+        let bad_epub = json!({
+            "command": "export.epub",
+            "params": {
+                "title": "T",
+                "output_path": "b.epub",
+                "chapters": [{ "title": "C1", "body": "oops" }]
+            }
+        });
+        assert!(serde_json::from_value::<Command>(bad_epub).is_err());
+
+        // Verify image.clean_shadow default radius matches code default (12)
+        let shadow_schema = tool_input_schema("image.clean_shadow");
+        let parsed_shadow: Command = serde_json::from_value(json!({
+            "command": "image.clean_shadow",
+            "params": { "path": "a.png" }
+        }))
+        .map_err(|e| ocrcraft_core::CoreError::Processing(e.to_string()))?;
+        if let Command::ImageCleanShadow { radius, .. } = parsed_shadow {
+            assert_eq!(
+                shadow_schema["properties"]["radius"]["default"],
+                json!(radius)
+            );
+        }
         Ok(())
     }
 }

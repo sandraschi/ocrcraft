@@ -84,7 +84,7 @@ pub struct EngineInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "command", content = "params")]
+#[serde(tag = "command", content = "params", deny_unknown_fields)]
 pub enum Command {
     #[serde(rename = "system.status")]
     SystemStatus,

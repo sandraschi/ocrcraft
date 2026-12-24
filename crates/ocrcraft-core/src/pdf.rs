@@ -29,6 +29,7 @@ pub struct PdfInspectReport {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PdfPageOp {
     pub index: usize,
     #[serde(default)]
