@@ -1,0 +1,14 @@
+/target/
+/dist/
+/data/
+*.exe
+*.zip
+*.mcpb
+*.pdb
+*.bak
+*.bak.*
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

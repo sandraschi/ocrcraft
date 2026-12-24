@@ -1,0 +1,10 @@
+[app]
+name = "ocrcraft"
+crate_ui = "ocrcraft-app"
+locales_offered = ["en"]
+coverage_floor = 80
+cli_commands = "cargo run -q -p ocrcraft-mcp -- commands --json"
+
+[skip]
+coverage = "cargo-llvm-cov not installed in local dev shell"
+assets = "no binary image assets shipped yet in v0.1.0"
