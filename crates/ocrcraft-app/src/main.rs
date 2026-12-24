@@ -287,15 +287,59 @@ impl OcrCraftApp {
                     self.busy_label = None;
                     match res {
                         Ok(CommandResult::ScanCapture(rep)) => {
+                            let auto_split = self.prefs.auto_split_book_spread
+                                || self.active_view == ActiveView::BookScan
+                                    && self.prefs.auto_split_book_spread;
+                            let rtl = self.prefs.book_rtl_order;
+                            let mut added_count = 0usize;
                             for f in &rep.files {
+                                if auto_split {
+                                    match self.engine.dispatch(Command::ImageSplitSpread {
+                                        path: f.clone(),
+                                        gutter_search_ratio: 0.2,
+                                        trim_margin_px: 4,
+                                    }) {
+                                        Ok(CommandResult::SplitSpread(sp)) => {
+                                            if rtl {
+                                                self.add_page_from_path(
+                                                    ctx,
+                                                    PathBuf::from(&sp.right_path),
+                                                );
+                                                self.add_page_from_path(
+                                                    ctx,
+                                                    PathBuf::from(&sp.left_path),
+                                                );
+                                            } else {
+                                                self.add_page_from_path(
+                                                    ctx,
+                                                    PathBuf::from(&sp.left_path),
+                                                );
+                                                self.add_page_from_path(
+                                                    ctx,
+                                                    PathBuf::from(&sp.right_path),
+                                                );
+                                            }
+                                            added_count += 2;
+                                            continue;
+                                        }
+                                        Err(err) => {
+                                            self.push_log(
+                                                "WARN",
+                                                format!("Auto-split failed for {f}: {err}"),
+                                            );
+                                        }
+                                        Ok(_) => {}
+                                    }
+                                }
                                 self.add_page_from_path(ctx, PathBuf::from(f));
+                                added_count += 1;
                             }
                             let warn_suffix = if rep.warnings.is_empty() {
                                 String::new()
                             } else {
                                 format!(" ({})", rep.warnings.join("; "))
                             };
-                            if rep.files.is_empty() {
+                            if added_count == 0 {
                                 self.push_log(
                                     "WARN",
                                     format!(
@@ -314,8 +358,10 @@ impl OcrCraftApp {
                                 self.push_log(
                                     "INFO",
                                     format!(
-                                        "Scanned {} file(s) -> {}{}",
-                                        rep.files.len(),
+                                        "Scanned {} page(s) ({}, duplex={}) -> {}{}",
+                                        added_count,
+                                        rep.source,
+                                        rep.duplex,
                                         rep.output_dir,
                                         warn_suffix
                                     ),
@@ -682,16 +728,19 @@ impl OcrCraftApp {
 
     fn trigger_hardware_scan(&mut self) {
         let mode = self.selected_scan_mode.clone();
-        self.busy_label = Some(format!("Scanning ({mode})..."));
+        let source = self.prefs.default_scan_source.clone();
+        let duplex = self.prefs.duplex;
+        self.busy_label = Some(format!("Scanning ({source}, {mode})..."));
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
             let res = open_worker_engine().and_then(|mut eng| {
                 eng.dispatch(Command::ScanCapture {
                     device_id: None,
-                    source: "default".to_string(),
+                    source,
                     output_dir: None,
                     mode,
                     dpi: None,
+                    duplex,
                 })
                 .map_err(|e| e.to_string())
             });
@@ -923,6 +972,21 @@ impl eframe::App for OcrCraftApp {
                             .clicked()
                         {
                             self.spawn_multi_searchable_pdf();
+                        }
+                        let split_auto_lbl =
+                            self.catalog.tr("ui.settings.auto_split_spread").to_string();
+                        let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
+                        if ui
+                            .checkbox(&mut self.prefs.auto_split_book_spread, &split_auto_lbl)
+                            .changed()
+                        {
+                            self.persist_prefs();
+                        }
+                        if ui
+                            .checkbox(&mut self.prefs.book_rtl_order, &rtl_lbl)
+                            .changed()
+                        {
+                            self.persist_prefs();
                         }
                         if ui
                             .button(self.catalog.tr("ui.action.export_epub"))
@@ -1646,6 +1710,10 @@ impl eframe::App for OcrCraftApp {
                     let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
                     let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
                     let mode_lbl = self.catalog.tr("ui.settings.default_scan_mode").to_string();
+                    let src_lbl = self.catalog.tr("ui.settings.scan_source").to_string();
+                    let duplex_lbl = self.catalog.tr("ui.settings.duplex").to_string();
+                    let split_lbl = self.catalog.tr("ui.settings.auto_split_spread").to_string();
+                    let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
                     let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
                     let welcome_lbl = self.catalog.tr("ui.welcome.show_on_startup").to_string();
                     let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
@@ -1750,6 +1818,40 @@ impl eframe::App for OcrCraftApp {
 
                     if ui
                         .checkbox(&mut self.prefs.auto_ocr_after_scan, &auto_ocr_lbl)
+                        .changed()
+                    {
+                        self.persist_prefs();
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(&src_lbl);
+                        egui::ComboBox::from_id_salt("settings_scan_source")
+                            .selected_text(&self.prefs.default_scan_source)
+                            .show_ui(ui, |ui| {
+                                for src in ["default", "flatbed", "feeder", "auto"] {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.prefs.default_scan_source,
+                                            src.to_string(),
+                                            src,
+                                        )
+                                        .changed()
+                                    {
+                                        self.persist_prefs();
+                                    }
+                                }
+                            });
+                    });
+                    if ui.checkbox(&mut self.prefs.duplex, &duplex_lbl).changed() {
+                        self.persist_prefs();
+                    }
+                    if ui
+                        .checkbox(&mut self.prefs.auto_split_book_spread, &split_lbl)
+                        .changed()
+                    {
+                        self.persist_prefs();
+                    }
+                    if ui
+                        .checkbox(&mut self.prefs.book_rtl_order, &rtl_lbl)
                         .changed()
                     {
                         self.persist_prefs();

@@ -34,6 +34,10 @@
 @id	ui.settings.language	Language
 @id	ui.settings.default_engine	Default OCR Engine
 @id	ui.settings.default_scan_mode	Default Scan Mode
+@id	ui.settings.scan_source	Scanner Source
+@id	ui.settings.duplex	Dual-side (Duplex ADF)
+@id	ui.settings.auto_split_spread	Auto-split paperback book spreads on scan
+@id	ui.settings.book_rtl	Right-to-left (RTL / Manga) page order
 @id	ui.settings.auto_ocr	Auto-run OCR after scanning
 @id	ui.settings.llm_header	Local LLM (Ollama)
 @id	ui.settings.ollama_host	Ollama Host URL
@@ -90,6 +94,7 @@
 @id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
 @id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
 @id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
+@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
 @id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
 @id	image.split_spread	Split a two-page book spread along the center spine gutter
 @id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows

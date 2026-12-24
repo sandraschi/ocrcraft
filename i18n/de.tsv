@@ -34,6 +34,10 @@
 @id	ui.settings.language	Sprache
 @id	ui.settings.default_engine	Standard OCR-Engine
 @id	ui.settings.default_scan_mode	Standard Scan-Modus
+@id	ui.settings.scan_source	Scanner-Quelle
+@id	ui.settings.duplex	Beidseitig (Duplex-Einzug)
+@id	ui.settings.auto_split_spread	Taschenbuch-Doppelseiten beim Scannen automatisch teilen
+@id	ui.settings.book_rtl	Rechts-nach-links (RTL / Manga) Seitenfolge
 @id	ui.settings.auto_ocr	OCR nach dem Scannen automatisch starten
 @id	ui.settings.llm_header	Lokales LLM (Ollama)
 @id	ui.settings.ollama_host	Ollama Host-URL
@@ -90,6 +94,7 @@
 @id	scan.capture	Scan vom Flachbett oder Einzug starten
 @id	scan.escl_capabilities	Funktionen eines AirScan / eSCL Netzwerkscanners abfragen
 @id	scan.escl_capture	Scan ueber HTTP von einem AirScan / eSCL Scanner aufnehmen
+@id	scan.interleave_duplex	Ungerade und gerade Seitenstapel eines manuellen Duplex-Scans zusammenfuehren
 @id	image.rotate	Gescannte Seite um 90, 180 oder 270 Grad drehen
 @id	image.split_spread	Buch-Doppelseite am Bundsteg teilen
 @id	image.clean_shadow	Ungleichmaessige Beleuchtung und Bundschatten ausgleichen
