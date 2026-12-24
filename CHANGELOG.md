@@ -4,7 +4,11 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [0.1.1] - 2026-12-24
 
-- Reset workspace version to `0.1.1` (honest pre-T2 versioning while below the 50-test T2 floor and with PDF rasterization/redaction/TWAIN still open).
+- Adopted `hayro` (`0.7.1`) for pure-Rust PDF page rasterization in `ocr.process` and `ocrcraft-app` drag-and-drop.
+- Adopted `storytold/craft-libs` (`craft-docx`, `craft-rtf`, `craft-wordmodel`, `craft-mcp-server`, `craft-jsonrpc`) for spec-compliant `.docx` / `.rtf` export and bounded MCP stdio framing.
+- Added Photo & Slide Scanner pipeline (`photo.invert_negative`, `photo.split_bed`, `photo.despeckle`, high-DPI/negative `scan.capture` modes) and StoryTold PhotoCraft handoff (`photocraft.send`), bringing the command catalog to 28 commands.
+- Added `start.ps1` pure-Rust launcher and aligned `README.md`, `HELP.md`, `docs/PRD.md`, and `docs/gaps.md` to community Craft app conventions (including explicit StoryTold/ArtCraft independence notice).
+- Reset workspace version to `0.1.1` (honest pre-T2 versioning while below the 50-test T2 floor and with redaction/TWAIN/ONNX still open).
 - Fixed F1 data-loss hazards: unique stem allocation in `organize.file`, `imaging.rs` derived paths, and `wikicraft.publish` inbox files; propagated SQLite corpus registration errors.
 - Fixed F2 `ocr.process`: validate input file existence before running any engine (including `demo`), and removed silent `auto -> demo` fallback.
 - Fixed F3 & F4 searchable PDF: switched invisible text layer to PDF 1.5 Type0 `Identity-H` font with `ToUnicode` CMap (full Unicode + spaces between words) and DPI-based MediaBox scaling (PNG `pHYs` / JPEG JFIF, 150 DPI fallback).
