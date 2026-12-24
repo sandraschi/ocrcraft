@@ -494,6 +494,15 @@ impl OcrCraftEngine {
                 if !Path::new(trimmed).is_file() {
                     return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
                 }
+                if Path::new(trimmed)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+                {
+                    return Err(CoreError::NotImplemented(
+                        "PDF page rasterization for ocr.process is not yet implemented; render pages to PNG/JPEG/TIFF images first".to_string(),
+                    ));
+                }
                 let resolved = if engine == "auto" {
                     resolve_auto_engine(
                         is_winrt_ocr_available(),
@@ -944,6 +953,26 @@ mod tests {
             val.get("confidence").is_none_or(serde_json::Value::is_null),
             "confidence must not be an invented constant, got: {:?}",
             val.get("confidence")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ocr_process_returns_not_implemented_for_pdf_input() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_pdf_in_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let pdf_p = dir.join("scan.pdf");
+        std::fs::write(&pdf_p, b"%PDF-1.5\n%%EOF\n")
+            .map_err(|e| CoreError::Processing(format!("write pdf: {e}")))?;
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::OcrProcess {
+            path: pdf_p.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            matches!(res, Err(CoreError::NotImplemented(_))),
+            "expected NotImplemented for PDF input, got: {res:?}"
         );
         Ok(())
     }
