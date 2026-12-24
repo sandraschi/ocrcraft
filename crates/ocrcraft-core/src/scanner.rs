@@ -1,6 +1,58 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
 use serde::{Deserialize, Serialize};
 
 use crate::CoreError;
+
+fn snapshot_dir_files(dir: &Path) -> HashMap<PathBuf, Option<SystemTime>> {
+    let mut map = HashMap::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                let mtime = entry.metadata().ok().and_then(|m| m.modified().ok());
+                map.insert(p, mtime);
+            }
+        }
+    }
+    map
+}
+
+fn detect_new_scan_files(dir: &Path, before: &HashMap<PathBuf, Option<SystemTime>>) -> Vec<String> {
+    let mut found: Vec<(Option<SystemTime>, PathBuf)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let is_img = p.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "bmp" | "png" | "jpg" | "jpeg" | "tif" | "tiff" | "pdf"
+                )
+            });
+            if !is_img {
+                continue;
+            }
+            let mtime = entry.metadata().ok().and_then(|m| m.modified().ok());
+            let is_new = match before.get(&p) {
+                None => true,
+                Some(prev) => mtime != *prev,
+            };
+            if is_new {
+                found.push((mtime, p));
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    found
+        .into_iter()
+        .map(|(_, p)| p.to_string_lossy().into_owned())
+        .collect()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,48 +219,77 @@ pub fn capture_scan(
         }
     }
 
-    let scan_res = scanner
+    let before_files = snapshot_dir_files(&abs_dir);
+    let scan_attempt = scanner
         .ScanFilesToFolderAsync(scan_source, &folder)
-        .and_then(|op| op.get())
-        .map_err(|e| CoreError::Processing(format!("WinRT ScanFilesToFolderAsync failed: {e}")))?;
+        .and_then(|op| op.get());
 
-    let mut files = Vec::new();
-    if let Ok(scanned) = scan_res.ScannedFiles() {
-        let count = scanned.Size().unwrap_or(0);
-        for i in 0..count {
-            if let Ok(f) = scanned.GetAt(i) {
-                if let Ok(p) = f.Path() {
-                    let path_s = p.to_string_lossy();
-                    let mode_low = mode.to_lowercase();
-                    if mode_low == "negative_color" {
-                        match crate::photo::invert_negative(&path_s, "c41", 1.0) {
-                            Ok(inv) => {
-                                files.push(inv.output_path);
-                                continue;
-                            }
-                            Err(err) => {
-                                warnings.push(format!(
-                                    "C-41 negative inversion failed for {path_s} (returning raw scan): {err}"
-                                ));
-                            }
-                        }
-                    } else if mode_low == "negative_bw" {
-                        match crate::photo::invert_negative(&path_s, "bw", 1.0) {
-                            Ok(inv) => {
-                                files.push(inv.output_path);
-                                continue;
-                            }
-                            Err(err) => {
-                                warnings.push(format!(
-                                    "B&W negative inversion failed for {path_s} (returning raw scan): {err}"
-                                ));
+    let mut raw_files: Vec<String> = Vec::new();
+    match scan_attempt {
+        Ok(scan_res) => {
+            if let Ok(scanned) = scan_res.ScannedFiles() {
+                let count = scanned.Size().unwrap_or(0);
+                for i in 0..count {
+                    if let Ok(f) = scanned.GetAt(i) {
+                        if let Ok(p) = f.Path() {
+                            let s = p.to_string_lossy();
+                            if !s.is_empty() {
+                                raw_files.push(s);
                             }
                         }
                     }
-                    files.push(path_s);
                 }
             }
         }
+        Err(err) => {
+            // Some WIA drivers (e.g. Canon LiDE 400 HTTP) write the BMP file to disk
+            // even when WinRT returns a trailing error; check the folder diff before failing.
+            let diff_files = detect_new_scan_files(&abs_dir, &before_files);
+            if diff_files.is_empty() {
+                return Err(CoreError::Processing(format!(
+                    "WinRT ScanFilesToFolderAsync failed: {err}"
+                )));
+            }
+            warnings.push(format!(
+                "WinRT returned trailing error after writing scan file(s): {err}"
+            ));
+            raw_files = diff_files;
+        }
+    }
+
+    if raw_files.is_empty() {
+        raw_files = detect_new_scan_files(&abs_dir, &before_files);
+    }
+
+    let mut files = Vec::new();
+    for path_s in raw_files {
+        let mode_low = mode.to_lowercase();
+        if mode_low == "negative_color" {
+            match crate::photo::invert_negative(&path_s, "c41", 1.0) {
+                Ok(inv) => {
+                    files.push(inv.output_path);
+                    continue;
+                }
+                Err(err) => {
+                    warnings.push(format!(
+                        "C-41 negative inversion failed for {path_s} (returning raw scan): {err}"
+                    ));
+                }
+            }
+        } else if mode_low == "negative_bw" {
+            match crate::photo::invert_negative(&path_s, "bw", 1.0) {
+                Ok(inv) => {
+                    files.push(inv.output_path);
+                    continue;
+                }
+                Err(err) => {
+                    warnings.push(format!(
+                        "B&W negative inversion failed for {path_s} (returning raw scan): {err}"
+                    ));
+                }
+            }
+        }
+        files.push(path_s);
     }
 
     Ok(ScanCaptureReport {
@@ -285,4 +366,31 @@ pub fn list_scanners() -> Result<ScannerInventory, CoreError> {
         supported_protocols: vec![ScannerProtocol::Escl, ScannerProtocol::Sane],
         notes: "SANE and eSCL/AirScan discovery planned for Linux/macOS.".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_new_scan_files_finds_added_bmp_scan() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_scandiff_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+        let existing = dir.join("old.bmp");
+        std::fs::write(&existing, b"old")
+            .map_err(|e| CoreError::Processing(format!("write old: {e}")))?;
+
+        let before = snapshot_dir_files(&dir);
+        let added = dir.join("SCN_20261224.bmp");
+        std::fs::write(&added, b"new-scan")
+            .map_err(|e| CoreError::Processing(format!("write new: {e}")))?;
+
+        let diff = detect_new_scan_files(&dir, &before);
+        assert_eq!(diff.len(), 1);
+        assert!(diff[0].ends_with("SCN_20261224.bmp"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
 }
