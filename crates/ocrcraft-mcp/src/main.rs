@@ -314,6 +314,19 @@ fn tool_input_schema(id: &str) -> Value {
             "required": ["path"],
             "additionalProperties": false
         }),
+        "batch.process_folder" => json!({
+            "type": "object",
+            "properties": {
+                "inbox_dir": { "type": "string" },
+                "output_dir": { "type": "string" },
+                "engine": { "type": "string", "default": "auto" },
+                "create_searchable_pdf": { "type": "boolean", "default": true },
+                "organize": { "type": "boolean", "default": true },
+                "move_processed": { "type": "boolean", "default": true }
+            },
+            "required": ["inbox_dir"],
+            "additionalProperties": false
+        }),
         _ => json!({
             "type": "object",
             "properties": {},
@@ -582,5 +595,40 @@ mod tests {
     fn parse_cli_params_rejects_broken_json() {
         assert!(parse_cli_params("{broken").is_err());
         assert_eq!(parse_cli_params("{}").ok(), Some(json!({})));
+    }
+
+    #[test]
+    fn mcp_tools_list_covers_all_twenty_nine_commands_with_batch_schema(
+    ) -> Result<(), ocrcraft_core::CoreError> {
+        let mut engine = OcrCraftEngine::new()?;
+        let list = handle_mcp_request(
+            &mut engine,
+            &json!({"jsonrpc": "2.0", "id": 9, "method": "tools/list", "params": {}}),
+        )
+        .ok_or_else(|| ocrcraft_core::CoreError::Processing("missing tools/list".into()))?;
+        let tools = list["result"]["tools"]
+            .as_array()
+            .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
+        assert_eq!(tools.len(), 29);
+        let batch = tools
+            .iter()
+            .find(|t| t["name"] == "batch.process_folder")
+            .ok_or_else(|| {
+                ocrcraft_core::CoreError::Processing("missing batch.process_folder".into())
+            })?;
+        assert_eq!(batch["inputSchema"]["required"], json!(["inbox_dir"]));
+        Ok(())
+    }
+
+    #[test]
+    fn mcp_unknown_method_returns_method_not_found() -> Result<(), ocrcraft_core::CoreError> {
+        let mut engine = OcrCraftEngine::new()?;
+        let resp = handle_mcp_request(
+            &mut engine,
+            &json!({"jsonrpc": "2.0", "id": 10, "method": "nonexistent/method"}),
+        )
+        .ok_or_else(|| ocrcraft_core::CoreError::Processing("missing error response".into()))?;
+        assert_eq!(resp["error"]["code"], json!(-32601));
+        Ok(())
     }
 }

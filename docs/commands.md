@@ -34,3 +34,4 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `photo.split_bed` | Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan |
 | `photo.despeckle` | Apply a median dust and scratch cleanup pass to a scanned photo or slide |
 | `photocraft.send` | Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft |
+| `batch.process_folder` | Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder |

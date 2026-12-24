@@ -8,6 +8,7 @@
     clippy::unreachable
 )]
 
+pub mod batch;
 pub mod corpus;
 pub mod diff;
 pub mod export;
@@ -25,6 +26,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::batch::{process_hot_folder, BatchReport};
 use crate::corpus::{CorpusDocument, CorpusStore};
 use crate::diff::{compare_texts, DiffReport};
 use crate::export::{export_docx, export_epub, export_rtf, export_xlsx, EpubChapter, ExportReport};
@@ -249,6 +251,24 @@ pub enum Command {
         #[serde(default)]
         film_mode: Option<String>,
     },
+    #[serde(rename = "batch.process_folder")]
+    BatchProcessFolder {
+        inbox_dir: String,
+        #[serde(default)]
+        output_dir: Option<String>,
+        #[serde(default = "default_engine")]
+        engine: String,
+        #[serde(default = "default_true")]
+        create_searchable_pdf: bool,
+        #[serde(default = "default_true")]
+        organize: bool,
+        #[serde(default = "default_true")]
+        move_processed: bool,
+    },
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_scan_mode() -> String {
@@ -351,6 +371,7 @@ pub enum CommandResult {
     PhotoProcess(PhotoProcessReport),
     BedSplit(BedSplitReport),
     PhotoCraftHandoff(PhotoCraftHandoffReport),
+    Batch(BatchReport),
 }
 
 pub fn command_catalog() -> Vec<CommandSpec> {
@@ -480,6 +501,12 @@ pub fn command_catalog() -> Vec<CommandSpec> {
             id: "photocraft.send".to_string(),
             description:
                 "Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "batch.process_folder".to_string(),
+            description:
+                "Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder"
                     .to_string(),
         },
     ]
@@ -966,6 +993,22 @@ impl OcrCraftEngine {
                 film_mode.as_deref(),
                 None,
             )?)),
+            Command::BatchProcessFolder {
+                inbox_dir,
+                output_dir,
+                engine,
+                create_searchable_pdf,
+                organize,
+                move_processed,
+            } => Ok(CommandResult::Batch(process_hot_folder(
+                self,
+                &inbox_dir,
+                output_dir.as_deref(),
+                &engine,
+                create_searchable_pdf,
+                organize,
+                move_processed,
+            )?)),
         }
     }
 }
@@ -1213,9 +1256,75 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_twenty_eight_commands() {
+    fn command_catalog_has_all_twenty_nine_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 28);
+        assert_eq!(cat.len(), 29);
+    }
+
+    #[test]
+    fn dispatch_export_rtf_roundtrip() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_disp_rtf_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let rtf_p = dir.join("doc.rtf");
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::ExportRtf {
+            text: "# Heading\nBody line".to_string(),
+            output_path: rtf_p.to_string_lossy().into_owned(),
+            title: Some("Sample RTF".to_string()),
+        })?;
+        assert!(matches!(res, CommandResult::Export(_)));
+        assert!(rtf_p.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn dispatch_photo_pipeline_commands() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_disp_ph_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("neg.png");
+        assert!(
+            image::RgbImage::from_pixel(32, 32, image::Rgb([200, 120, 80]))
+                .save(&img_p)
+                .is_ok()
+        );
+        let mut eng = OcrCraftEngine::new()?;
+        let r1 = eng.dispatch(Command::PhotoInvertNegative {
+            path: img_p.to_string_lossy().into_owned(),
+            color_mode: "bw".to_string(),
+            gamma: 1.0,
+        })?;
+        assert!(matches!(r1, CommandResult::PhotoProcess(_)));
+        let r2 = eng.dispatch(Command::PhotoDespeckle {
+            path: img_p.to_string_lossy().into_owned(),
+            radius: 1,
+        })?;
+        assert!(matches!(r2, CommandResult::PhotoProcess(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn dispatch_batch_process_folder_empty_dir_returns_zero() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_disp_bat_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::BatchProcessFolder {
+            inbox_dir: dir.to_string_lossy().into_owned(),
+            output_dir: None,
+            engine: "demo".to_string(),
+            create_searchable_pdf: false,
+            organize: false,
+            move_processed: false,
+        })?;
+        if let CommandResult::Batch(rep) = res {
+            assert_eq!(rep.processed_count, 0);
+            assert_eq!(rep.failed_count, 0);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]
