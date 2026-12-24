@@ -76,7 +76,12 @@
 @id	ui.action.invert_negative	Negativ invertieren
 @id	ui.action.split_bed	Fotos aufteilen
 @id	ui.action.despeckle	Entstauben
+@id	ui.action.ir_clean	IR-Reinigung
+@id	ui.action.restore_fading	Farben auffrischen
+@id	ui.action.reduce_grain	Korn reduzieren
 @id	ui.action.send_photocraft	In PhotoCraft oeffnen
+@id	ui.action.send_lightcraft	In LightCraft oeffnen
+@id	ui.action.photocopy	Fotokopie
 @id	ui.action.search	Suchen
 @id	ui.action.compare	Dokumente vergleichen
 @id	ui.action.close	Schliessen
@@ -116,4 +121,9 @@
 @id	photo.split_bed	Mehrere Fotos oder Dias von einem Flachbett-Scan ausschneiden
 @id	photo.despeckle	Staub- und Kratzerflecken per Medianfilter reduzieren
 @id	photocraft.send	Scan mit Metadaten fuer PhotoCraft bereitstellen und oeffnen
+@id	lightcraft.send	Scan mit Metadaten fuer LightCraft bereitstellen und oeffnen
+@id	photo.ir_clean	Staub und Kratzer ueber Infrarot-Kanal (RGBI oder IR-Scan) fuer C-41/E-6 Filme entfernen
+@id	photo.restore_fading	Farbstich verblasster Dias und Abzuege kanalweise korrigieren
+@id	photo.reduce_grain	Kantenerhaltende Filmkorn-Reduktion (light, medium, heavy) anwenden
+@id	scan.photocopy	1-Klick-Fotokopie: scannen und direkt an den Standarddrucker senden
 @id	batch.process_folder	Hot-Folder Stapel-OCR, PDF-Export und Auto-Ablage ausfuehren

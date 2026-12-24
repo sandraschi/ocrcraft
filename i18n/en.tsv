@@ -76,7 +76,12 @@
 @id	ui.action.invert_negative	Invert Negative
 @id	ui.action.split_bed	Split Bed Photos
 @id	ui.action.despeckle	Despeckle
+@id	ui.action.ir_clean	IR Clean
+@id	ui.action.restore_fading	Restore Fading
+@id	ui.action.reduce_grain	Reduce Grain
 @id	ui.action.send_photocraft	Open in PhotoCraft
+@id	ui.action.send_lightcraft	Open in LightCraft
+@id	ui.action.photocopy	Photocopy
 @id	ui.action.search	Search
 @id	ui.action.compare	Compare Documents
 @id	ui.action.close	Close
@@ -116,4 +121,9 @@
 @id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
 @id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
 @id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
+@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
+@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
+@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
+@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
+@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
 @id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder

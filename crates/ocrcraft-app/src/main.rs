@@ -43,6 +43,7 @@ enum BgResult {
         res: Result<CommandResult, String>,
     },
     ScanDone(Result<CommandResult, String>),
+    PhotocopyDone(Result<CommandResult, String>),
     BatchDone(Result<CommandResult, String>),
     PdfRasterized {
         stem: String,
@@ -375,6 +376,35 @@ impl OcrCraftApp {
                         Ok(_) => {}
                     }
                 }
+                BgResult::PhotocopyDone(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(CommandResult::Photocopy(rep)) => {
+                            for f in &rep.files {
+                                self.add_page_from_path(ctx, PathBuf::from(f));
+                            }
+                            if !rep.files.is_empty() {
+                                self.show_welcome = false;
+                            }
+                            let warn_suffix = if rep.warnings.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({})", rep.warnings.join("; "))
+                            };
+                            self.push_log(
+                                "INFO",
+                                format!(
+                                    "Photocopy: scanned {} page(s), sent {} to default printer{}",
+                                    rep.files.len(),
+                                    rep.printed_count,
+                                    warn_suffix
+                                ),
+                            );
+                        }
+                        Err(err) => self.push_log("ERR", format!("Photocopy failed: {err}")),
+                        Ok(_) => {}
+                    }
+                }
                 BgResult::BatchDone(res) => {
                     self.busy_label = None;
                     match res {
@@ -673,9 +703,14 @@ impl OcrCraftApp {
                 });
                 let menu_scan = self.catalog.tr("menu.scan").to_string();
                 let scan_btn = self.catalog.tr("ui.action.scan_page").to_string();
+                let copy_btn = self.catalog.tr("ui.action.photocopy").to_string();
                 ui.menu_button(menu_scan, |ui| {
                     if ui.button(&scan_btn).clicked() {
                         self.trigger_hardware_scan();
+                        ui.close();
+                    }
+                    if ui.button(&copy_btn).clicked() {
+                        self.trigger_photocopy();
                         ui.close();
                     }
                 });
@@ -748,6 +783,27 @@ impl OcrCraftApp {
         });
     }
 
+    fn trigger_photocopy(&mut self) {
+        let mode = self.selected_scan_mode.clone();
+        let source = self.prefs.default_scan_source.clone();
+        let duplex = self.prefs.duplex;
+        self.busy_label = Some(format!("Photocopying ({source}, {mode})..."));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = open_worker_engine().and_then(|mut eng| {
+                eng.dispatch(Command::ScanPhotocopy {
+                    device_id: None,
+                    source,
+                    mode,
+                    dpi: None,
+                    duplex,
+                })
+                .map_err(|e| e.to_string())
+            });
+            let _ = tx.send(BgResult::PhotocopyDone(res));
+        });
+    }
+
     fn render_page_rail(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("page_rail")
             .resizable(true)
@@ -757,6 +813,9 @@ impl OcrCraftApp {
                     ui.heading(self.catalog.tr("ui.pages.header"));
                     if ui.button(self.catalog.tr("ui.action.scan_page")).clicked() {
                         self.trigger_hardware_scan();
+                    }
+                    if ui.button(self.catalog.tr("ui.action.photocopy")).clicked() {
+                        self.trigger_photocopy();
                     }
                 });
                 ui.horizontal(|ui| {
@@ -1514,23 +1573,113 @@ impl eframe::App for OcrCraftApp {
                                     Ok(_) => {}
                                 }
                             }
+                            if ui.button(self.catalog.tr("ui.action.ir_clean")).clicked() {
+                                match self.engine.dispatch(Command::PhotoIrClean {
+                                    path: page_path.clone(),
+                                    ir_path: None,
+                                    strength: "medium".to_string(),
+                                }) {
+                                    Ok(CommandResult::PhotoProcess(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.push_log(
+                                            "INFO",
+                                            format!("IR Clean -> {} ({})", rep.output_path, rep.notes),
+                                        );
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.restore_fading"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::PhotoRestoreFading {
+                                    path: page_path.clone(),
+                                    strength: 0.8,
+                                }) {
+                                    Ok(CommandResult::PhotoProcess(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.push_log(
+                                            "INFO",
+                                            format!("Restore Fading -> {}", rep.output_path),
+                                        );
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.reduce_grain"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::PhotoReduceGrain {
+                                    path: page_path.clone(),
+                                    strength: "medium".to_string(),
+                                }) {
+                                    Ok(CommandResult::PhotoProcess(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.push_log(
+                                            "INFO",
+                                            format!("Reduce Grain -> {}", rep.output_path),
+                                        );
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
                             if ui
                                 .button(self.catalog.tr("ui.action.send_photocraft"))
                                 .clicked()
                             {
                                 match self.engine.dispatch(Command::PhotoCraftSend {
+                                    path: page_path.clone(),
+                                    label: Some(page_title.clone()),
+                                    dpi: None,
+                                    film_mode: None,
+                                }) {
+                                    Ok(CommandResult::PhotoCraftHandoff(rep)) => {
+                                        self.push_log(
+                                            "INFO",
+                                            format!(
+                                                "PhotoCraft ({}) -> {}",
+                                                rep.delivered_via, rep.staged_image_path
+                                            ),
+                                        );
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.send_lightcraft"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::LightCraftSend {
                                     path: page_path,
                                     label: Some(page_title),
                                     dpi: None,
                                     film_mode: None,
                                 }) {
                                     Ok(CommandResult::PhotoCraftHandoff(rep)) => {
-                                        self.last_status = format!(
-                                            "PhotoCraft ({}) -> {}",
-                                            rep.delivered_via, rep.staged_image_path
+                                        self.push_log(
+                                            "INFO",
+                                            format!(
+                                                "LightCraft ({}) -> {}",
+                                                rep.delivered_via, rep.staged_image_path
+                                            ),
                                         );
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
+                                    Err(err) => self.push_log("ERR", err.to_string()),
                                     Ok(_) => {}
                                 }
                             }

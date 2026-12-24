@@ -39,4 +39,9 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `photo.split_bed` | Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan |
 | `photo.despeckle` | Apply a median dust and scratch cleanup pass to a scanned photo or slide |
 | `photocraft.send` | Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft |
+| `lightcraft.send` | Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft |
+| `photo.ir_clean` | Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films |
+| `photo.restore_fading` | Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing |
+| `photo.reduce_grain` | Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative |
+| `scan.photocopy` | 1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer |
 | `batch.process_folder` | Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder |
