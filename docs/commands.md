@@ -1,0 +1,31 @@
+# OCRCraft Command Catalog
+
+**Last reviewed:** 2026-12-24
+
+Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` and MCP stdio `tools/call`) and `ocrcraft-app` (in-process).
+
+| Command ID | Description |
+|---|---|
+| `system.status` | Return app version, available OCR engines, and corpus stats |
+| `engine.list` | List registered OCR engines and their availability |
+| `ocr.process` | Run OCR on a document path using the selected engine |
+| `diff.compare` | Compare two texts and return similarity, summary, hunks, and unified diff |
+| `corpus.register` | Register an OCR document in the local Corpus Depot |
+| `corpus.search` | Search the Corpus Depot by text query or tag |
+| `corpus.list` | List registered documents in the Corpus Depot |
+| `scan.list` | List connected WIA/TWAIN/eSCL scanners |
+| `scan.capture` | Capture a scan from a connected flatbed or feeder scanner |
+| `image.rotate` | Rotate a scanned page image by 90, 180, or 270 degrees |
+| `image.split_spread` | Split a two-page book spread along the center spine gutter |
+| `image.clean_shadow` | Normalize uneven book-spine lighting and gutter shadows |
+| `image.check_blank` | Detect whether a scanned page image is effectively blank |
+| `pdf.create_searchable` | Run OCR and build a word-aligned searchable PDF |
+| `pdf.inspect` | Inspect a PDF and return page count, rotations, and text previews |
+| `pdf.transform` | Reorder, drop, and rotate pages in a PDF |
+| `export.docx` | Export OCR text and Markdown tables to a Word .docx file |
+| `export.xlsx` | Export OCR tables or structured lines to an Excel .xlsx workbook |
+| `export.epub` | Assemble scanned book chapters into an EPUB 3 ebook |
+| `organize.classify` | Classify an OCR document by category, date, amount, and suggested tags |
+| `organize.file` | File a scanned document and Markdown sidecar into a category/year archive |
+| `wikicraft.publish` | Publish an OCR document with wiki-links directly into WikiCraft |
+| `wikicraft.search` | Search related pages in a running WikiCraft instance |

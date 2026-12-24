@@ -1,0 +1,15 @@
+# OCRCraft (llms.txt)
+
+> Offline-first pure-Rust OCR, scanning, PDF studio, and archival suite (FOSS ABBYY FineReader replacement).
+
+## Binaries
+- `ocrcraft-app`: Native egui 0.37 GPU desktop application (zero localhost ports).
+- `ocrcraft-mcp`: CLI (`commands --json`, `describe`, `run`) and MCP stdio server (`mcp`).
+
+## Key Docs
+- README.md: Feature matrix and quick start
+- docs/PRD.md: Product requirements
+- docs/TIERED_PLAN.md: Roadmap (T0-T3)
+- docs/commands.md: Command & MCP tool catalog
+- docs/gaps.md: Known gaps
+- HELP.md: Help Center sections

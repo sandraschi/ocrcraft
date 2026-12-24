@@ -1,0 +1,73 @@
+@id	language.name	English
+@id	product.name	OCRCraft
+@id	product.tagline	Offline-first document OCR, book scanning, PDF studio, and archival suite.
+@id	menu.file	File
+@id	menu.file.welcome	Show Welcome Screen
+@id	menu.file.quit	Quit
+@id	menu.edit	Edit
+@id	menu.view	View
+@id	menu.view.zoom_reset	Reset Zoom (100%)
+@id	menu.view.theme	Toggle Light / Dark Theme
+@id	menu.scan	Scan
+@id	menu.document	Document
+@id	menu.export	Export
+@id	menu.window	Window
+@id	menu.help	Help
+@id	menu.help.about	About OCRCraft
+@id	ui.welcome.title	Welcome to OCRCraft
+@id	ui.welcome.show_on_startup	Show welcome screen on startup
+@id	ui.welcome.card_ocr	Quick OCR
+@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
+@id	ui.welcome.card_book	Book Scan Studio
+@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
+@id	ui.welcome.card_diff	Document Compare
+@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.nav.workspace	Workspace
+@id	ui.nav.book_scan	Book Scan
+@id	ui.nav.compare	Compare
+@id	ui.nav.corpus	Corpus Depot
+@id	ui.pages.header	Pages
+@id	ui.pages.add_sample	Add Page
+@id	ui.pages.drag_hint	Drag cards to reorder
+@id	ui.action.run_ocr	Run OCR
+@id	ui.action.scan_page	Scan Page
+@id	ui.action.load_file	Load File
+@id	ui.action.rotate	Rotate 90
+@id	ui.action.split_spread	Split Spread
+@id	ui.action.clean_shadow	Clean Shadow
+@id	ui.action.save_corpus	Save to Depot
+@id	ui.action.export_pdf	Searchable PDF
+@id	ui.action.export_docx	Export DOCX
+@id	ui.action.export_xlsx	Export XLSX
+@id	ui.action.export_epub	Export EPUB
+@id	ui.action.auto_organize	Auto-Organize
+@id	ui.action.send_wikicraft	Send to WikiCraft
+@id	ui.action.search	Search
+@id	ui.action.compare	Compare Documents
+@id	ui.action.close	Close
+@id	ui.status.engines	OCR Engines
+@id	ui.status.corpus	Corpus Docs
+@id	ui.status.scanner	WIA Scanner
+@id	system.status	Return app version, available OCR engines, and corpus stats
+@id	engine.list	List registered OCR engines and their availability
+@id	ocr.process	Run OCR on a document path using the selected engine
+@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
+@id	corpus.register	Register an OCR document in the local Corpus Depot
+@id	corpus.search	Search the Corpus Depot by text query or tag
+@id	corpus.list	List registered documents in the Corpus Depot
+@id	scan.list	List connected WIA/TWAIN/eSCL scanners
+@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
+@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
+@id	image.split_spread	Split a two-page book spread along the center spine gutter
+@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
+@id	image.check_blank	Detect whether a scanned page image is effectively blank
+@id	pdf.create_searchable	Run OCR and build a word-aligned searchable PDF
+@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
+@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
+@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
+@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
+@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
+@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
+@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
+@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
+@id	wikicraft.search	Search related pages in a running WikiCraft instance
