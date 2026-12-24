@@ -39,6 +39,9 @@
 @id	ui.action.clean_shadow	Clean Shadow
 @id	ui.action.save_corpus	Save to Depot
 @id	ui.action.export_pdf	Searchable PDF
+@id	ui.action.export_multi_pdf	Multi-Page PDF
+@id	ui.action.remove_selected	Remove Selected
+@id	ui.action.clear_text	Clear OCR Text
 @id	ui.action.export_docx	Export DOCX
 @id	ui.action.export_rtf	Export RTF
 @id	ui.action.export_xlsx	Export XLSX

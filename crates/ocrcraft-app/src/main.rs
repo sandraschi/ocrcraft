@@ -11,12 +11,71 @@
 mod i18n;
 
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
+use ocrcraft_core::corpus::CorpusDocument;
 use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
 use crate::i18n::{Catalog, Locale};
+
+enum BgResult {
+    StartupProbe {
+        avail_engines: usize,
+        scanner_count: usize,
+        corpus_count: usize,
+    },
+    OcrDone {
+        page_id: u64,
+        res: Result<CommandResult, String>,
+    },
+    ScanDone(Result<CommandResult, String>),
+    BatchDone(Result<CommandResult, String>),
+    PdfRasterized {
+        stem: String,
+        res: Result<Vec<PathBuf>, String>,
+    },
+    MultiPdfDone(Result<CommandResult, String>),
+}
+
+fn prefs_path() -> Option<PathBuf> {
+    std::env::var("LOCALAPPDATA")
+        .ok()
+        .map(|base| PathBuf::from(base).join("ocrcraft").join("prefs.json"))
+}
+
+fn load_show_welcome_pref(path: Option<&std::path::Path>) -> bool {
+    let Some(p) = path else { return true };
+    let Ok(raw) = std::fs::read_to_string(p) else {
+        return true;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return true;
+    };
+    val.get("show_welcome_on_startup")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+fn save_show_welcome_pref(path: Option<&std::path::Path>, show: bool) {
+    let Some(p) = path else { return };
+    if let Some(parent) = p.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let body = serde_json::json!({ "show_welcome_on_startup": show }).to_string();
+    let _ = std::fs::write(p, body);
+}
+
+fn open_worker_engine() -> Result<OcrCraftEngine, String> {
+    if let Ok(base) = std::env::var("LOCALAPPDATA") {
+        let db = PathBuf::from(base).join("ocrcraft").join("corpus.db");
+        if let Ok(eng) = OcrCraftEngine::open_persistent(&db) {
+            return Ok(eng);
+        }
+    }
+    OcrCraftEngine::new().map_err(|e| e.to_string())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
@@ -46,11 +105,19 @@ struct OcrCraftApp {
     selected_scan_mode: String,
     file_path_input: String,
     corpus_query: String,
+    last_corpus_query: String,
+    corpus_loaded: bool,
+    corpus_results: Vec<CorpusDocument>,
     pages: Vec<PageCard>,
     active_page_idx: usize,
     drag_source_idx: Option<usize>,
     next_page_id: u64,
     scanner_count: usize,
+    cached_avail_engines: usize,
+    cached_corpus_count: usize,
+    bg_tx: Sender<BgResult>,
+    bg_rx: Receiver<BgResult>,
+    busy_label: Option<String>,
     left_diff: String,
     right_diff: String,
     diff_output: String,
@@ -59,39 +126,262 @@ struct OcrCraftApp {
 
 impl OcrCraftApp {
     fn new() -> Result<Self, ocrcraft_core::CoreError> {
-        let mut engine = if let Ok(base) = std::env::var("LOCALAPPDATA") {
+        let engine = if let Ok(base) = std::env::var("LOCALAPPDATA") {
             let db = PathBuf::from(base).join("ocrcraft").join("corpus.db");
             OcrCraftEngine::open_persistent(&db).or_else(|_| OcrCraftEngine::new())?
         } else {
             OcrCraftEngine::new()?
         };
 
-        let scanner_count = match engine.dispatch(Command::ScanList) {
-            Ok(CommandResult::Scanners(inv)) => inv.devices.len(),
-            _ => 0,
-        };
+        let show_welcome = load_show_welcome_pref(prefs_path().as_deref());
+        let (bg_tx, bg_rx) = mpsc::channel();
+
+        // A2: probe engines, scanners, and corpus count ONCE in background (zero per-frame stalls)
+        let probe_tx = bg_tx.clone();
+        std::thread::spawn(move || {
+            if let Ok(mut eng) = open_worker_engine() {
+                let avail_engines = eng.engines().iter().filter(|e| e.available).count();
+                let scanner_count = match eng.dispatch(Command::ScanList) {
+                    Ok(CommandResult::Scanners(inv)) => inv.devices.len(),
+                    _ => 0,
+                };
+                let corpus_count = match eng.dispatch(Command::CorpusList) {
+                    Ok(CommandResult::CorpusItems { documents }) => documents.len(),
+                    _ => 0,
+                };
+                let _ = probe_tx.send(BgResult::StartupProbe {
+                    avail_engines,
+                    scanner_count,
+                    corpus_count,
+                });
+            }
+        });
 
         Ok(Self {
             engine,
             catalog: Catalog::load(Locale::from_env()),
             dark_mode: true,
-            show_welcome: true,
-            show_welcome_on_startup: true,
+            show_welcome,
+            show_welcome_on_startup: show_welcome,
             active_view: ActiveView::Workspace,
             selected_engine: "auto".to_string(),
             selected_scan_mode: "document".to_string(),
             file_path_input: String::new(),
             corpus_query: String::new(),
+            last_corpus_query: String::new(),
+            corpus_loaded: false,
+            corpus_results: Vec::new(),
             pages: Vec::new(),
             active_page_idx: 0,
             drag_source_idx: None,
             next_page_id: 1,
-            scanner_count,
+            scanner_count: 0,
+            cached_avail_engines: 0,
+            cached_corpus_count: 0,
+            bg_tx,
+            bg_rx,
+            busy_label: None,
             left_diff: String::new(),
             right_diff: String::new(),
             diff_output: String::new(),
             last_status: String::new(),
         })
+    }
+
+    fn poll_background(&mut self, ctx: &egui::Context) {
+        while let Ok(msg) = self.bg_rx.try_recv() {
+            match msg {
+                BgResult::StartupProbe {
+                    avail_engines,
+                    scanner_count,
+                    corpus_count,
+                } => {
+                    self.cached_avail_engines = avail_engines;
+                    self.scanner_count = scanner_count;
+                    self.cached_corpus_count = corpus_count;
+                }
+                BgResult::OcrDone { page_id, res } => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(CommandResult::Ocr {
+                            text,
+                            engine,
+                            words,
+                            ..
+                        }) => {
+                            if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
+                                p.ocr_text = text;
+                            }
+                            self.last_status =
+                                format!("OCR complete via {engine} ({} words)", words.len());
+                        }
+                        Err(err) => self.last_status = err,
+                        Ok(_) => {}
+                    }
+                }
+                BgResult::ScanDone(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(CommandResult::ScanCapture(rep)) => {
+                            for f in &rep.files {
+                                self.add_page_from_path(ctx, PathBuf::from(f));
+                            }
+                            let warn_suffix = if rep.warnings.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({})", rep.warnings.join("; "))
+                            };
+                            self.last_status = format!(
+                                "Scanned {} file(s) -> {}{}",
+                                rep.files.len(),
+                                rep.output_dir,
+                                warn_suffix
+                            );
+                        }
+                        Err(err) => self.last_status = err,
+                        Ok(_) => {}
+                    }
+                }
+                BgResult::BatchDone(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(CommandResult::Batch(rep)) => {
+                            self.corpus_loaded = false;
+                            self.last_status = format!(
+                                "Hot Folder: {} processed, {} failed, {} skipped -> {}",
+                                rep.processed_count,
+                                rep.failed_count,
+                                rep.skipped_count,
+                                rep.output_dir
+                            );
+                        }
+                        Err(err) => self.last_status = err,
+                        Ok(_) => {}
+                    }
+                }
+                BgResult::PdfRasterized { stem, res } => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(rendered_pages) => {
+                            let count = rendered_pages.len();
+                            for (idx, png_path) in rendered_pages.into_iter().enumerate() {
+                                let id = self.next_page_id;
+                                self.next_page_id = self.next_page_id.saturating_add(1);
+                                let texture = Self::load_texture(ctx, &png_path, id);
+                                self.pages.push(PageCard {
+                                    id,
+                                    label: format!("{stem} p.{}", idx + 1),
+                                    file_path: Some(png_path),
+                                    selected: false,
+                                    ocr_text: String::new(),
+                                    texture,
+                                });
+                            }
+                            self.active_page_idx = self.pages.len().saturating_sub(1);
+                            self.last_status =
+                                format!("Rasterized {count} PDF page(s) from {stem}.pdf");
+                        }
+                        Err(err) => self.last_status = format!("PDF load failed: {err}"),
+                    }
+                }
+                BgResult::MultiPdfDone(res) => {
+                    self.busy_label = None;
+                    match res {
+                        Ok(CommandResult::SearchablePdf(rep)) => {
+                            self.last_status = format!(
+                                "Searchable PDF ({} page(s), {} spans) -> {}",
+                                rep.page_count, rep.aligned_spans, rep.output_path
+                            );
+                        }
+                        Err(err) => self.last_status = err,
+                        Ok(_) => {}
+                    }
+                }
+            }
+        }
+        if self.busy_label.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    fn selected_or_all_page_paths(&self) -> Vec<String> {
+        let selected: Vec<String> = self
+            .pages
+            .iter()
+            .filter(|p| p.selected)
+            .filter_map(|p| p.file_path.as_ref())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        if !selected.is_empty() {
+            return selected;
+        }
+        self.pages
+            .iter()
+            .filter_map(|p| p.file_path.as_ref())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn spawn_ocr_active_page(&mut self) {
+        if self.active_page_idx >= self.pages.len() {
+            return;
+        }
+        let page_id = self.pages[self.active_page_idx].id;
+        let page_path = self.pages[self.active_page_idx]
+            .file_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.pages[self.active_page_idx].label.clone());
+        let engine_name = self.selected_engine.clone();
+        self.busy_label = Some(format!("Running OCR ({engine_name})..."));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = open_worker_engine().and_then(|mut eng| {
+                eng.dispatch(Command::OcrProcess {
+                    path: page_path,
+                    engine: engine_name,
+                })
+                .map_err(|e| e.to_string())
+            });
+            let _ = tx.send(BgResult::OcrDone { page_id, res });
+        });
+    }
+
+    fn spawn_multi_searchable_pdf(&mut self) {
+        let paths = self.selected_or_all_page_paths();
+        if paths.is_empty() {
+            self.last_status = "No file-backed pages to export".to_string();
+            return;
+        }
+        let out = format!("{}_combined_searchable.pdf", paths[0]);
+        let engine_name = self.selected_engine.clone();
+        let count = paths.len();
+        self.busy_label = Some(format!("Building {count}-page searchable PDF..."));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = open_worker_engine().and_then(|mut eng| {
+                eng.dispatch(Command::PdfCreateSearchableBatch {
+                    image_paths: paths,
+                    output_path: out,
+                    engine: engine_name,
+                })
+                .map_err(|e| e.to_string())
+            });
+            let _ = tx.send(BgResult::MultiPdfDone(res));
+        });
+    }
+
+    fn refresh_corpus(&mut self) {
+        self.corpus_loaded = true;
+        self.last_corpus_query = self.corpus_query.clone();
+        if let Ok(CommandResult::CorpusItems { documents }) =
+            self.engine.dispatch(Command::CorpusSearch {
+                query: self.corpus_query.clone(),
+            })
+        {
+            self.corpus_results = documents;
+            self.cached_corpus_count = self.corpus_results.len();
+        }
     }
 
     fn load_texture(ctx: &egui::Context, path: &PathBuf, id: u64) -> Option<egui::TextureHandle> {
@@ -122,30 +412,15 @@ impl OcrCraftApp {
                 std::process::id(),
                 self.next_page_id
             ));
-            match ocrcraft_core::pdf::rasterize_pdf_pages(&path.to_string_lossy(), 150.0, &out_dir)
-            {
-                Ok(rendered_pages) => {
-                    let count = rendered_pages.len();
-                    for (idx, png_path) in rendered_pages.into_iter().enumerate() {
-                        let id = self.next_page_id;
-                        self.next_page_id = self.next_page_id.saturating_add(1);
-                        let texture = Self::load_texture(ctx, &png_path, id);
-                        self.pages.push(PageCard {
-                            id,
-                            label: format!("{stem} p.{}", idx + 1),
-                            file_path: Some(png_path),
-                            selected: false,
-                            ocr_text: String::new(),
-                            texture,
-                        });
-                    }
-                    self.active_page_idx = self.pages.len().saturating_sub(1);
-                    self.last_status = format!("Rasterized {count} PDF page(s) from {stem}.pdf");
-                }
-                Err(err) => {
-                    self.last_status = format!("PDF load failed: {err}");
-                }
-            }
+            self.next_page_id = self.next_page_id.saturating_add(1);
+            self.busy_label = Some(format!("Rasterizing {stem}.pdf..."));
+            let tx = self.bg_tx.clone();
+            let path_s = path.to_string_lossy().into_owned();
+            std::thread::spawn(move || {
+                let res = ocrcraft_core::pdf::rasterize_pdf_pages(&path_s, 150.0, &out_dir)
+                    .map_err(|e| e.to_string());
+                let _ = tx.send(BgResult::PdfRasterized { stem, res });
+            });
             return;
         }
 
@@ -212,7 +487,24 @@ impl OcrCraftApp {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 });
-                ui.menu_button(self.catalog.tr("menu.edit"), |_| {});
+                ui.menu_button(self.catalog.tr("menu.edit"), |ui| {
+                    if ui.button(self.catalog.tr("ui.action.clear_text")).clicked() {
+                        if self.active_page_idx < self.pages.len() {
+                            self.pages[self.active_page_idx].ocr_text.clear();
+                        }
+                        ui.close();
+                    }
+                    if ui
+                        .button(self.catalog.tr("ui.action.remove_selected"))
+                        .clicked()
+                    {
+                        self.pages.retain(|p| !p.selected);
+                        if self.active_page_idx >= self.pages.len() {
+                            self.active_page_idx = self.pages.len().saturating_sub(1);
+                        }
+                        ui.close();
+                    }
+                });
                 ui.menu_button(self.catalog.tr("menu.view"), |ui| {
                     if ui.button(self.catalog.tr("menu.view.zoom_reset")).clicked() {
                         ctx.set_zoom_factor(1.0);
@@ -227,47 +519,74 @@ impl OcrCraftApp {
                 let scan_btn = self.catalog.tr("ui.action.scan_page").to_string();
                 ui.menu_button(menu_scan, |ui| {
                     if ui.button(&scan_btn).clicked() {
-                        self.trigger_hardware_scan(&ctx);
+                        self.trigger_hardware_scan();
                         ui.close();
                     }
                 });
-                ui.menu_button(self.catalog.tr("menu.document"), |_| {});
-                ui.menu_button(self.catalog.tr("menu.export"), |_| {});
-                ui.menu_button(self.catalog.tr("menu.window"), |_| {});
+                let menu_doc = self.catalog.tr("menu.document").to_string();
+                let run_ocr_lbl = self.catalog.tr("ui.action.run_ocr").to_string();
+                ui.menu_button(menu_doc, |ui| {
+                    if ui.button(&run_ocr_lbl).clicked() {
+                        self.spawn_ocr_active_page();
+                        ui.close();
+                    }
+                });
+                let menu_exp = self.catalog.tr("menu.export").to_string();
+                let multi_pdf_lbl = self.catalog.tr("ui.action.export_multi_pdf").to_string();
+                ui.menu_button(menu_exp, |ui| {
+                    if ui.button(&multi_pdf_lbl).clicked() {
+                        self.spawn_multi_searchable_pdf();
+                        ui.close();
+                    }
+                });
+                ui.menu_button(self.catalog.tr("menu.window"), |ui| {
+                    for (view, key) in [
+                        (ActiveView::Workspace, "ui.nav.workspace"),
+                        (ActiveView::BookScan, "ui.nav.book_scan"),
+                        (ActiveView::Compare, "ui.nav.compare"),
+                        (ActiveView::Corpus, "ui.nav.corpus"),
+                    ] {
+                        if ui.button(self.catalog.tr(key)).clicked() {
+                            self.active_view = view;
+                            ui.close();
+                        }
+                    }
+                });
                 ui.menu_button(self.catalog.tr("menu.help"), |ui| {
                     if ui.button(self.catalog.tr("menu.help.about")).clicked() {
                         self.show_welcome = true;
                         ui.close();
                     }
                 });
+                if let Some(busy) = &self.busy_label {
+                    ui.separator();
+                    ui.spinner();
+                    ui.small(busy);
+                }
             });
         });
     }
 
-    fn trigger_hardware_scan(&mut self, ctx: &egui::Context) {
-        match self.engine.dispatch(Command::ScanCapture {
-            device_id: None,
-            source: "default".to_string(),
-            output_dir: None,
-            mode: self.selected_scan_mode.clone(),
-            dpi: None,
-        }) {
-            Ok(CommandResult::ScanCapture(rep)) => {
-                for f in &rep.files {
-                    self.add_page_from_path(ctx, PathBuf::from(f));
-                }
-                self.last_status =
-                    format!("Scanned {} file(s) -> {}", rep.files.len(), rep.output_dir);
-            }
-            Err(err) => {
-                self.last_status = err.to_string();
-            }
-            Ok(_) => {}
-        }
+    fn trigger_hardware_scan(&mut self) {
+        let mode = self.selected_scan_mode.clone();
+        self.busy_label = Some(format!("Scanning ({mode})..."));
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let res = open_worker_engine().and_then(|mut eng| {
+                eng.dispatch(Command::ScanCapture {
+                    device_id: None,
+                    source: "default".to_string(),
+                    output_dir: None,
+                    mode,
+                    dpi: None,
+                })
+                .map_err(|e| e.to_string())
+            });
+            let _ = tx.send(BgResult::ScanDone(res));
+        });
     }
 
     fn render_page_rail(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
         egui::Panel::left("page_rail")
             .resizable(true)
             .default_size(240.0)
@@ -275,10 +594,22 @@ impl OcrCraftApp {
                 ui.horizontal(|ui| {
                     ui.heading(self.catalog.tr("ui.pages.header"));
                     if ui.button(self.catalog.tr("ui.action.scan_page")).clicked() {
-                        self.trigger_hardware_scan(&ctx);
+                        self.trigger_hardware_scan();
                     }
                 });
-                ui.small(self.catalog.tr("ui.pages.drag_hint"));
+                ui.horizontal(|ui| {
+                    ui.small(self.catalog.tr("ui.pages.drag_hint"));
+                    if self.pages.iter().any(|p| p.selected)
+                        && ui
+                            .small_button(self.catalog.tr("ui.action.remove_selected"))
+                            .clicked()
+                    {
+                        self.pages.retain(|p| !p.selected);
+                        if self.active_page_idx >= self.pages.len() {
+                            self.active_page_idx = self.pages.len().saturating_sub(1);
+                        }
+                    }
+                });
                 ui.separator();
 
                 let mut reorder: Option<(usize, usize)> = None;
@@ -338,11 +669,8 @@ impl OcrCraftApp {
             self.show_welcome = false;
             return;
         }
-        let avail_engines = self.engine.engines().iter().filter(|e| e.available).count();
-        let corpus_count = match self.engine.dispatch(Command::SystemStatus) {
-            Ok(CommandResult::Status { corpus_count, .. }) => corpus_count,
-            _ => 0,
-        };
+        let avail_engines = self.cached_avail_engines;
+        let corpus_count = self.cached_corpus_count;
 
         egui::Window::new(self.catalog.tr("ui.welcome.title"))
             .collapsible(false)
@@ -388,10 +716,15 @@ impl OcrCraftApp {
                     }
                 });
                 ui.add_space(8.0);
-                ui.checkbox(
-                    &mut self.show_welcome_on_startup,
-                    self.catalog.tr("ui.welcome.show_on_startup"),
-                );
+                if ui
+                    .checkbox(
+                        &mut self.show_welcome_on_startup,
+                        self.catalog.tr("ui.welcome.show_on_startup"),
+                    )
+                    .changed()
+                {
+                    save_show_welcome_pref(prefs_path().as_deref(), self.show_welcome_on_startup);
+                }
                 if ui.button(self.catalog.tr("ui.action.close")).clicked() {
                     self.show_welcome = false;
                 }
@@ -402,6 +735,7 @@ impl OcrCraftApp {
 impl eframe::App for OcrCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.poll_background(&ctx);
         self.apply_theme(&ctx);
         Self::handle_zoom(&ctx);
         self.render_menu_bar(ui);
@@ -459,26 +793,24 @@ impl eframe::App for OcrCraftApp {
                         }
                         if ui.button(self.catalog.tr("ui.action.hot_folder")).clicked() {
                             if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                                match self.engine.dispatch(Command::BatchProcessFolder {
-                                    inbox_dir: folder.to_string_lossy().into_owned(),
-                                    output_dir: None,
-                                    engine: self.selected_engine.clone(),
-                                    create_searchable_pdf: true,
-                                    organize: true,
-                                    move_processed: true,
-                                }) {
-                                    Ok(CommandResult::Batch(rep)) => {
-                                        self.last_status = format!(
-                                            "Hot Folder: {} processed, {} failed, {} skipped -> {}",
-                                            rep.processed_count,
-                                            rep.failed_count,
-                                            rep.skipped_count,
-                                            rep.output_dir
-                                        );
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
+                                let inbox = folder.to_string_lossy().into_owned();
+                                let eng_name = self.selected_engine.clone();
+                                self.busy_label = Some("Running Hot Folder batch...".to_string());
+                                let tx = self.bg_tx.clone();
+                                std::thread::spawn(move || {
+                                    let res = open_worker_engine().and_then(|mut eng| {
+                                        eng.dispatch(Command::BatchProcessFolder {
+                                            inbox_dir: inbox,
+                                            output_dir: None,
+                                            engine: eng_name,
+                                            create_searchable_pdf: true,
+                                            organize: true,
+                                            move_processed: true,
+                                        })
+                                        .map_err(|e| e.to_string())
+                                    });
+                                    let _ = tx.send(BgResult::BatchDone(res));
+                                });
                             }
                         }
                         ui.text_edit_singleline(&mut self.file_path_input);
@@ -539,25 +871,13 @@ impl eframe::App for OcrCraftApp {
 
                         ui.horizontal_wrapped(|ui| {
                             if ui.button(self.catalog.tr("ui.action.run_ocr")).clicked() {
-                                match self.engine.dispatch(Command::OcrProcess {
-                                    path: page_path.clone(),
-                                    engine: self.selected_engine.clone(),
-                                }) {
-                                    Ok(CommandResult::Ocr {
-                                        text,
-                                        engine,
-                                        words,
-                                        ..
-                                    }) => {
-                                        self.pages[self.active_page_idx].ocr_text = text;
-                                        self.last_status = format!(
-                                            "OCR complete via {engine} ({} words)",
-                                            words.len()
-                                        );
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
+                                self.spawn_ocr_active_page();
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.export_multi_pdf"))
+                                .clicked()
+                            {
+                                self.spawn_multi_searchable_pdf();
                             }
                             if ui.button(self.catalog.tr("ui.action.rotate")).clicked() {
                                 match self.engine.dispatch(Command::ImageRotate {
@@ -919,26 +1239,33 @@ impl eframe::App for OcrCraftApp {
                     );
                 }
                 ActiveView::Corpus => {
-                    ui.horizontal(|ui| {
-                        ui.text_edit_singleline(&mut self.corpus_query);
-                        let _ = ui.button(self.catalog.tr("ui.action.search"));
-                    });
-                    ui.separator();
-                    let docs = self.engine.dispatch(Command::CorpusSearch {
-                        query: self.corpus_query.clone(),
-                    });
-                    if let Ok(CommandResult::CorpusItems { documents }) = docs {
-                        egui::ScrollArea::vertical().show(ui, |ui| {
-                            for doc in documents {
-                                ui.group(|ui| {
-                                    ui.strong(format!("{} - {}", doc.id, doc.title));
-                                    ui.small(&doc.source_path);
-                                    let preview: String = doc.ocr_text.chars().take(180).collect();
-                                    ui.label(preview);
-                                });
-                            }
-                        });
+                    if !self.corpus_loaded {
+                        self.refresh_corpus();
                     }
+                    let mut trigger_search = false;
+                    ui.horizontal(|ui| {
+                        let resp = ui.text_edit_singleline(&mut self.corpus_query);
+                        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            trigger_search = true;
+                        }
+                        if ui.button(self.catalog.tr("ui.action.search")).clicked() {
+                            trigger_search = true;
+                        }
+                    });
+                    if trigger_search || self.corpus_query != self.last_corpus_query {
+                        self.refresh_corpus();
+                    }
+                    ui.separator();
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for doc in &self.corpus_results {
+                            ui.group(|ui| {
+                                ui.strong(format!("{} - {}", doc.id, doc.title));
+                                ui.small(&doc.source_path);
+                                let preview: String = doc.ocr_text.chars().take(180).collect();
+                                ui.label(preview);
+                            });
+                        }
+                    });
                 }
             }
 
@@ -965,6 +1292,8 @@ fn main() -> eframe::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn glyph_allowlist_forbids_tofu_symbols() {
         let src = include_str!("main.rs");
@@ -975,5 +1304,18 @@ mod tests {
                 ch as u32
             );
         }
+    }
+
+    #[test]
+    fn welcome_pref_persists_to_disk() {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_pref_{}", std::process::id()));
+        let p = dir.join("prefs.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(load_show_welcome_pref(Some(&p)));
+        save_show_welcome_pref(Some(&p), false);
+        assert!(!load_show_welcome_pref(Some(&p)));
+        save_show_welcome_pref(Some(&p), true);
+        assert!(load_show_welcome_pref(Some(&p)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

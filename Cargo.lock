@@ -2750,6 +2750,7 @@ dependencies = [
  "image",
  "ocrcraft-core",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]
