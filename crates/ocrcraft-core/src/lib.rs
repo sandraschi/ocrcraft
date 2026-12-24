@@ -597,7 +597,7 @@ impl OcrCraftEngine {
                         })
                     }
                     other => Err(CoreError::NotImplemented(format!(
-                        "OCR engine '{other}' is not implemented in v0.4.0; use 'auto', 'winrt', 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'"
+                        "OCR engine '{other}' is not implemented; use 'auto', 'winrt', 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'"
                     ))),
                 }
             }

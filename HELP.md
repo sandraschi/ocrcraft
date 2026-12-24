@@ -19,13 +19,16 @@ Launch `ocrcraft-app` for the native GPU desktop studio, or run `ocrcraft-mcp mc
 
 ## 4. Common Pitfalls & Safety
 
-- Unimplemented engines return an explicit `not_implemented` error instead of fabricated OCR text.
-- Use `engine = "demo"` only for offline testing and verification.
+- Unimplemented engines and `.pdf` inputs in `ocr.process` return an explicit `not_implemented` error instead of fabricated OCR text.
+- `engine = "auto"` never falls back to `demo`; use `engine = "demo"` only for offline testing and verification.
+- OCR confidence is reported as `null` whenever an engine (such as Windows WinRT OCR) does not supply real confidence scores.
 
 ## 5. Planned Extensions
 
-- Tier 1 (`v0.2.0`): Built-in Windows WinRT OCR, ONNX Indra-OCR 1M, Windows WIA flatbed/ADF scanner, SQLite FTS5 Corpus Depot.
-- Tier 2 (`v0.3.0`): Multi-Page PDF Studio with irreversible redaction, word-aligned searchable PDF, `.docx`/`.xlsx`/`.epub` export, free Hot Folders.
+- PDF page rasterization for direct `.pdf` input to `ocr.process`.
+- Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine that supplies real per-word confidence for the Confidence Verify loupe.
+- Native TWAIN DSM (`twaindsm.dll`) and Linux/macOS SANE/eSCL scanner capture.
+- Irreversible PDF redaction (pixel burn-in + text-stream removal) and free Hot Folders.
 
 ## 6. Bundled Skills
 

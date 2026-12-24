@@ -2,7 +2,18 @@
 
 All notable changes to `ocrcraft` are documented here.
 
-## [0.5.0] - 2026-12-24
+## [0.1.1] - 2026-12-24
+
+- Reset workspace version to `0.1.1` (honest pre-T2 versioning while below the 50-test T2 floor and with PDF rasterization/redaction/TWAIN still open).
+- Fixed F1 data-loss hazards: unique stem allocation in `organize.file`, `imaging.rs` derived paths, and `wikicraft.publish` inbox files; propagated SQLite corpus registration errors.
+- Fixed F2 `ocr.process`: validate input file existence before running any engine (including `demo`), and removed silent `auto -> demo` fallback.
+- Fixed F3 & F4 searchable PDF: switched invisible text layer to PDF 1.5 Type0 `Identity-H` font with `ToUnicode` CMap (full Unicode + spaces between words) and DPI-based MediaBox scaling (PNG `pHYs` / JPEG JFIF, 150 DPI fallback).
+- Fixed F5 OCR confidence honesty: changed `CommandResult::Ocr.confidence` to `Option<f32>` and removed all hardcoded confidence constants.
+- Fixed F6 MCP protocol: exposed real per-tool JSON `inputSchema` for all 23 commands, set `isError: true` on failed tool calls, added `ping` handler, silenced unknown notifications, and rejected malformed `--params` JSON in CLI `run`.
+- Fixed F7 PDF input in `ocr.process`: return explicit `CoreError::NotImplemented` for `.pdf` paths instead of raw WinRT decode errors.
+- Second pass: whole-word boundary matching in `organize.classify`, `pdf.transform` bounds checking and `prune_objects()`, multi-sheet `.xlsx`, inline tables + headings + borders in `.docx`, unique book ID + `dcterms:modified` in `.epub`, URL-encoded `wikicraft.search`, `PATH` lookup for `wikicraft-mcp`, and live TCP reachability probe for `ollama-vlm`.
+
+## [0.5.0] - 2026-12-24 (pre-reset historical tag)
 
 - Added Document Organizer (`organize.classify` and `organize.file`): auto-detects category (`tax`, `invoice`, `receipt`, `contract`, `book_page`, `form`, `letter`), dates, monetary amounts, tags, and files scans + Markdown sidecars into `<archive>/<category>/<YYYY>/` while indexing into SQLite FTS5.
 - Added WikiCraft cross-connection (`wikicraft.publish` and `wikicraft.search`): generates YAML frontmatter + `[[ocr/<tag>]]` wiki-links, writes to the WikiCraft export inbox, and pushes directly via `wikicraft-mcp page-save` when installed locally.
