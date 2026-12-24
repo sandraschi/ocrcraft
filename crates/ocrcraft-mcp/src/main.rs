@@ -200,7 +200,8 @@ fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "image_path": { "type": "string" },
                 "output_path": { "type": "string" },
-                "engine": { "type": "string", "default": "auto" }
+                "engine": { "type": "string", "default": "auto" },
+                "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["image_path", "output_path"],
             "additionalProperties": false
@@ -210,7 +211,8 @@ fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "image_paths": { "type": "array", "items": { "type": "string" } },
                 "output_path": { "type": "string" },
-                "engine": { "type": "string", "default": "auto" }
+                "engine": { "type": "string", "default": "auto" },
+                "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["image_paths", "output_path"],
             "additionalProperties": false
@@ -228,6 +230,7 @@ fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "path": { "type": "string" },
                 "output_path": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false },
                 "plan": {
                     "type": "array",
                     "description": "Ordered list of pages to keep (omit a page index to drop it)",
@@ -250,6 +253,7 @@ fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "path": { "type": "string" },
                 "output_path": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false },
                 "redactions": {
                     "type": "array",
                     "items": {
@@ -276,7 +280,8 @@ fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "text": { "type": "string" },
                 "output_path": { "type": "string" },
-                "title": { "type": "string" }
+                "title": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["text", "output_path"],
             "additionalProperties": false
@@ -285,7 +290,8 @@ fn tool_input_schema(id: &str) -> Value {
             "type": "object",
             "properties": {
                 "text": { "type": "string" },
-                "output_path": { "type": "string" }
+                "output_path": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["text", "output_path"],
             "additionalProperties": false
@@ -307,7 +313,8 @@ fn tool_input_schema(id: &str) -> Value {
                         "additionalProperties": false
                     }
                 },
-                "output_path": { "type": "string" }
+                "output_path": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["title", "chapters", "output_path"],
             "additionalProperties": false

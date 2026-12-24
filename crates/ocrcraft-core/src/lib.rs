@@ -196,6 +196,8 @@ pub enum Command {
         output_path: String,
         #[serde(default = "default_engine")]
         engine: String,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "pdf.create_searchable_batch")]
     PdfCreateSearchableBatch {
@@ -203,6 +205,8 @@ pub enum Command {
         output_path: String,
         #[serde(default = "default_engine")]
         engine: String,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "pdf.inspect")]
     PdfInspect { path: String },
@@ -211,12 +215,16 @@ pub enum Command {
         path: String,
         output_path: String,
         plan: Vec<PdfPageOp>,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "pdf.redact")]
     PdfRedact {
         path: String,
         output_path: String,
         redactions: Vec<PdfRedactionBox>,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "export.docx")]
     ExportDocx {
@@ -224,6 +232,8 @@ pub enum Command {
         output_path: String,
         #[serde(default)]
         title: Option<String>,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "export.rtf")]
     ExportRtf {
@@ -231,9 +241,16 @@ pub enum Command {
         output_path: String,
         #[serde(default)]
         title: Option<String>,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "export.xlsx")]
-    ExportXlsx { text: String, output_path: String },
+    ExportXlsx {
+        text: String,
+        output_path: String,
+        #[serde(default)]
+        overwrite: bool,
+    },
     #[serde(rename = "export.epub")]
     ExportEpub {
         title: String,
@@ -241,6 +258,8 @@ pub enum Command {
         author: String,
         chapters: Vec<EpubChapter>,
         output_path: String,
+        #[serde(default)]
+        overwrite: bool,
     },
     #[serde(rename = "organize.classify")]
     OrganizeClassify { title: String, text: String },
@@ -722,6 +741,48 @@ fn is_ollama_reachable() -> bool {
     std::net::TcpStream::connect_timeout(&sock, std::time::Duration::from_millis(120)).is_ok()
 }
 
+fn is_same_file_target(a: &str, b: &str) -> bool {
+    let pa = Path::new(a.trim());
+    let pb = Path::new(b.trim());
+    if let (Ok(ca), Ok(cb)) = (std::fs::canonicalize(pa), std::fs::canonicalize(pb)) {
+        return ca == cb;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        a.trim().replace('/', "\\").eq_ignore_ascii_case(&b.trim().replace('/', "\\"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        pa == pb
+    }
+}
+
+fn ensure_output_target_safe(
+    output_path: &str,
+    overwrite: bool,
+    forbid_same_as: Option<&str>,
+) -> Result<(), CoreError> {
+    let trimmed = output_path.trim();
+    if trimmed.is_empty() || trimmed.contains("..") {
+        return Err(CoreError::InvalidParameter(
+            "output_path must be non-empty and must not contain '..'".to_string(),
+        ));
+    }
+    if let Some(src) = forbid_same_as {
+        if is_same_file_target(src, trimmed) {
+            return Err(CoreError::InvalidParameter(
+                "output_path must not overwrite its own source file".to_string(),
+            ));
+        }
+    }
+    if !overwrite && Path::new(trimmed).exists() {
+        return Err(CoreError::InvalidParameter(format!(
+            "output file already exists (pass overwrite=true to replace): {trimmed}"
+        )));
+    }
+    Ok(())
+}
+
 impl OcrCraftEngine {
     pub fn new() -> Result<Self, CoreError> {
         Ok(Self {
@@ -1049,21 +1110,25 @@ impl OcrCraftEngine {
                 image_path,
                 output_path,
                 engine,
+                overwrite,
             } => self.dispatch(Command::PdfCreateSearchableBatch {
                 image_paths: vec![image_path],
                 output_path,
                 engine,
+                overwrite,
             }),
             Command::PdfCreateSearchableBatch {
                 image_paths,
                 output_path,
                 engine,
+                overwrite,
             } => {
                 if image_paths.is_empty() {
                     return Err(CoreError::InvalidParameter(
                         "image_paths must contain at least one file".to_string(),
                     ));
                 }
+                ensure_output_target_safe(&output_path, overwrite, None)?;
                 let temp_dir = std::env::temp_dir().join(format!(
                     "ocrcraft_spdf_{}_{}",
                     std::process::id(),
@@ -1129,39 +1194,60 @@ impl OcrCraftEngine {
                 path,
                 output_path,
                 plan,
-            } => Ok(CommandResult::PdfTransform(transform_pdf(
-                &path,
-                &output_path,
-                &plan,
-            )?)),
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, None)?;
+                Ok(CommandResult::PdfTransform(transform_pdf(
+                    &path,
+                    &output_path,
+                    &plan,
+                )?))
+            }
             Command::PdfRedact {
                 path,
                 output_path,
                 redactions,
-            } => Ok(CommandResult::PdfRedact(redact_pdf(
-                &path,
-                &output_path,
-                &redactions,
-            )?)),
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, Some(&path))?;
+                Ok(CommandResult::PdfRedact(redact_pdf(
+                    &path,
+                    &output_path,
+                    &redactions,
+                )?))
+            }
             Command::ExportDocx {
                 text,
                 output_path,
                 title,
-            } => Ok(CommandResult::Export(export_docx(
-                &text,
-                &output_path,
-                title.as_deref(),
-            )?)),
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, None)?;
+                Ok(CommandResult::Export(export_docx(
+                    &text,
+                    &output_path,
+                    title.as_deref(),
+                )?))
+            }
             Command::ExportRtf {
                 text,
                 output_path,
                 title,
-            } => Ok(CommandResult::Export(export_rtf(
-                &text,
-                &output_path,
-                title.as_deref(),
-            )?)),
-            Command::ExportXlsx { text, output_path } => {
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, None)?;
+                Ok(CommandResult::Export(export_rtf(
+                    &text,
+                    &output_path,
+                    title.as_deref(),
+                )?))
+            }
+            Command::ExportXlsx {
+                text,
+                output_path,
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, None)?;
                 Ok(CommandResult::Export(export_xlsx(&text, &output_path)?))
             }
             Command::ExportEpub {
@@ -1169,12 +1255,16 @@ impl OcrCraftEngine {
                 author,
                 chapters,
                 output_path,
-            } => Ok(CommandResult::Export(export_epub(
-                &title,
-                &author,
-                &chapters,
-                &output_path,
-            )?)),
+                overwrite,
+            } => {
+                ensure_output_target_safe(&output_path, overwrite, None)?;
+                Ok(CommandResult::Export(export_epub(
+                    &title,
+                    &author,
+                    &chapters,
+                    &output_path,
+                )?))
+            }
             Command::OrganizeClassify { title, text } => Ok(CommandResult::Classification(
                 classify_document(&title, &text),
             )),
@@ -1595,6 +1685,7 @@ mod tests {
             ],
             output_path: multi_pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            overwrite: false,
         })?;
         if let CommandResult::SearchablePdf(rep) = r_multi {
             assert_eq!(rep.page_count, 2);
@@ -1608,6 +1699,7 @@ mod tests {
             image_path: multi_pdf.to_string_lossy().into_owned(),
             output_path: re_ocr_pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            overwrite: false,
         })?;
         if let CommandResult::SearchablePdf(rep) = r_p1 {
             assert_eq!(rep.page_count, 2);
@@ -1620,6 +1712,7 @@ mod tests {
     #[test]
     fn dispatch_export_rtf_roundtrip() -> Result<(), CoreError> {
         let dir = std::env::temp_dir().join(format!("ocrcraft_disp_rtf_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         let rtf_p = dir.join("doc.rtf");
         let mut eng = OcrCraftEngine::new()?;
@@ -1627,6 +1720,7 @@ mod tests {
             text: "# Heading\nBody line".to_string(),
             output_path: rtf_p.to_string_lossy().into_owned(),
             title: Some("Sample RTF".to_string()),
+            overwrite: false,
         })?;
         assert!(matches!(res, CommandResult::Export(_)));
         assert!(rtf_p.is_file());
@@ -1700,17 +1794,20 @@ mod tests {
     #[test]
     fn dispatch_export_docx_and_xlsx_roundtrip() -> Result<(), CoreError> {
         let dir = std::env::temp_dir().join(format!("ocrcraft_disp_exp_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         let mut eng = OcrCraftEngine::new()?;
         let r1 = eng.dispatch(Command::ExportDocx {
             text: "# Test\nHello world".to_string(),
             output_path: dir.join("a.docx").to_string_lossy().into_owned(),
             title: Some("Test".to_string()),
+            overwrite: false,
         })?;
         assert!(matches!(r1, CommandResult::Export(_)));
         let r2 = eng.dispatch(Command::ExportXlsx {
             text: "| A | B |\n|---|---|\n| 1 | 2 |".to_string(),
             output_path: dir.join("a.xlsx").to_string_lossy().into_owned(),
+            overwrite: false,
         })?;
         assert!(matches!(r2, CommandResult::Export(_)));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1720,6 +1817,7 @@ mod tests {
     #[test]
     fn dispatch_pdf_create_searchable_uses_demo_engine() -> Result<(), CoreError> {
         let dir = std::env::temp_dir().join(format!("ocrcraft_disp_pdf_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         let img_p = dir.join("p.png");
         let pdf_p = dir.join("p.pdf");
@@ -1734,9 +1832,164 @@ mod tests {
             image_path: img_p.to_string_lossy().into_owned(),
             output_path: pdf_p.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            overwrite: false,
         })?;
         assert!(matches!(res, CommandResult::SearchablePdf(_)));
         assert!(pdf_p.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn all_output_path_commands_refuse_overwrite_by_default_and_redact_never_overwrites_source(
+    ) -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_t2_ow_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+
+        let img_p = dir.join("src.png");
+        assert!(
+            image::RgbImage::from_pixel(80, 60, image::Rgb([255, 255, 255]))
+                .save(&img_p)
+                .is_ok()
+        );
+        let mut eng = OcrCraftEngine::new()?;
+        let src_pdf = dir.join("src.pdf");
+        eng.dispatch(Command::PdfCreateSearchable {
+            image_path: img_p.to_string_lossy().into_owned(),
+            output_path: src_pdf.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+            overwrite: false,
+        })?;
+
+        let sentinel = b"DO_NOT_OVERWRITE_SENTINEL";
+        let targets: Vec<std::path::PathBuf> = [
+            "keep_spdf.pdf",
+            "keep_batch.pdf",
+            "keep_xfm.pdf",
+            "keep_red.pdf",
+            "keep.docx",
+            "keep.rtf",
+            "keep.xlsx",
+            "keep.epub",
+        ]
+        .iter()
+        .map(|name| {
+            let p = dir.join(name);
+            let _ = std::fs::write(&p, sentinel);
+            p
+        })
+        .collect();
+
+        let img_s = img_p.to_string_lossy().into_owned();
+        let src_pdf_s = src_pdf.to_string_lossy().into_owned();
+        let t_str = |i: usize| targets[i].to_string_lossy().into_owned();
+
+        // 1-8: All 8 output_path commands refuse existing file when overwrite = false
+        assert!(eng
+            .dispatch(Command::PdfCreateSearchable {
+                image_path: img_s.clone(),
+                output_path: t_str(0),
+                engine: "demo".to_string(),
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::PdfCreateSearchableBatch {
+                image_paths: vec![img_s.clone()],
+                output_path: t_str(1),
+                engine: "demo".to_string(),
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::PdfTransform {
+                path: src_pdf_s.clone(),
+                output_path: t_str(2),
+                plan: vec![PdfPageOp {
+                    index: 0,
+                    rotation: 0
+                }],
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::PdfRedact {
+                path: src_pdf_s.clone(),
+                output_path: t_str(3),
+                redactions: vec![PdfRedactionBox {
+                    page_index: 0,
+                    rect: [0.1, 0.1, 0.5, 0.5]
+                }],
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::ExportDocx {
+                text: "Hello".to_string(),
+                output_path: t_str(4),
+                title: None,
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::ExportRtf {
+                text: "Hello".to_string(),
+                output_path: t_str(5),
+                title: None,
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::ExportXlsx {
+                text: "A\tB".to_string(),
+                output_path: t_str(6),
+                overwrite: false,
+            })
+            .is_err());
+        assert!(eng
+            .dispatch(Command::ExportEpub {
+                title: "T".to_string(),
+                author: "A".to_string(),
+                chapters: vec![EpubChapter {
+                    title: "C1".to_string(),
+                    text: "Body".to_string()
+                }],
+                output_path: t_str(7),
+                overwrite: false,
+            })
+            .is_err());
+
+        for p in &targets {
+            let bytes = std::fs::read(p)
+                .map_err(|e| CoreError::Processing(format!("read sentinel: {e}")))?;
+            assert_eq!(bytes, sentinel, "sentinel file must remain untouched");
+        }
+
+        // pdf.redact must ALWAYS refuse overwriting its own source even with overwrite = true
+        assert!(eng
+            .dispatch(Command::PdfRedact {
+                path: src_pdf_s.clone(),
+                output_path: src_pdf_s.clone(),
+                redactions: vec![PdfRedactionBox {
+                    page_index: 0,
+                    rect: [0.1, 0.1, 0.5, 0.5]
+                }],
+                overwrite: true,
+            })
+            .is_err());
+
+        // Passing overwrite = true succeeds on a distinct target
+        eng.dispatch(Command::ExportDocx {
+            text: "Replaced".to_string(),
+            output_path: t_str(4),
+            title: None,
+            overwrite: true,
+        })?;
+        let new_bytes = std::fs::read(&targets[4])
+            .map_err(|e| CoreError::Processing(format!("read replaced: {e}")))?;
+        assert_ne!(new_bytes, sentinel);
+
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

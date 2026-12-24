@@ -543,7 +543,20 @@ impl OcrCraftApp {
             self.last_status = "No file-backed pages to export".to_string();
             return;
         }
-        let out = format!("{}_combined_searchable.pdf", paths[0]);
+        let default_name = format!("{}_combined_searchable.pdf", paths[0]);
+        let Some(chosen) = rfd::FileDialog::new()
+            .add_filter("PDF", &["pdf"])
+            .set_file_name(
+                std::path::Path::new(&default_name)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("combined_searchable.pdf"),
+            )
+            .save_file()
+        else {
+            return;
+        };
+        let out = chosen.to_string_lossy().into_owned();
         let engine_name = self.selected_engine.clone();
         let count = paths.len();
         self.busy_label = Some(format!("Building {count}-page searchable PDF..."));
@@ -554,6 +567,7 @@ impl OcrCraftApp {
                     image_paths: paths,
                     output_path: out,
                     engine: engine_name,
+                    overwrite: true,
                 })
                 .map_err(|e| e.to_string())
             });
@@ -1062,28 +1076,29 @@ impl eframe::App for OcrCraftApp {
                                     text: p.ocr_text.clone(),
                                 })
                                 .collect();
-                            let base = self
-                                .pages
-                                .first()
-                                .and_then(|p| p.file_path.as_ref())
-                                .map(|p| p.to_string_lossy().into_owned())
-                                .unwrap_or_else(|| "book".to_string());
-                            let out = format!("{base}_book.epub");
-                            match self.engine.dispatch(Command::ExportEpub {
-                                title: self
-                                    .pages
-                                    .first()
-                                    .map_or_else(|| "Book".to_string(), |p| p.label.clone()),
-                                author: "OCRCraft".to_string(),
-                                chapters,
-                                output_path: out,
-                            }) {
-                                Ok(CommandResult::Export(rep)) => {
-                                    self.last_status =
-                                        format!("Book EPUB exported -> {}", rep.output_path);
+                            if let Some(chosen) = rfd::FileDialog::new()
+                                .add_filter("EPUB", &["epub"])
+                                .set_file_name("book.epub")
+                                .save_file()
+                            {
+                                let out = chosen.to_string_lossy().into_owned();
+                                match self.engine.dispatch(Command::ExportEpub {
+                                    title: self
+                                        .pages
+                                        .first()
+                                        .map_or_else(|| "Book".to_string(), |p| p.label.clone()),
+                                    author: "OCRCraft".to_string(),
+                                    chapters,
+                                    output_path: out,
+                                    overwrite: true,
+                                }) {
+                                    Ok(CommandResult::Export(rep)) => {
+                                        self.last_status =
+                                            format!("Book EPUB exported -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
                                 }
-                                Err(err) => self.last_status = err.to_string(),
-                                Ok(_) => {}
                             }
                         }
                     });
@@ -1374,101 +1389,138 @@ impl eframe::App for OcrCraftApp {
                                 }
                             }
                             if ui.button(self.catalog.tr("ui.action.export_pdf")).clicked() {
-                                let out = format!("{page_path}.searchable.pdf");
-                                match self.engine.dispatch(Command::PdfCreateSearchable {
-                                    image_path: page_path.clone(),
-                                    output_path: out.clone(),
-                                    engine: self.selected_engine.clone(),
-                                }) {
-                                    Ok(CommandResult::SearchablePdf(rep)) => {
-                                        self.last_status = format!(
-                                            "Searchable PDF ({}, {} spans) -> {}",
-                                            rep.alignment_mode, rep.aligned_spans, rep.output_path
-                                        );
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("PDF", &["pdf"])
+                                    .set_file_name(format!("{page_title}.searchable.pdf"))
+                                    .save_file()
+                                {
+                                    let out = chosen.to_string_lossy().into_owned();
+                                    match self.engine.dispatch(Command::PdfCreateSearchable {
+                                        image_path: page_path.clone(),
+                                        output_path: out,
+                                        engine: self.selected_engine.clone(),
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::SearchablePdf(rep)) => {
+                                            self.last_status = format!(
+                                                "Searchable PDF ({}, {} spans) -> {}",
+                                                rep.alignment_mode,
+                                                rep.aligned_spans,
+                                                rep.output_path
+                                            );
+                                        }
+                                        Err(err) => self.last_status = err.to_string(),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui
                                 .button(self.catalog.tr("ui.action.export_docx"))
                                 .clicked()
                             {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                let out = format!("{page_path}.docx");
-                                match self.engine.dispatch(Command::ExportDocx {
-                                    text: txt,
-                                    output_path: out,
-                                    title: Some(page_title.clone()),
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.last_status =
-                                            format!("Exported DOCX -> {}", rep.output_path);
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Word Document", &["docx"])
+                                    .set_file_name(format!("{page_title}.docx"))
+                                    .save_file()
+                                {
+                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
+                                    let out = chosen.to_string_lossy().into_owned();
+                                    match self.engine.dispatch(Command::ExportDocx {
+                                        text: txt,
+                                        output_path: out,
+                                        title: Some(page_title.clone()),
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.last_status =
+                                                format!("Exported DOCX -> {}", rep.output_path);
+                                        }
+                                        Err(err) => self.last_status = err.to_string(),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui.button(self.catalog.tr("ui.action.export_rtf")).clicked() {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                let out = format!("{page_path}.rtf");
-                                match self.engine.dispatch(Command::ExportRtf {
-                                    text: txt,
-                                    output_path: out,
-                                    title: Some(page_title.clone()),
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.last_status =
-                                            format!("Exported RTF -> {}", rep.output_path);
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Rich Text", &["rtf"])
+                                    .set_file_name(format!("{page_title}.rtf"))
+                                    .save_file()
+                                {
+                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
+                                    let out = chosen.to_string_lossy().into_owned();
+                                    match self.engine.dispatch(Command::ExportRtf {
+                                        text: txt,
+                                        output_path: out,
+                                        title: Some(page_title.clone()),
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.last_status =
+                                                format!("Exported RTF -> {}", rep.output_path);
+                                        }
+                                        Err(err) => self.last_status = err.to_string(),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui
                                 .button(self.catalog.tr("ui.action.export_xlsx"))
                                 .clicked()
                             {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                let out = format!("{page_path}.xlsx");
-                                match self.engine.dispatch(Command::ExportXlsx {
-                                    text: txt,
-                                    output_path: out,
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.last_status =
-                                            format!("Exported XLSX -> {}", rep.output_path);
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Excel Workbook", &["xlsx"])
+                                    .set_file_name(format!("{page_title}.xlsx"))
+                                    .save_file()
+                                {
+                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
+                                    let out = chosen.to_string_lossy().into_owned();
+                                    match self.engine.dispatch(Command::ExportXlsx {
+                                        text: txt,
+                                        output_path: out,
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.last_status =
+                                                format!("Exported XLSX -> {}", rep.output_path);
+                                        }
+                                        Err(err) => self.last_status = err.to_string(),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui
                                 .button(self.catalog.tr("ui.action.export_epub"))
                                 .clicked()
                             {
-                                let chapters: Vec<EpubChapter> = self
-                                    .pages
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(i, p)| EpubChapter {
-                                        title: format!("Page {} - {}", i + 1, p.label),
-                                        text: p.ocr_text.clone(),
-                                    })
-                                    .collect();
-                                let out = format!("{page_path}.epub");
-                                match self.engine.dispatch(Command::ExportEpub {
-                                    title: page_title.clone(),
-                                    author: "OCRCraft".to_string(),
-                                    chapters,
-                                    output_path: out,
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.last_status =
-                                            format!("Exported EPUB -> {}", rep.output_path);
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("EPUB", &["epub"])
+                                    .set_file_name(format!("{page_title}.epub"))
+                                    .save_file()
+                                {
+                                    let chapters: Vec<EpubChapter> = self
+                                        .pages
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, p)| EpubChapter {
+                                            title: format!("Page {} - {}", i + 1, p.label),
+                                            text: p.ocr_text.clone(),
+                                        })
+                                        .collect();
+                                    let out = chosen.to_string_lossy().into_owned();
+                                    match self.engine.dispatch(Command::ExportEpub {
+                                        title: page_title.clone(),
+                                        author: "OCRCraft".to_string(),
+                                        chapters,
+                                        output_path: out,
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.last_status =
+                                                format!("Exported EPUB -> {}", rep.output_path);
+                                        }
+                                        Err(err) => self.last_status = err.to_string(),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui
