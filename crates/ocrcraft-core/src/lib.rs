@@ -519,18 +519,14 @@ pub struct OcrCraftEngine {
 
 fn resolve_auto_engine(
     winrt_available: bool,
-    has_mistral: bool,
-    has_deepseek: bool,
+    _has_mistral: bool,
+    _has_deepseek: bool,
 ) -> Result<&'static str, CoreError> {
     if winrt_available {
         Ok("winrt")
-    } else if has_mistral {
-        Ok("mistral-ocr")
-    } else if has_deepseek {
-        Ok("deepseek-api")
     } else {
         Err(CoreError::NotImplemented(
-            "no real OCR engine is available for 'auto'; enable Windows WinRT OCR or configure MISTRAL_API_KEY / DEEPSEEK_API_KEY / ollama-vlm".to_string(),
+            "no local offline OCR engine is available for 'auto'; enable Windows WinRT OCR or explicitly select 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'".to_string(),
         ))
     }
 }
@@ -1174,10 +1170,15 @@ mod tests {
         let err = resolve_auto_engine(false, false, false);
         assert!(matches!(err, Err(CoreError::NotImplemented(_))));
         assert_eq!(resolve_auto_engine(true, false, false).ok(), Some("winrt"));
-        assert_eq!(
-            resolve_auto_engine(false, true, false).ok(),
-            Some("mistral-ocr")
-        );
+        // R1: cloud keys must NEVER cause `auto` to silently upload private documents.
+        assert!(matches!(
+            resolve_auto_engine(false, true, false),
+            Err(CoreError::NotImplemented(_))
+        ));
+        assert!(matches!(
+            resolve_auto_engine(false, false, true),
+            Err(CoreError::NotImplemented(_))
+        ));
     }
 
     #[test]
