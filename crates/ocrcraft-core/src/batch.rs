@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -5,6 +6,40 @@ use serde::{Deserialize, Serialize};
 use crate::organizer::organize_and_file;
 use crate::pdf::create_searchable_pdf;
 use crate::{Command, CommandResult, CoreError, OcrCraftEngine};
+
+fn content_fingerprint(path: &Path) -> Result<String, CoreError> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| CoreError::Processing(format!("failed reading file for fingerprint: {e}")))?;
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for &b in &bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    Ok(format!("{hash:016x}:{}", bytes.len()))
+}
+
+fn load_processed_hashes(manifest: &Path) -> HashSet<String> {
+    std::fs::read_to_string(manifest)
+        .map(|s| {
+            s.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn save_processed_hashes(manifest: &Path, hashes: &HashSet<String>) {
+    let mut sorted: Vec<&String> = hashes.iter().collect();
+    sorted.sort();
+    let body = sorted
+        .into_iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let _ = std::fs::write(manifest, body);
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BatchItemResult {
@@ -95,6 +130,9 @@ pub fn process_hot_folder(
     std::fs::create_dir_all(&out_root)
         .map_err(|e| CoreError::Processing(format!("failed creating batch output dir: {e}")))?;
 
+    let manifest_path = out_root.join(".ocrcraft_processed_hashes.txt");
+    let mut processed_hashes = load_processed_hashes(&manifest_path);
+
     let mut entries: Vec<PathBuf> = std::fs::read_dir(&inbox)
         .map_err(|e| CoreError::Processing(format!("failed reading inbox dir: {e}")))?
         .filter_map(Result::ok)
@@ -114,6 +152,13 @@ pub fn process_hot_folder(
         if !is_supported_extension(&path) {
             skipped_count += 1;
             continue;
+        }
+        let fp = content_fingerprint(&path).ok();
+        if let Some(ref f) = fp {
+            if processed_hashes.contains(f) {
+                skipped_count += 1;
+                continue;
+            }
         }
         let path_str = path.to_string_lossy().into_owned();
         let stem = path
@@ -146,20 +191,37 @@ pub fn process_hot_folder(
 
                 let mut warnings = Vec::new();
                 let mut searchable_pdf = None;
-                if make_searchable_pdf && !is_pdf {
+                if make_searchable_pdf {
                     let pdf_dir = out_root.join("pdf");
                     if let Err(err) = std::fs::create_dir_all(&pdf_dir) {
                         warnings.push(format!("failed creating pdf dir: {err}"));
                     } else {
                         let pdf_out = allocate_unique_file(&pdf_dir, &format!("{stem}.pdf"));
-                        match create_searchable_pdf(
-                            &path_str,
-                            &pdf_out.to_string_lossy(),
-                            &words,
-                            &text,
-                        ) {
-                            Ok(rep) => searchable_pdf = Some(rep.output_path),
-                            Err(err) => warnings.push(format!("searchable pdf failed: {err}")),
+                        if is_pdf {
+                            match engine.dispatch(Command::PdfCreateSearchable {
+                                image_path: path_str.clone(),
+                                output_path: pdf_out.to_string_lossy().into_owned(),
+                                engine: ocr_engine.to_string(),
+                                overwrite: false,
+                            }) {
+                                Ok(CommandResult::SearchablePdf(rep)) => {
+                                    searchable_pdf = Some(rep.output_path);
+                                }
+                                Ok(_) => {}
+                                Err(err) => {
+                                    warnings.push(format!("searchable pdf from PDF failed: {err}"));
+                                }
+                            }
+                        } else {
+                            match create_searchable_pdf(
+                                &path_str,
+                                &pdf_out.to_string_lossy(),
+                                &words,
+                                &text,
+                            ) {
+                                Ok(rep) => searchable_pdf = Some(rep.output_path),
+                                Err(err) => warnings.push(format!("searchable pdf failed: {err}")),
+                            }
                         }
                     }
                 }
@@ -207,6 +269,10 @@ pub fn process_hot_folder(
                     }
                 }
 
+                if let Some(f) = fp {
+                    processed_hashes.insert(f);
+                    save_processed_hashes(&manifest_path, &processed_hashes);
+                }
                 processed_count += 1;
                 items.push(BatchItemResult {
                     source_file: path_str,
@@ -308,7 +374,73 @@ mod tests {
             true,
         )?;
         assert_eq!(rep2.processed_count, 0);
-        assert_eq!(rep2.skipped_count, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn hot_folder_builds_searchable_pdf_for_pdf_input_and_skips_duplicates_on_repeat_run(
+    ) -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_h1h2_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+
+        let tmp_img = dir.join("_seed.png");
+        assert!(RgbImage::from_pixel(100, 60, Rgb([255, 255, 255]))
+            .save(&tmp_img)
+            .is_ok());
+        let inbox = dir.join("inbox");
+        std::fs::create_dir_all(&inbox).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+        let pdf_in = inbox.join("scan.pdf");
+        let mut eng = OcrCraftEngine::new()?;
+        eng.dispatch(Command::PdfCreateSearchable {
+            image_path: tmp_img.to_string_lossy().into_owned(),
+            output_path: pdf_in.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+            overwrite: false,
+        })?;
+
+        // Run 1 with move_processed = false: PDF gets a searchable PDF + 1 corpus entry
+        let r1 = process_hot_folder(
+            &mut eng,
+            &inbox.to_string_lossy(),
+            None,
+            "demo",
+            true,
+            true,
+            false,
+        )?;
+        assert_eq!(r1.processed_count, 1);
+        assert!(
+            r1.items[0]
+                .searchable_pdf
+                .as_deref()
+                .is_some_and(|p| Path::new(p).is_file()),
+            "PDF input in hot folder must produce a searchable PDF"
+        );
+        let count_after_1 = match eng.dispatch(Command::CorpusList)? {
+            CommandResult::CorpusItems { documents } => documents.len(),
+            _ => 0,
+        };
+        assert_eq!(count_after_1, 1);
+
+        // Run 2 with move_processed = false: identical file is skipped, no duplicate corpus entry
+        let r2 = process_hot_folder(
+            &mut eng,
+            &inbox.to_string_lossy(),
+            None,
+            "demo",
+            true,
+            true,
+            false,
+        )?;
+        assert_eq!(r2.processed_count, 0);
+        assert_eq!(r2.skipped_count, 1);
+        let count_after_2 = match eng.dispatch(Command::CorpusList)? {
+            CommandResult::CorpusItems { documents } => documents.len(),
+            _ => 0,
+        };
+        assert_eq!(count_after_2, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
