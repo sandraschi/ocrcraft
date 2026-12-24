@@ -1,0 +1,26 @@
+[package]
+name = "ocrcraft-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+image.workspace = true
+lopdf.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+zip.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true

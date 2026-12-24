@@ -1,0 +1,934 @@
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::unreachable
+)]
+
+pub mod corpus;
+pub mod diff;
+pub mod export;
+pub mod imaging;
+pub mod ocr_http;
+pub mod ocr_winrt;
+pub mod organizer;
+pub mod pdf;
+pub mod scanner;
+pub mod wikicraft_bridge;
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::corpus::{CorpusDocument, CorpusStore};
+use crate::diff::{compare_texts, DiffReport};
+use crate::export::{export_docx, export_epub, export_xlsx, EpubChapter, ExportReport};
+use crate::imaging::{
+    is_blank_page, remove_gutter_shadow, rotate_image, split_facing_pages, BlankPageReport,
+    CleanShadowReport, RotateReport, SplitSpreadReport,
+};
+use crate::ocr_http::{
+    has_deepseek_key, has_mistral_key, run_deepseek_api, run_mistral_ocr, run_ollama_vlm,
+};
+use crate::ocr_winrt::{is_winrt_ocr_available, run_winrt_ocr, OcrWordBox};
+use crate::organizer::{
+    classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
+};
+use crate::pdf::{
+    create_searchable_pdf, inspect_pdf, transform_pdf, PdfInspectReport, PdfPageOp,
+    PdfTransformReport, SearchablePdfReport,
+};
+use crate::scanner::{capture_scan, list_scanners, ScanCaptureReport, ScannerInventory};
+use crate::wikicraft_bridge::{
+    publish_to_wikicraft, search_wikicraft, WikiPublishReport, WikiSearchReport,
+};
+
+#[derive(Debug, Error)]
+pub enum CoreError {
+    #[error("not_implemented: {0}")]
+    NotImplemented(String),
+    #[error("invalid_parameter: {0}")]
+    InvalidParameter(String),
+    #[error("not_found: {0}")]
+    NotFound(String),
+    #[error("processing_failed: {0}")]
+    Processing(String),
+    #[error("storage_error: {0}")]
+    Storage(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandSpec {
+    pub id: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineInfo {
+    pub id: String,
+    pub label: String,
+    pub available: bool,
+    pub tier: String,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "command", content = "params")]
+pub enum Command {
+    #[serde(rename = "system.status")]
+    SystemStatus,
+    #[serde(rename = "engine.list")]
+    EngineList,
+    #[serde(rename = "ocr.process")]
+    OcrProcess {
+        path: String,
+        #[serde(default = "default_engine")]
+        engine: String,
+    },
+    #[serde(rename = "diff.compare")]
+    DiffCompare {
+        left_text: String,
+        right_text: String,
+        #[serde(default = "default_left_label")]
+        left_label: String,
+        #[serde(default = "default_right_label")]
+        right_label: String,
+    },
+    #[serde(rename = "corpus.register")]
+    CorpusRegister {
+        title: String,
+        source_path: String,
+        ocr_text: String,
+        #[serde(default = "default_engine")]
+        engine: String,
+        #[serde(default)]
+        tags: Vec<String>,
+    },
+    #[serde(rename = "corpus.search")]
+    CorpusSearch { query: String },
+    #[serde(rename = "corpus.list")]
+    CorpusList,
+    #[serde(rename = "scan.list")]
+    ScanList,
+    #[serde(rename = "scan.capture")]
+    ScanCapture {
+        #[serde(default)]
+        device_id: Option<String>,
+        #[serde(default = "default_scan_source")]
+        source: String,
+        #[serde(default)]
+        output_dir: Option<String>,
+    },
+    #[serde(rename = "image.rotate")]
+    ImageRotate { path: String, degrees: u16 },
+    #[serde(rename = "image.split_spread")]
+    ImageSplitSpread {
+        path: String,
+        #[serde(default = "default_gutter_ratio")]
+        gutter_search_ratio: f32,
+        #[serde(default = "default_trim_margin")]
+        trim_margin_px: u32,
+    },
+    #[serde(rename = "image.clean_shadow")]
+    ImageCleanShadow {
+        path: String,
+        #[serde(default = "default_shadow_radius")]
+        radius: u32,
+    },
+    #[serde(rename = "image.check_blank")]
+    ImageCheckBlank {
+        path: String,
+        #[serde(default = "default_ink_threshold")]
+        ink_threshold: f64,
+    },
+    #[serde(rename = "pdf.create_searchable")]
+    PdfCreateSearchable {
+        image_path: String,
+        output_path: String,
+        #[serde(default = "default_engine")]
+        engine: String,
+    },
+    #[serde(rename = "pdf.inspect")]
+    PdfInspect { path: String },
+    #[serde(rename = "pdf.transform")]
+    PdfTransform {
+        path: String,
+        output_path: String,
+        plan: Vec<PdfPageOp>,
+    },
+    #[serde(rename = "export.docx")]
+    ExportDocx {
+        text: String,
+        output_path: String,
+        #[serde(default)]
+        title: Option<String>,
+    },
+    #[serde(rename = "export.xlsx")]
+    ExportXlsx { text: String, output_path: String },
+    #[serde(rename = "export.epub")]
+    ExportEpub {
+        title: String,
+        #[serde(default)]
+        author: String,
+        chapters: Vec<EpubChapter>,
+        output_path: String,
+    },
+    #[serde(rename = "organize.classify")]
+    OrganizeClassify { title: String, text: String },
+    #[serde(rename = "organize.file")]
+    OrganizeFile {
+        title: String,
+        text: String,
+        #[serde(default)]
+        source_path: Option<String>,
+        #[serde(default)]
+        archive_root: Option<String>,
+    },
+    #[serde(rename = "wikicraft.publish")]
+    WikiCraftPublish {
+        title: String,
+        ocr_text: String,
+        #[serde(default)]
+        slug: Option<String>,
+        #[serde(default)]
+        source_path: Option<String>,
+        #[serde(default)]
+        tags: Vec<String>,
+    },
+    #[serde(rename = "wikicraft.search")]
+    WikiCraftSearch { query: String },
+}
+
+fn default_scan_source() -> String {
+    "default".to_string()
+}
+
+fn default_engine() -> String {
+    "auto".to_string()
+}
+
+fn default_left_label() -> String {
+    "Original".to_string()
+}
+
+fn default_right_label() -> String {
+    "Revised".to_string()
+}
+
+fn default_gutter_ratio() -> f32 {
+    0.2
+}
+
+fn default_trim_margin() -> u32 {
+    4
+}
+
+fn default_shadow_radius() -> u32 {
+    12
+}
+
+fn default_ink_threshold() -> f64 {
+    0.005
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CommandResult {
+    Status {
+        app: String,
+        version: String,
+        available_engines: usize,
+        total_engines: usize,
+        corpus_count: usize,
+    },
+    Engines {
+        engines: Vec<EngineInfo>,
+    },
+    Ocr {
+        engine: String,
+        source_path: String,
+        text: String,
+        words: Vec<OcrWordBox>,
+        language: String,
+        confidence: f32,
+        deterministic_demo: bool,
+    },
+    Diff(DiffReport),
+    CorpusItem(CorpusDocument),
+    CorpusItems {
+        documents: Vec<CorpusDocument>,
+    },
+    Scanners(ScannerInventory),
+    ScanCapture(ScanCaptureReport),
+    Rotate(RotateReport),
+    SplitSpread(SplitSpreadReport),
+    CleanShadow(CleanShadowReport),
+    BlankPage(BlankPageReport),
+    SearchablePdf(SearchablePdfReport),
+    PdfInspect(PdfInspectReport),
+    PdfTransform(PdfTransformReport),
+    Export(ExportReport),
+    Classification(ClassificationReport),
+    Organized(FileOrganizeReport),
+    WikiPublish(WikiPublishReport),
+    WikiSearch(WikiSearchReport),
+}
+
+pub fn command_catalog() -> Vec<CommandSpec> {
+    vec![
+        CommandSpec {
+            id: "system.status".to_string(),
+            description: "Return app version, available OCR engines, and corpus stats".to_string(),
+        },
+        CommandSpec {
+            id: "engine.list".to_string(),
+            description: "List registered OCR engines and their availability".to_string(),
+        },
+        CommandSpec {
+            id: "ocr.process".to_string(),
+            description: "Run OCR on a document path using the selected engine".to_string(),
+        },
+        CommandSpec {
+            id: "diff.compare".to_string(),
+            description:
+                "Compare two texts and return similarity, summary, hunks, and unified diff"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "corpus.register".to_string(),
+            description: "Register an OCR document in the local Corpus Depot".to_string(),
+        },
+        CommandSpec {
+            id: "corpus.search".to_string(),
+            description: "Search the Corpus Depot by text query or tag".to_string(),
+        },
+        CommandSpec {
+            id: "corpus.list".to_string(),
+            description: "List registered documents in the Corpus Depot".to_string(),
+        },
+        CommandSpec {
+            id: "scan.list".to_string(),
+            description: "List connected WIA/TWAIN/eSCL scanners".to_string(),
+        },
+        CommandSpec {
+            id: "scan.capture".to_string(),
+            description: "Capture a scan from a connected flatbed or feeder scanner".to_string(),
+        },
+        CommandSpec {
+            id: "image.rotate".to_string(),
+            description: "Rotate a scanned page image by 90, 180, or 270 degrees".to_string(),
+        },
+        CommandSpec {
+            id: "image.split_spread".to_string(),
+            description: "Split a two-page book spread along the center spine gutter".to_string(),
+        },
+        CommandSpec {
+            id: "image.clean_shadow".to_string(),
+            description: "Normalize uneven book-spine lighting and gutter shadows".to_string(),
+        },
+        CommandSpec {
+            id: "image.check_blank".to_string(),
+            description: "Detect whether a scanned page image is effectively blank".to_string(),
+        },
+        CommandSpec {
+            id: "pdf.create_searchable".to_string(),
+            description: "Run OCR and build a word-aligned searchable PDF".to_string(),
+        },
+        CommandSpec {
+            id: "pdf.inspect".to_string(),
+            description: "Inspect a PDF and return page count, rotations, and text previews"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "pdf.transform".to_string(),
+            description: "Reorder, drop, and rotate pages in a PDF".to_string(),
+        },
+        CommandSpec {
+            id: "export.docx".to_string(),
+            description: "Export OCR text and Markdown tables to a Word .docx file".to_string(),
+        },
+        CommandSpec {
+            id: "export.xlsx".to_string(),
+            description: "Export OCR tables or structured lines to an Excel .xlsx workbook"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "export.epub".to_string(),
+            description: "Assemble scanned book chapters into an EPUB 3 ebook".to_string(),
+        },
+        CommandSpec {
+            id: "organize.classify".to_string(),
+            description: "Classify an OCR document by category, date, amount, and suggested tags"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "organize.file".to_string(),
+            description:
+                "File a scanned document and Markdown sidecar into a category/year archive"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "wikicraft.publish".to_string(),
+            description: "Publish an OCR document with wiki-links directly into WikiCraft"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "wikicraft.search".to_string(),
+            description: "Search related pages in a running WikiCraft instance".to_string(),
+        },
+    ]
+}
+
+#[derive(Debug)]
+pub struct OcrCraftEngine {
+    corpus: CorpusStore,
+}
+
+impl OcrCraftEngine {
+    pub fn new() -> Result<Self, CoreError> {
+        Ok(Self {
+            corpus: CorpusStore::open_in_memory()?,
+        })
+    }
+
+    pub fn open_persistent(corpus_db_path: &Path) -> Result<Self, CoreError> {
+        Ok(Self {
+            corpus: CorpusStore::open(corpus_db_path)?,
+        })
+    }
+
+    pub fn engines(&self) -> Vec<EngineInfo> {
+        let winrt_ready = is_winrt_ocr_available();
+        vec![
+            EngineInfo {
+                id: "winrt".to_string(),
+                label: "Windows WinRT OCR".to_string(),
+                available: winrt_ready,
+                tier: "T1".to_string(),
+                notes: "Built-in offline Windows 10/11 OCR with word bounding boxes".to_string(),
+            },
+            EngineInfo {
+                id: "demo".to_string(),
+                label: "Demo Oracle".to_string(),
+                available: true,
+                tier: "T0".to_string(),
+                notes: "Deterministic offline test oracle".to_string(),
+            },
+            EngineInfo {
+                id: "onnx-indra".to_string(),
+                label: "Indra-OCR 1M (ONNX)".to_string(),
+                available: false,
+                tier: "T2".to_string(),
+                notes: "Planned in v0.3.0 via ort".to_string(),
+            },
+            EngineInfo {
+                id: "ollama-vlm".to_string(),
+                label: "Ollama Vision HTTP".to_string(),
+                available: true,
+                tier: "T2".to_string(),
+                notes: "Local Ollama vision model via OLLAMA_HOST / OCRCRAFT_OLLAMA_MODEL"
+                    .to_string(),
+            },
+            EngineInfo {
+                id: "mistral-ocr".to_string(),
+                label: "Mistral OCR Cloud".to_string(),
+                available: has_mistral_key(),
+                tier: "T2".to_string(),
+                notes: "BYOK cloud OCR via MISTRAL_API_KEY".to_string(),
+            },
+            EngineInfo {
+                id: "deepseek-api".to_string(),
+                label: "DeepSeek Vision API".to_string(),
+                available: has_deepseek_key(),
+                tier: "T2".to_string(),
+                notes: "BYOK cloud OCR via DEEPSEEK_API_KEY".to_string(),
+            },
+        ]
+    }
+
+    pub fn dispatch(&mut self, cmd: Command) -> Result<CommandResult, CoreError> {
+        match cmd {
+            Command::SystemStatus => {
+                let engines = self.engines();
+                let available = engines.iter().filter(|e| e.available).count();
+                Ok(CommandResult::Status {
+                    app: "ocrcraft".to_string(),
+                    version: env!("CARGO_PKG_VERSION").to_string(),
+                    available_engines: available,
+                    total_engines: engines.len(),
+                    corpus_count: self.corpus.len(),
+                })
+            }
+            Command::EngineList => Ok(CommandResult::Engines {
+                engines: self.engines(),
+            }),
+            Command::OcrProcess { path, engine } => {
+                let trimmed = path.trim();
+                if trimmed.is_empty() || trimmed.contains("..") {
+                    return Err(CoreError::InvalidParameter(
+                        "path must be non-empty and must not contain '..'".to_string(),
+                    ));
+                }
+                let resolved = if engine == "auto" {
+                    if is_winrt_ocr_available() {
+                        "winrt"
+                    } else {
+                        "demo"
+                    }
+                } else {
+                    engine.as_str()
+                };
+
+                match resolved {
+                    "winrt" => {
+                        let out = run_winrt_ocr(trimmed)?;
+                        Ok(CommandResult::Ocr {
+                            engine: "winrt".to_string(),
+                            source_path: trimmed.to_string(),
+                            text: out.text,
+                            words: out.words,
+                            language: out.language,
+                            confidence: 0.95,
+                            deterministic_demo: false,
+                        })
+                    }
+                    "ollama-vlm" => {
+                        let text = run_ollama_vlm(trimmed)?;
+                        Ok(CommandResult::Ocr {
+                            engine: "ollama-vlm".to_string(),
+                            source_path: trimmed.to_string(),
+                            text,
+                            words: Vec::new(),
+                            language: "auto".to_string(),
+                            confidence: 0.9,
+                            deterministic_demo: false,
+                        })
+                    }
+                    "mistral-ocr" => {
+                        let text = run_mistral_ocr(trimmed)?;
+                        Ok(CommandResult::Ocr {
+                            engine: "mistral-ocr".to_string(),
+                            source_path: trimmed.to_string(),
+                            text,
+                            words: Vec::new(),
+                            language: "auto".to_string(),
+                            confidence: 0.95,
+                            deterministic_demo: false,
+                        })
+                    }
+                    "deepseek-api" => {
+                        let text = run_deepseek_api(trimmed)?;
+                        Ok(CommandResult::Ocr {
+                            engine: "deepseek-api".to_string(),
+                            source_path: trimmed.to_string(),
+                            text,
+                            words: Vec::new(),
+                            language: "auto".to_string(),
+                            confidence: 0.93,
+                            deterministic_demo: false,
+                        })
+                    }
+                    "demo" => {
+                        let file_name = Path::new(trimmed)
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("document");
+                        Ok(CommandResult::Ocr {
+                            engine: "demo".to_string(),
+                            source_path: trimmed.to_string(),
+                            text: format!("Deterministic demo OCR output for {file_name}"),
+                            words: Vec::new(),
+                            language: "en".to_string(),
+                            confidence: 1.0,
+                            deterministic_demo: true,
+                        })
+                    }
+                    other => Err(CoreError::NotImplemented(format!(
+                        "OCR engine '{other}' is not implemented in v0.4.0; use 'auto', 'winrt', 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'"
+                    ))),
+                }
+            }
+            Command::DiffCompare {
+                left_text,
+                right_text,
+                left_label,
+                right_label,
+            } => Ok(CommandResult::Diff(compare_texts(
+                &left_text,
+                &right_text,
+                &left_label,
+                &right_label,
+            ))),
+            Command::CorpusRegister {
+                title,
+                source_path,
+                ocr_text,
+                engine,
+                tags,
+            } => {
+                if title.trim().is_empty() {
+                    return Err(CoreError::InvalidParameter(
+                        "title must not be empty".to_string(),
+                    ));
+                }
+                let doc = self
+                    .corpus
+                    .register(title, source_path, ocr_text, engine, tags)?;
+                Ok(CommandResult::CorpusItem(doc))
+            }
+            Command::CorpusSearch { query } => Ok(CommandResult::CorpusItems {
+                documents: self.corpus.search(&query)?,
+            }),
+            Command::CorpusList => Ok(CommandResult::CorpusItems {
+                documents: self.corpus.list()?,
+            }),
+            Command::ScanList => Ok(CommandResult::Scanners(list_scanners()?)),
+            Command::ScanCapture {
+                device_id,
+                source,
+                output_dir,
+            } => Ok(CommandResult::ScanCapture(capture_scan(
+                device_id.as_deref(),
+                &source,
+                output_dir.as_deref(),
+            )?)),
+            Command::ImageRotate { path, degrees } => {
+                Ok(CommandResult::Rotate(rotate_image(&path, degrees)?))
+            }
+            Command::ImageSplitSpread {
+                path,
+                gutter_search_ratio,
+                trim_margin_px,
+            } => Ok(CommandResult::SplitSpread(split_facing_pages(
+                &path,
+                gutter_search_ratio,
+                trim_margin_px,
+            )?)),
+            Command::ImageCleanShadow { path, radius } => Ok(CommandResult::CleanShadow(
+                remove_gutter_shadow(&path, radius)?,
+            )),
+            Command::ImageCheckBlank {
+                path,
+                ink_threshold,
+            } => Ok(CommandResult::BlankPage(is_blank_page(
+                &path,
+                ink_threshold,
+            )?)),
+            Command::PdfCreateSearchable {
+                image_path,
+                output_path,
+                engine,
+            } => {
+                let ocr_res = self.dispatch(Command::OcrProcess {
+                    path: image_path.clone(),
+                    engine,
+                })?;
+                if let CommandResult::Ocr { text, words, .. } = ocr_res {
+                    Ok(CommandResult::SearchablePdf(create_searchable_pdf(
+                        &image_path,
+                        &output_path,
+                        &words,
+                        &text,
+                    )?))
+                } else {
+                    Err(CoreError::Processing(
+                        "unexpected non-OCR result during searchable PDF build".to_string(),
+                    ))
+                }
+            }
+            Command::PdfInspect { path } => Ok(CommandResult::PdfInspect(inspect_pdf(&path)?)),
+            Command::PdfTransform {
+                path,
+                output_path,
+                plan,
+            } => Ok(CommandResult::PdfTransform(transform_pdf(
+                &path,
+                &output_path,
+                &plan,
+            )?)),
+            Command::ExportDocx {
+                text,
+                output_path,
+                title,
+            } => Ok(CommandResult::Export(export_docx(
+                &text,
+                &output_path,
+                title.as_deref(),
+            )?)),
+            Command::ExportXlsx { text, output_path } => {
+                Ok(CommandResult::Export(export_xlsx(&text, &output_path)?))
+            }
+            Command::ExportEpub {
+                title,
+                author,
+                chapters,
+                output_path,
+            } => Ok(CommandResult::Export(export_epub(
+                &title,
+                &author,
+                &chapters,
+                &output_path,
+            )?)),
+            Command::OrganizeClassify { title, text } => Ok(CommandResult::Classification(
+                classify_document(&title, &text),
+            )),
+            Command::OrganizeFile {
+                title,
+                text,
+                source_path,
+                archive_root,
+            } => {
+                let rep = organize_and_file(
+                    &title,
+                    &text,
+                    source_path.as_deref(),
+                    archive_root.as_deref(),
+                )?;
+                let _ = self.corpus.register(
+                    title,
+                    rep.markdown_path.clone(),
+                    text,
+                    "organizer".to_string(),
+                    rep.classification.suggested_tags.clone(),
+                );
+                Ok(CommandResult::Organized(rep))
+            }
+            Command::WikiCraftPublish {
+                title,
+                ocr_text,
+                slug,
+                source_path,
+                tags,
+            } => Ok(CommandResult::WikiPublish(publish_to_wikicraft(
+                &title,
+                &ocr_text,
+                slug.as_deref(),
+                source_path.as_deref(),
+                &tags,
+                None,
+            )?)),
+            Command::WikiCraftSearch { query } => {
+                Ok(CommandResult::WikiSearch(search_wikicraft(&query)?))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_command_reports_version_and_engines() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::SystemStatus)?;
+        if let CommandResult::Status {
+            app,
+            available_engines,
+            total_engines,
+            ..
+        } = res
+        {
+            assert_eq!(app, "ocrcraft");
+            assert!(available_engines >= 1);
+            assert!(total_engines >= 4);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ocr_process_rejects_traversal_and_unimplemented_engines() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let bad = eng.dispatch(Command::OcrProcess {
+            path: "../secret.png".to_string(),
+            engine: "demo".to_string(),
+        });
+        assert!(matches!(bad, Err(CoreError::InvalidParameter(_))));
+
+        let unimpl = eng.dispatch(Command::OcrProcess {
+            path: "invoice.png".to_string(),
+            engine: "onnx-indra".to_string(),
+        });
+        assert!(matches!(unimpl, Err(CoreError::NotImplemented(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn ocr_process_demo_oracle_is_deterministic() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::OcrProcess {
+            path: "scan_001.png".to_string(),
+            engine: "demo".to_string(),
+        })?;
+        if let CommandResult::Ocr {
+            text,
+            deterministic_demo,
+            ..
+        } = res
+        {
+            assert!(deterministic_demo);
+            assert!(text.contains("scan_001.png"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn corpus_register_and_fts5_search_roundtrip() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        eng.dispatch(Command::CorpusRegister {
+            title: "Vienna Tax Receipt".to_string(),
+            source_path: "receipt.png".to_string(),
+            ocr_text: "Total EUR 42.00".to_string(),
+            engine: "demo".to_string(),
+            tags: vec!["tax".to_string()],
+        })?;
+
+        let found = eng.dispatch(Command::CorpusSearch {
+            query: "vienna".to_string(),
+        })?;
+        if let CommandResult::CorpusItems { documents } = found {
+            assert_eq!(documents.len(), 1);
+            assert_eq!(documents[0].title, "Vienna Tax Receipt");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn corpus_rejects_empty_title() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::CorpusRegister {
+            title: "   ".to_string(),
+            source_path: "a.png".to_string(),
+            ocr_text: "hello".to_string(),
+            engine: "demo".to_string(),
+            tags: Vec::new(),
+        });
+        assert!(matches!(res, Err(CoreError::InvalidParameter(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn scan_list_returns_structured_inventory() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::ScanList)?;
+        if let CommandResult::Scanners(inv) = res {
+            assert!(!inv.supported_protocols.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn persistent_sqlite_corpus_survives_reopen() -> Result<(), CoreError> {
+        let db = std::env::temp_dir().join(format!("ocrcraft_persist_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        {
+            let mut eng = OcrCraftEngine::open_persistent(&db)?;
+            eng.dispatch(Command::CorpusRegister {
+                title: "Persistent Contract".to_string(),
+                source_path: "contract.pdf".to_string(),
+                ocr_text: "Signed in Vienna".to_string(),
+                engine: "winrt".to_string(),
+                tags: vec!["legal".to_string()],
+            })?;
+        }
+        {
+            let mut eng = OcrCraftEngine::open_persistent(&db)?;
+            let res = eng.dispatch(Command::CorpusSearch {
+                query: "contract".to_string(),
+            })?;
+            if let CommandResult::CorpusItems { documents } = res {
+                assert_eq!(documents.len(), 1);
+            }
+        }
+        let _ = std::fs::remove_file(&db);
+        Ok(())
+    }
+
+    #[test]
+    fn image_commands_reject_missing_and_traversal_paths() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        assert!(matches!(
+            eng.dispatch(Command::ImageRotate {
+                path: "../evil.png".to_string(),
+                degrees: 90,
+            }),
+            Err(CoreError::InvalidParameter(_))
+        ));
+        assert!(matches!(
+            eng.dispatch(Command::ImageCheckBlank {
+                path: "nonexistent_12345.png".to_string(),
+                ink_threshold: 0.005,
+            }),
+            Err(CoreError::NotFound(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn command_catalog_has_all_twenty_three_commands() {
+        let cat = command_catalog();
+        assert_eq!(cat.len(), 23);
+    }
+
+    #[test]
+    fn dispatch_organize_classify_returns_category() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::OrganizeClassify {
+            title: "March Receipt".to_string(),
+            text: "Kassenbon 2026-03-10 Subtotal EUR 19.99".to_string(),
+        })?;
+        if let CommandResult::Classification(cls) = res {
+            assert_eq!(cls.category, "receipt");
+            assert_eq!(cls.detected_amount.as_deref(), Some("EUR 19.99"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dispatch_export_docx_and_xlsx_roundtrip() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_disp_exp_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mut eng = OcrCraftEngine::new()?;
+        let r1 = eng.dispatch(Command::ExportDocx {
+            text: "# Test\nHello world".to_string(),
+            output_path: dir.join("a.docx").to_string_lossy().into_owned(),
+            title: Some("Test".to_string()),
+        })?;
+        assert!(matches!(r1, CommandResult::Export(_)));
+        let r2 = eng.dispatch(Command::ExportXlsx {
+            text: "| A | B |\n|---|---|\n| 1 | 2 |".to_string(),
+            output_path: dir.join("a.xlsx").to_string_lossy().into_owned(),
+        })?;
+        assert!(matches!(r2, CommandResult::Export(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn dispatch_pdf_create_searchable_uses_demo_engine() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_disp_pdf_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("p.png");
+        let pdf_p = dir.join("p.pdf");
+        assert!(
+            image::RgbImage::from_pixel(120, 80, image::Rgb([255, 255, 255]))
+                .save(&img_p)
+                .is_ok()
+        );
+
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::PdfCreateSearchable {
+            image_path: img_p.to_string_lossy().into_owned(),
+            output_path: pdf_p.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+        })?;
+        assert!(matches!(res, CommandResult::SearchablePdf(_)));
+        assert!(pdf_p.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

@@ -1,0 +1,440 @@
+use std::io::{Cursor, Write};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
+
+use crate::CoreError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportReport {
+    pub format: String,
+    pub output_path: String,
+    pub size_bytes: usize,
+    pub tables_exported: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EpubChapter {
+    pub title: String,
+    pub text: String,
+}
+
+fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn parse_markdown_tables(text: &str) -> Vec<Vec<Vec<String>>> {
+    let mut tables = Vec::new();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i].trim();
+        if line.starts_with('|') && line.ends_with('|') && i + 1 < lines.len() {
+            let sep = lines[i + 1].trim();
+            if sep.starts_with('|') && sep.contains('-') {
+                let mut rows = Vec::new();
+                rows.push(
+                    line.trim_matches('|')
+                        .split('|')
+                        .map(|c| c.trim().to_string())
+                        .collect(),
+                );
+                i += 2;
+                while i < lines.len() {
+                    let rl = lines[i].trim();
+                    if !(rl.starts_with('|') && rl.ends_with('|')) {
+                        break;
+                    }
+                    rows.push(
+                        rl.trim_matches('|')
+                            .split('|')
+                            .map(|c| c.trim().to_string())
+                            .collect(),
+                    );
+                    i += 1;
+                }
+                tables.push(rows);
+                continue;
+            }
+        }
+        i += 1;
+    }
+    tables
+}
+
+fn write_zip_entry(
+    zip: &mut ZipWriter<&mut Cursor<Vec<u8>>>,
+    name: &str,
+    content: &str,
+) -> Result<(), CoreError> {
+    let opts = SimpleFileOptions::default();
+    zip.start_file(name, opts)
+        .map_err(|e| CoreError::Processing(format!("zip start_file '{name}' failed: {e}")))?;
+    zip.write_all(content.as_bytes())
+        .map_err(|e| CoreError::Processing(format!("zip write '{name}' failed: {e}")))?;
+    Ok(())
+}
+
+fn check_out_path(raw: &str) -> Result<PathBuf, CoreError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains("..") {
+        return Err(CoreError::InvalidParameter(
+            "output_path must be non-empty and must not contain '..'".to_string(),
+        ));
+    }
+    let out = PathBuf::from(trimmed);
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| CoreError::Processing(format!("failed creating export dir: {e}")))?;
+        }
+    }
+    Ok(out)
+}
+
+pub fn export_docx(
+    text: &str,
+    output_path: &str,
+    title: Option<&str>,
+) -> Result<ExportReport, CoreError> {
+    let out = check_out_path(output_path)?;
+    let mut body = String::new();
+
+    if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
+        body.push_str(&format!(
+            "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
+            xml_escape(t)
+        ));
+    }
+
+    let tables = parse_markdown_tables(text);
+    for line in text.lines() {
+        let s = line.trim();
+        if s.is_empty() || (s.starts_with('|') && s.ends_with('|')) {
+            continue;
+        }
+        if let Some(h) = s.strip_prefix("# ") {
+            body.push_str(&format!(
+                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
+                xml_escape(h.trim())
+            ));
+        } else {
+            body.push_str(&format!(
+                "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+                xml_escape(s)
+            ));
+        }
+    }
+
+    for table in &tables {
+        body.push_str("<w:tbl>");
+        for (r_idx, row) in table.iter().enumerate() {
+            body.push_str("<w:tr>");
+            for cell in row {
+                let bold = if r_idx == 0 {
+                    "<w:rPr><w:b/></w:rPr>"
+                } else {
+                    ""
+                };
+                body.push_str(&format!(
+                    "<w:tc><w:p><w:r>{bold}<w:t>{}</w:t></w:r></w:p></w:tc>",
+                    xml_escape(cell)
+                ));
+            }
+            body.push_str("</w:tr>");
+        }
+        body.push_str("</w:tbl>");
+    }
+
+    let doc_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
+    );
+
+    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>"#;
+
+    let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"#;
+
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut buf);
+        write_zip_entry(&mut zip, "[Content_Types].xml", content_types)?;
+        write_zip_entry(&mut zip, "_rels/.rels", rels)?;
+        write_zip_entry(&mut zip, "word/document.xml", &doc_xml)?;
+        zip.finish()
+            .map_err(|e| CoreError::Processing(format!("docx zip finish failed: {e}")))?;
+    }
+
+    let bytes = buf.into_inner();
+    std::fs::write(&out, &bytes)
+        .map_err(|e| CoreError::Processing(format!("docx write failed: {e}")))?;
+
+    Ok(ExportReport {
+        format: "docx".to_string(),
+        output_path: out.to_string_lossy().into_owned(),
+        size_bytes: bytes.len(),
+        tables_exported: tables.len(),
+    })
+}
+
+fn col_letter(idx: usize) -> String {
+    let mut n = idx + 1;
+    let mut s = String::new();
+    while n > 0 {
+        let rem = (n - 1) % 26;
+        s.insert(0, (b'A' + rem as u8) as char);
+        n = (n - 1) / 26;
+    }
+    s
+}
+
+pub fn export_xlsx(text: &str, output_path: &str) -> Result<ExportReport, CoreError> {
+    let out = check_out_path(output_path)?;
+    let tables = parse_markdown_tables(text);
+
+    let rows: Vec<Vec<String>> = if let Some(first) = tables.first() {
+        first.clone()
+    } else {
+        let mut r = vec![vec!["Line".to_string(), "Content".to_string()]];
+        for (idx, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+            r.push(vec![(idx + 1).to_string(), line.trim().to_string()]);
+        }
+        r
+    };
+
+    let mut sheet_rows = String::new();
+    for (r_idx, row) in rows.iter().enumerate() {
+        let row_num = r_idx + 1;
+        sheet_rows.push_str(&format!("<row r=\"{row_num}\">"));
+        for (c_idx, cell) in row.iter().enumerate() {
+            let cell_ref = format!("{}{row_num}", col_letter(c_idx));
+            sheet_rows.push_str(&format!(
+                "<c r=\"{cell_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+                xml_escape(cell)
+            ));
+        }
+        sheet_rows.push_str("</row>");
+    }
+
+    let sheet_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sheet_rows}</sheetData></worksheet>"#
+    );
+
+    let workbook_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="OCR Data" sheetId="1" r:id="rId1"/></sheets>
+</workbook>"#;
+
+    let wb_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>"#;
+
+    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>"#;
+
+    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"#;
+
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut buf);
+        write_zip_entry(&mut zip, "[Content_Types].xml", content_types)?;
+        write_zip_entry(&mut zip, "_rels/.rels", root_rels)?;
+        write_zip_entry(&mut zip, "xl/workbook.xml", workbook_xml)?;
+        write_zip_entry(&mut zip, "xl/_rels/workbook.xml.rels", wb_rels)?;
+        write_zip_entry(&mut zip, "xl/worksheets/sheet1.xml", &sheet_xml)?;
+        zip.finish()
+            .map_err(|e| CoreError::Processing(format!("xlsx zip finish failed: {e}")))?;
+    }
+
+    let bytes = buf.into_inner();
+    std::fs::write(&out, &bytes)
+        .map_err(|e| CoreError::Processing(format!("xlsx write failed: {e}")))?;
+
+    Ok(ExportReport {
+        format: "xlsx".to_string(),
+        output_path: out.to_string_lossy().into_owned(),
+        size_bytes: bytes.len(),
+        tables_exported: tables.len(),
+    })
+}
+
+pub fn export_epub(
+    title: &str,
+    author: &str,
+    chapters: &[EpubChapter],
+    output_path: &str,
+) -> Result<ExportReport, CoreError> {
+    let out = check_out_path(output_path)?;
+    if chapters.is_empty() {
+        return Err(CoreError::InvalidParameter(
+            "at least one chapter is required to build an EPUB".to_string(),
+        ));
+    }
+    let book_title = if title.trim().is_empty() {
+        "Untitled Book"
+    } else {
+        title.trim()
+    };
+    let book_author = if author.trim().is_empty() {
+        "Unknown Author"
+    } else {
+        author.trim()
+    };
+
+    let container_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>"#;
+
+    let mut manifest_items = String::from(
+        "    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n",
+    );
+    let mut spine_items = String::new();
+    let mut nav_links = String::new();
+    let mut chapter_files: Vec<(String, String)> = Vec::with_capacity(chapters.len());
+
+    for (idx, ch) in chapters.iter().enumerate() {
+        let num = idx + 1;
+        let href = format!("ch{num:03}.xhtml");
+        let ch_title = if ch.title.trim().is_empty() {
+            format!("Chapter {num}")
+        } else {
+            ch.title.trim().to_string()
+        };
+        manifest_items.push_str(&format!(
+            "    <item id=\"ch{num}\" href=\"{href}\" media-type=\"application/xhtml+xml\"/>\n"
+        ));
+        spine_items.push_str(&format!("    <itemref idref=\"ch{num}\"/>\n"));
+        nav_links.push_str(&format!(
+            "      <li><a href=\"{href}\">{}</a></li>\n",
+            xml_escape(&ch_title)
+        ));
+
+        let mut paras = String::new();
+        for line in ch.text.lines() {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                paras.push_str(&format!("  <p>{}</p>\n", xml_escape(trimmed)));
+            }
+        }
+        let xhtml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head><title>{t}</title></head>\n<body>\n  <h1>{t}</h1>\n{paras}</body>\n</html>",
+            t = xml_escape(&ch_title)
+        );
+        chapter_files.push((format!("OEBPS/{href}"), xhtml));
+    }
+
+    let content_opf = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n    <dc:identifier id=\"bookid\">urn:ocrcraft:book</dc:identifier>\n    <dc:title>{}</dc:title>\n    <dc:creator>{}</dc:creator>\n    <dc:language>en</dc:language>\n  </metadata>\n  <manifest>\n{manifest_items}  </manifest>\n  <spine>\n{spine_items}  </spine>\n</package>",
+        xml_escape(book_title),
+        xml_escape(book_author)
+    );
+
+    let nav_xhtml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\">\n<head><title>{}</title></head>\n<body>\n  <nav epub:type=\"toc\"><h1>Table of Contents</h1><ol>\n{nav_links}  </ol></nav>\n</body>\n</html>",
+        xml_escape(book_title)
+    );
+
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut buf);
+        // EPUB spec: mimetype must be first entry, stored uncompressed
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("mimetype", stored)
+            .map_err(|e| CoreError::Processing(format!("epub mimetype start failed: {e}")))?;
+        zip.write_all(b"application/epub+zip")
+            .map_err(|e| CoreError::Processing(format!("epub mimetype write failed: {e}")))?;
+
+        write_zip_entry(&mut zip, "META-INF/container.xml", container_xml)?;
+        write_zip_entry(&mut zip, "OEBPS/content.opf", &content_opf)?;
+        write_zip_entry(&mut zip, "OEBPS/nav.xhtml", &nav_xhtml)?;
+        for (path, body) in &chapter_files {
+            write_zip_entry(&mut zip, path, body)?;
+        }
+        zip.finish()
+            .map_err(|e| CoreError::Processing(format!("epub zip finish failed: {e}")))?;
+    }
+
+    let bytes = buf.into_inner();
+    std::fs::write(&out, &bytes)
+        .map_err(|e| CoreError::Processing(format!("epub write failed: {e}")))?;
+
+    Ok(ExportReport {
+        format: "epub".to_string(),
+        output_path: out.to_string_lossy().into_owned(),
+        size_bytes: bytes.len(),
+        tables_exported: chapters.len(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn docx_and_xlsx_exports_create_valid_openxml_archives() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_exp_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let md = "# Invoice\n\n| Item | Price |\n|---|---|\n| Scanner | 89.00 |\n";
+
+        let docx_p = dir.join("out.docx");
+        let dx = export_docx(md, &docx_p.to_string_lossy(), Some("Invoice"))?;
+        assert!(dx.size_bytes > 200);
+        assert_eq!(dx.tables_exported, 1);
+
+        let xlsx_p = dir.join("out.xlsx");
+        let xl = export_xlsx(md, &xlsx_p.to_string_lossy())?;
+        assert!(xl.size_bytes > 200);
+        assert_eq!(xl.tables_exported, 1);
+
+        let epub_p = dir.join("book.epub");
+        let ep = export_epub(
+            "Test Book",
+            "Sandra",
+            &[EpubChapter {
+                title: "Chapter 1".to_string(),
+                text: "First paragraph.\nSecond paragraph.".to_string(),
+            }],
+            &epub_p.to_string_lossy(),
+        )?;
+        assert!(ep.size_bytes > 300);
+        assert_eq!(ep.tables_exported, 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}
