@@ -534,19 +534,23 @@ pub fn transform_pdf(
 
     let mut new_kids = Vec::new();
     for op in plan {
-        if let Some(&(_page_num, page_id)) = existing_pages.get(op.index) {
-            if op.rotation % 360 != 0 {
-                if let Ok(dict) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
-                    let cur = dict
-                        .get(b"Rotate")
-                        .ok()
-                        .and_then(|o| o.as_i64().ok())
-                        .unwrap_or(0);
-                    dict.set("Rotate", (cur + op.rotation).rem_euclid(360));
-                }
+        let Some(&(_page_num, page_id)) = existing_pages.get(op.index) else {
+            return Err(CoreError::InvalidParameter(format!(
+                "page index {} is out of range (document has {} pages)",
+                op.index, input_pages
+            )));
+        };
+        if op.rotation % 360 != 0 {
+            if let Ok(dict) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                let cur = dict
+                    .get(b"Rotate")
+                    .ok()
+                    .and_then(|o| o.as_i64().ok())
+                    .unwrap_or(0);
+                dict.set("Rotate", (cur + op.rotation).rem_euclid(360));
             }
-            new_kids.push(Object::Reference(page_id));
         }
+        new_kids.push(Object::Reference(page_id));
     }
 
     if new_kids.is_empty() {
@@ -576,6 +580,7 @@ pub fn transform_pdf(
                 .map_err(|e| CoreError::Processing(format!("failed creating output dir: {e}")))?;
         }
     }
+    doc.prune_objects();
     doc.save(&out)
         .map_err(|e| CoreError::Processing(format!("failed saving transformed pdf: {e}")))?;
 

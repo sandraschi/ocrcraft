@@ -406,6 +406,25 @@ fn resolve_auto_engine(
     }
 }
 
+fn is_ollama_reachable() -> bool {
+    let host =
+        std::env::var("OLLAMA_HOST").unwrap_or_else(|_| "http://127.0.0.1:11434".to_string());
+    let addr = host
+        .trim()
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .split('/')
+        .next()
+        .unwrap_or("127.0.0.1:11434");
+    let Ok(mut addrs) = std::net::ToSocketAddrs::to_socket_addrs(addr) else {
+        return false;
+    };
+    let Some(sock) = addrs.next() else {
+        return false;
+    };
+    std::net::TcpStream::connect_timeout(&sock, std::time::Duration::from_millis(120)).is_ok()
+}
+
 impl OcrCraftEngine {
     pub fn new() -> Result<Self, CoreError> {
         Ok(Self {
@@ -446,7 +465,7 @@ impl OcrCraftEngine {
             EngineInfo {
                 id: "ollama-vlm".to_string(),
                 label: "Ollama Vision HTTP".to_string(),
-                available: true,
+                available: is_ollama_reachable(),
                 tier: "T2".to_string(),
                 notes: "Local Ollama vision model via OLLAMA_HOST / OCRCRAFT_OLLAMA_MODEL"
                     .to_string(),

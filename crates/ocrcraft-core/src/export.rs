@@ -120,13 +120,78 @@ pub fn export_docx(
         ));
     }
 
-    let tables = parse_markdown_tables(text);
-    for line in text.lines() {
-        let s = line.trim();
-        if s.is_empty() || (s.starts_with('|') && s.ends_with('|')) {
+    let mut tables_exported = 0usize;
+    let lines: Vec<&str> = text.lines().collect();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let s = lines[i].trim();
+        if s.is_empty() {
+            i += 1;
             continue;
         }
-        if let Some(h) = s.strip_prefix("# ") {
+        if s.starts_with('|') && s.ends_with('|') && i + 1 < lines.len() {
+            let sep = lines[i + 1].trim();
+            if sep.starts_with('|') && sep.contains('-') {
+                let mut rows: Vec<Vec<String>> = vec![s
+                    .trim_matches('|')
+                    .split('|')
+                    .map(|c| c.trim().to_string())
+                    .collect()];
+                i += 2;
+                while i < lines.len() {
+                    let rl = lines[i].trim();
+                    if !(rl.starts_with('|') && rl.ends_with('|')) {
+                        break;
+                    }
+                    rows.push(
+                        rl.trim_matches('|')
+                            .split('|')
+                            .map(|c| c.trim().to_string())
+                            .collect(),
+                    );
+                    i += 1;
+                }
+                tables_exported += 1;
+                body.push_str(
+                    "<w:tbl><w:tblPr><w:tblBorders>\
+                     <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     <w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+                     </w:tblBorders></w:tblPr>",
+                );
+                for (r_idx, row) in rows.iter().enumerate() {
+                    body.push_str("<w:tr>");
+                    for cell in row {
+                        let bold = if r_idx == 0 {
+                            "<w:rPr><w:b/></w:rPr>"
+                        } else {
+                            ""
+                        };
+                        body.push_str(&format!(
+                            "<w:tc><w:p><w:r>{bold}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:tc>",
+                            xml_escape(cell)
+                        ));
+                    }
+                    body.push_str("</w:tr>");
+                }
+                body.push_str("</w:tbl>");
+                continue;
+            }
+        }
+        if let Some(h) = s.strip_prefix("### ") {
+            body.push_str(&format!(
+                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"24\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
+                xml_escape(h.trim())
+            ));
+        } else if let Some(h) = s.strip_prefix("## ") {
+            body.push_str(&format!(
+                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"26\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
+                xml_escape(h.trim())
+            ));
+        } else if let Some(h) = s.strip_prefix("# ") {
             body.push_str(&format!(
                 "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
                 xml_escape(h.trim())
@@ -137,26 +202,7 @@ pub fn export_docx(
                 xml_escape(s)
             ));
         }
-    }
-
-    for table in &tables {
-        body.push_str("<w:tbl>");
-        for (r_idx, row) in table.iter().enumerate() {
-            body.push_str("<w:tr>");
-            for cell in row {
-                let bold = if r_idx == 0 {
-                    "<w:rPr><w:b/></w:rPr>"
-                } else {
-                    ""
-                };
-                body.push_str(&format!(
-                    "<w:tc><w:p><w:r>{bold}<w:t>{}</w:t></w:r></w:p></w:tc>",
-                    xml_escape(cell)
-                ));
-            }
-            body.push_str("</w:tr>");
-        }
-        body.push_str("</w:tbl>");
+        i += 1;
     }
 
     let doc_xml = format!(
@@ -194,7 +240,7 @@ pub fn export_docx(
         format: "docx".to_string(),
         output_path: out.to_string_lossy().into_owned(),
         size_bytes: bytes.len(),
-        tables_exported: tables.len(),
+        tables_exported,
     })
 }
 
@@ -213,52 +259,79 @@ pub fn export_xlsx(text: &str, output_path: &str) -> Result<ExportReport, CoreEr
     let out = check_out_path(output_path)?;
     let tables = parse_markdown_tables(text);
 
-    let rows: Vec<Vec<String>> = if let Some(first) = tables.first() {
-        first.clone()
+    let sheet_tables: Vec<(String, Vec<Vec<String>>)> = if !tables.is_empty() {
+        tables
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (format!("Table {}", i + 1), t.clone()))
+            .collect()
     } else {
         let mut r = vec![vec!["Line".to_string(), "Content".to_string()]];
         for (idx, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
             r.push(vec![(idx + 1).to_string(), line.trim().to_string()]);
         }
-        r
+        vec![("OCR Data".to_string(), r)]
     };
 
-    let mut sheet_rows = String::new();
-    for (r_idx, row) in rows.iter().enumerate() {
-        let row_num = r_idx + 1;
-        sheet_rows.push_str(&format!("<row r=\"{row_num}\">"));
-        for (c_idx, cell) in row.iter().enumerate() {
-            let cell_ref = format!("{}{row_num}", col_letter(c_idx));
-            sheet_rows.push_str(&format!(
-                "<c r=\"{cell_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
-                xml_escape(cell)
-            ));
+    let mut sheets_xml = String::new();
+    let mut wb_rels_entries = String::new();
+    let mut ct_overrides = String::new();
+    let mut worksheet_files: Vec<(String, String)> = Vec::with_capacity(sheet_tables.len());
+
+    for (idx, (sheet_name, rows)) in sheet_tables.iter().enumerate() {
+        let num = idx + 1;
+        sheets_xml.push_str(&format!(
+            "<sheet name=\"{}\" sheetId=\"{num}\" r:id=\"rId{num}\"/>",
+            xml_escape(sheet_name)
+        ));
+        wb_rels_entries.push_str(&format!(
+            "  <Relationship Id=\"rId{num}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{num}.xml\"/>\n"
+        ));
+        ct_overrides.push_str(&format!(
+            "  <Override PartName=\"/xl/worksheets/sheet{num}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>\n"
+        ));
+
+        let mut sheet_rows = String::new();
+        for (r_idx, row) in rows.iter().enumerate() {
+            let row_num = r_idx + 1;
+            sheet_rows.push_str(&format!("<row r=\"{row_num}\">"));
+            for (c_idx, cell) in row.iter().enumerate() {
+                let cell_ref = format!("{}{row_num}", col_letter(c_idx));
+                sheet_rows.push_str(&format!(
+                    "<c r=\"{cell_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+                    xml_escape(cell)
+                ));
+            }
+            sheet_rows.push_str("</row>");
         }
-        sheet_rows.push_str("</row>");
+        let sheet_xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+             <worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{sheet_rows}</sheetData></worksheet>"
+        );
+        worksheet_files.push((format!("xl/worksheets/sheet{num}.xml"), sheet_xml));
     }
 
-    let sheet_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sheet_rows}</sheetData></worksheet>"#
+    let workbook_xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\n\
+           <sheets>{sheets_xml}</sheets>\n\
+         </workbook>"
     );
 
-    let workbook_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="OCR Data" sheetId="1" r:id="rId1"/></sheets>
-</workbook>"#;
+    let wb_rels = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n\
+         {wb_rels_entries}</Relationships>"
+    );
 
-    let wb_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>"#;
-
-    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>"#;
+    let content_types = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n\
+           <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n\
+           <Default Extension=\"xml\" ContentType=\"application/xml\"/>\n\
+           <Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>\n\
+         {ct_overrides}</Types>"
+    );
 
     let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -268,11 +341,13 @@ pub fn export_xlsx(text: &str, output_path: &str) -> Result<ExportReport, CoreEr
     let mut buf = Cursor::new(Vec::new());
     {
         let mut zip = ZipWriter::new(&mut buf);
-        write_zip_entry(&mut zip, "[Content_Types].xml", content_types)?;
+        write_zip_entry(&mut zip, "[Content_Types].xml", &content_types)?;
         write_zip_entry(&mut zip, "_rels/.rels", root_rels)?;
-        write_zip_entry(&mut zip, "xl/workbook.xml", workbook_xml)?;
-        write_zip_entry(&mut zip, "xl/_rels/workbook.xml.rels", wb_rels)?;
-        write_zip_entry(&mut zip, "xl/worksheets/sheet1.xml", &sheet_xml)?;
+        write_zip_entry(&mut zip, "xl/workbook.xml", &workbook_xml)?;
+        write_zip_entry(&mut zip, "xl/_rels/workbook.xml.rels", &wb_rels)?;
+        for (path, xml) in &worksheet_files {
+            write_zip_entry(&mut zip, path, xml)?;
+        }
         zip.finish()
             .map_err(|e| CoreError::Processing(format!("xlsx zip finish failed: {e}")))?;
     }
@@ -357,8 +432,15 @@ pub fn export_epub(
         chapter_files.push((format!("OEBPS/{href}"), xhtml));
     }
 
+    let now = chrono::Utc::now();
+    let book_uid = format!(
+        "urn:ocrcraft:book:{}-{}",
+        now.timestamp_nanos_opt().unwrap_or(0),
+        std::process::id()
+    );
+    let modified = now.format("%Y-%m-%dT%H:%M:%SZ");
     let content_opf = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n    <dc:identifier id=\"bookid\">urn:ocrcraft:book</dc:identifier>\n    <dc:title>{}</dc:title>\n    <dc:creator>{}</dc:creator>\n    <dc:language>en</dc:language>\n  </metadata>\n  <manifest>\n{manifest_items}  </manifest>\n  <spine>\n{spine_items}  </spine>\n</package>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n    <dc:identifier id=\"bookid\">{book_uid}</dc:identifier>\n    <dc:title>{}</dc:title>\n    <dc:creator>{}</dc:creator>\n    <dc:language>en</dc:language>\n    <meta property=\"dcterms:modified\">{modified}</meta>\n  </metadata>\n  <manifest>\n{manifest_items}  </manifest>\n  <spine>\n{spine_items}  </spine>\n</package>",
         xml_escape(book_title),
         xml_escape(book_author)
     );
@@ -409,17 +491,22 @@ mod tests {
     fn docx_and_xlsx_exports_create_valid_openxml_archives() -> Result<(), CoreError> {
         let dir = std::env::temp_dir().join(format!("ocrcraft_exp_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let md = "# Invoice\n\n| Item | Price |\n|---|---|\n| Scanner | 89.00 |\n";
+        let md = "# Invoice\n\n## Items\n\n| Item | Price |\n|---|---|\n| Scanner | 89.00 |\n\n### Summary\n\n| Total | Currency |\n|---|---|\n| 89.00 | EUR |\n";
 
         let docx_p = dir.join("out.docx");
         let dx = export_docx(md, &docx_p.to_string_lossy(), Some("Invoice"))?;
         assert!(dx.size_bytes > 200);
-        assert_eq!(dx.tables_exported, 1);
+        assert_eq!(dx.tables_exported, 2);
 
         let xlsx_p = dir.join("out.xlsx");
         let xl = export_xlsx(md, &xlsx_p.to_string_lossy())?;
         assert!(xl.size_bytes > 200);
-        assert_eq!(xl.tables_exported, 1);
+        assert_eq!(xl.tables_exported, 2);
+        let xlsx_bytes =
+            std::fs::read(&xlsx_p).map_err(|e| CoreError::Processing(e.to_string()))?;
+        let mut archive = zip::ZipArchive::new(Cursor::new(xlsx_bytes))
+            .map_err(|e| CoreError::Processing(e.to_string()))?;
+        assert!(archive.by_name("xl/worksheets/sheet2.xml").is_ok());
 
         let epub_p = dir.join("book.epub");
         let ep = export_epub(

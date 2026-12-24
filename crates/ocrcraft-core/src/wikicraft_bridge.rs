@@ -41,11 +41,37 @@ fn find_wikicraft_bin() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    let candidates = [
-        PathBuf::from(r"D:\Dev\repos\wikicraft\target\release\wikicraft-mcp.exe"),
-        PathBuf::from(r"D:\Dev\repos\wikicraft\target\debug\wikicraft-mcp.exe"),
-    ];
-    candidates.into_iter().find(|c| c.exists())
+    let exe_name = if cfg!(windows) {
+        "wikicraft-mcp.exe"
+    } else {
+        "wikicraft-mcp"
+    };
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn percent_encode_query(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for byte in s.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            b' ' => out.push_str("%20"),
+            b => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
 }
 
 pub fn publish_to_wikicraft(
@@ -176,7 +202,12 @@ pub fn search_wikicraft(query: &str) -> Result<WikiSearchReport, CoreError> {
 
     let base_url =
         std::env::var("WIKICRAFT_URL").unwrap_or_else(|_| "http://127.0.0.1:11261".to_string());
-    let url = format!("{}/api/search?q={}", base_url.trim_end_matches('/'), q);
+    let encoded_q = percent_encode_query(q);
+    let url = format!(
+        "{}/api/search?q={}",
+        base_url.trim_end_matches('/'),
+        encoded_q
+    );
 
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(5))
@@ -241,5 +272,13 @@ mod tests {
         assert!(written.contains("Electricity Invoice"));
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn percent_encode_query_encodes_spaces_and_umlauts() {
+        assert_eq!(
+            percent_encode_query("Ärzte & Wien 2026"),
+            "%C3%84rzte%20%26%20Wien%202026"
+        );
     }
 }

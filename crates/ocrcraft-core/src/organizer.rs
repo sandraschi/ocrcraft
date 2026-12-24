@@ -96,8 +96,33 @@ fn detect_amount(text: &str) -> Option<String> {
     None
 }
 
+fn contains_keyword_boundary(haystack: &str, keyword: &str) -> bool {
+    let kw = keyword.trim();
+    if kw.is_empty() {
+        return false;
+    }
+    let mut start = 0usize;
+    while let Some(rel) = haystack[start..].find(kw) {
+        let idx = start + rel;
+        let end = idx + kw.len();
+        let before_ok = haystack[..idx]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        let after_ok = haystack[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric());
+        if before_ok && after_ok {
+            return true;
+        }
+        start = idx + kw.chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
 pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
-    let combined = format!("{title}\n{text}").to_ascii_lowercase();
+    let combined = format!("{title}\n{text}").to_lowercase();
 
     let rules: &[(&str, &[&str])] = &[
         (
@@ -152,7 +177,7 @@ pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
         ),
         (
             "letter",
-            &["dear ", "sehr geehrte", "sincerely", "mit freundlichen"],
+            &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
         ),
     ];
 
@@ -160,7 +185,10 @@ pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
     let mut tags = Vec::new();
 
     for &(cat, keywords) in rules {
-        if keywords.iter().any(|kw| combined.contains(kw)) {
+        if keywords
+            .iter()
+            .any(|kw| contains_keyword_boundary(&combined, kw))
+        {
             if category == "general" {
                 category = cat.to_string();
             }
@@ -317,6 +345,16 @@ mod tests {
         assert_eq!(rep.detected_amount.as_deref(), Some("EUR 148.90"));
         assert!(rep.suggested_tags.iter().any(|t| t == "invoice"));
         assert!(rep.suggested_slug.starts_with("ocr/tax/2026-11-14-"));
+    }
+
+    #[test]
+    fn classifier_uses_whole_word_boundaries_for_german_text() {
+        let rep = classify_document("Notiz", "Dies ist ein privater Brief an meine Familie.");
+        assert_ne!(
+            rep.category, "tax",
+            "'privater' must not match substring 'vat'"
+        );
+        assert_eq!(rep.category, "general");
     }
 
     #[test]
