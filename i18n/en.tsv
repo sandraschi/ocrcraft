@@ -38,6 +38,7 @@
 @id	ui.action.save_corpus	Save to Depot
 @id	ui.action.export_pdf	Searchable PDF
 @id	ui.action.export_docx	Export DOCX
+@id	ui.action.export_rtf	Export RTF
 @id	ui.action.export_xlsx	Export XLSX
 @id	ui.action.export_epub	Export EPUB
 @id	ui.action.auto_organize	Auto-Organize
@@ -65,6 +66,7 @@
 @id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
 @id	pdf.transform	Reorder, drop, and rotate pages in a PDF
 @id	export.docx	Export OCR text and Markdown tables to a Word .docx file
+@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
 @id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
 @id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
 @id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags

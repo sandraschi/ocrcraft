@@ -105,6 +105,48 @@ impl OcrCraftApp {
     }
 
     fn add_page_from_path(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let is_pdf = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+        if is_pdf {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("document")
+                .to_string();
+            let out_dir = std::env::temp_dir().join(format!(
+                "ocrcraft_ui_pdf_{}_{}",
+                std::process::id(),
+                self.next_page_id
+            ));
+            match ocrcraft_core::pdf::rasterize_pdf_pages(&path.to_string_lossy(), 150.0, &out_dir)
+            {
+                Ok(rendered_pages) => {
+                    let count = rendered_pages.len();
+                    for (idx, png_path) in rendered_pages.into_iter().enumerate() {
+                        let id = self.next_page_id;
+                        self.next_page_id = self.next_page_id.saturating_add(1);
+                        let texture = Self::load_texture(ctx, &png_path, id);
+                        self.pages.push(PageCard {
+                            id,
+                            label: format!("{stem} p.{}", idx + 1),
+                            file_path: Some(png_path),
+                            selected: false,
+                            ocr_text: String::new(),
+                            texture,
+                        });
+                    }
+                    self.active_page_idx = self.pages.len().saturating_sub(1);
+                    self.last_status = format!("Rasterized {count} PDF page(s) from {stem}.pdf");
+                }
+                Err(err) => {
+                    self.last_status = format!("PDF load failed: {err}");
+                }
+            }
+            return;
+        }
+
         let id = self.next_page_id;
         self.next_page_id = self.next_page_id.saturating_add(1);
         let label = path
@@ -570,6 +612,22 @@ impl eframe::App for OcrCraftApp {
                                     Ok(CommandResult::Export(rep)) => {
                                         self.last_status =
                                             format!("Exported DOCX -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui.button(self.catalog.tr("ui.action.export_rtf")).clicked() {
+                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
+                                let out = format!("{page_path}.rtf");
+                                match self.engine.dispatch(Command::ExportRtf {
+                                    text: txt,
+                                    output_path: out,
+                                    title: Some(page_title.clone()),
+                                }) {
+                                    Ok(CommandResult::Export(rep)) => {
+                                        self.last_status =
+                                            format!("Exported RTF -> {}", rep.output_path);
                                     }
                                     Err(err) => self.last_status = err.to_string(),
                                     Ok(_) => {}
