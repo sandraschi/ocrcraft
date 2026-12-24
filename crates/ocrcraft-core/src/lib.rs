@@ -254,7 +254,7 @@ pub enum CommandResult {
         text: String,
         words: Vec<OcrWordBox>,
         language: String,
-        confidence: f32,
+        confidence: Option<f32>,
         deterministic_demo: bool,
     },
     Diff(DiffReport),
@@ -513,7 +513,7 @@ impl OcrCraftEngine {
                             text: out.text,
                             words: out.words,
                             language: out.language,
-                            confidence: 0.95,
+                            confidence: None,
                             deterministic_demo: false,
                         })
                     }
@@ -525,7 +525,7 @@ impl OcrCraftEngine {
                             text,
                             words: Vec::new(),
                             language: "auto".to_string(),
-                            confidence: 0.9,
+                            confidence: None,
                             deterministic_demo: false,
                         })
                     }
@@ -537,7 +537,7 @@ impl OcrCraftEngine {
                             text,
                             words: Vec::new(),
                             language: "auto".to_string(),
-                            confidence: 0.95,
+                            confidence: None,
                             deterministic_demo: false,
                         })
                     }
@@ -549,7 +549,7 @@ impl OcrCraftEngine {
                             text,
                             words: Vec::new(),
                             language: "auto".to_string(),
-                            confidence: 0.93,
+                            confidence: None,
                             deterministic_demo: false,
                         })
                     }
@@ -564,7 +564,7 @@ impl OcrCraftEngine {
                             text: format!("Deterministic demo OCR output for {file_name}"),
                             words: Vec::new(),
                             language: "en".to_string(),
-                            confidence: 1.0,
+                            confidence: None,
                             deterministic_demo: true,
                         })
                     }
@@ -919,6 +919,32 @@ mod tests {
             engine: "demo".to_string(),
         });
         assert!(matches!(res, Err(CoreError::NotFound(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn ocr_confidence_is_none_when_engine_does_not_supply_it() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_conf_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("c.png");
+        assert!(
+            image::RgbImage::from_pixel(32, 32, image::Rgb([255, 255, 255]))
+                .save(&img_p)
+                .is_ok()
+        );
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::OcrProcess {
+            path: img_p.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+        })?;
+        let val = serde_json::to_value(&res)
+            .map_err(|e| CoreError::Processing(format!("json err: {e}")))?;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            val.get("confidence").is_none_or(serde_json::Value::is_null),
+            "confidence must not be an invented constant, got: {:?}",
+            val.get("confidence")
+        );
         Ok(())
     }
 
