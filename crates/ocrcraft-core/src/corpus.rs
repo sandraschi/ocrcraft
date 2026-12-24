@@ -1,10 +1,21 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use chrono::Utc;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use crate::CoreError;
+
+static DOC_ID_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn next_unique_doc_id() -> String {
+    let nanos = Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
+    let pid = std::process::id();
+    let seq = DOC_ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("doc_{nanos:016x}_{pid:x}_{seq:06x}")
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CorpusDocument {
@@ -47,6 +58,8 @@ impl CorpusStore {
         }
         let conn = Connection::open(path)
             .map_err(|e| CoreError::Storage(format!("sqlite open failed: {e}")))?;
+        let _ = conn.busy_timeout(Duration::from_secs(15));
+        let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
         let store = Self { conn };
         store.init_schema()?;
         Ok(store)
@@ -107,8 +120,7 @@ impl CorpusStore {
         engine: String,
         tags: Vec<String>,
     ) -> Result<CorpusDocument, CoreError> {
-        let next_num = self.len().saturating_add(1);
-        let id = format!("doc_{next_num:06}");
+        let id = next_unique_doc_id();
         let created_at = Utc::now().to_rfc3339();
         let tags_joined = tags.join(",");
 
@@ -265,5 +277,45 @@ mod tests {
             assert_eq!(store.search("tax").map_or(0, |v| v.len()), 1);
             assert_eq!(store.search("missing").map_or(99, |v| v.len()), 0);
         }
+    }
+
+    #[test]
+    fn fifty_parallel_corpus_registrations_all_succeed() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_t3_par_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Storage(format!("mkdir: {e}")))?;
+        let db_path = dir.join("corpus.db");
+        // Initialize schema once before fanning out 50 concurrent connections
+        let _ = CorpusStore::open(&db_path)?;
+
+        let mut handles = Vec::new();
+        for i in 0..50usize {
+            let p = db_path.clone();
+            handles.push(std::thread::spawn(move || -> Result<String, CoreError> {
+                let store = CorpusStore::open(&p)?;
+                let doc = store.register(
+                    format!("Parallel Doc {i}"),
+                    format!("scan_{i}.png"),
+                    format!("Concurrent OCR content {i}"),
+                    "demo".to_string(),
+                    vec!["parallel".to_string()],
+                )?;
+                Ok(doc.id)
+            }));
+        }
+
+        let mut ids = std::collections::HashSet::new();
+        for h in handles {
+            let res = h
+                .join()
+                .map_err(|_| CoreError::Storage("worker thread panicked".to_string()))??;
+            assert!(ids.insert(res), "every registered document id must be unique");
+        }
+        assert_eq!(ids.len(), 50);
+
+        let verify = CorpusStore::open(&db_path)?;
+        assert_eq!(verify.len(), 50);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
