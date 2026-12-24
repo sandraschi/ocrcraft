@@ -1,0 +1,195 @@
+use serde::{Deserialize, Serialize};
+
+use crate::CoreError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScannerProtocol {
+    Wia,
+    Twain,
+    Escl,
+    Sane,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScannerDevice {
+    pub id: String,
+    pub name: String,
+    pub protocol: ScannerProtocol,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScannerInventory {
+    pub devices: Vec<ScannerDevice>,
+    pub supported_protocols: Vec<ScannerProtocol>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanCaptureReport {
+    pub device_id: String,
+    pub source: String,
+    pub output_dir: String,
+    pub files: Vec<String>,
+}
+
+#[cfg(target_os = "windows")]
+pub fn capture_scan(
+    device_id: Option<&str>,
+    source: &str,
+    output_dir: Option<&str>,
+) -> Result<ScanCaptureReport, CoreError> {
+    use std::path::PathBuf;
+
+    use windows::core::HSTRING;
+    use windows::Devices::Scanners::{ImageScanner, ImageScannerScanSource};
+    use windows::Storage::StorageFolder;
+
+    let chosen_id = match device_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => id.to_string(),
+        None => {
+            let inv = list_scanners()?;
+            inv.devices
+                .into_iter()
+                .find(|d| d.enabled)
+                .map(|d| d.id)
+                .ok_or_else(|| {
+                    CoreError::NotFound(
+                        "no enabled scanner detected via Windows ImageScanner".to_string(),
+                    )
+                })?
+        }
+    };
+
+    let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(d) => {
+            if d.contains("..") {
+                return Err(CoreError::InvalidParameter(
+                    "output_dir must not contain '..'".to_string(),
+                ));
+            }
+            PathBuf::from(d)
+        }
+        None => {
+            let base = std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| std::env::temp_dir());
+            base.join("ocrcraft").join("scans")
+        }
+    };
+    std::fs::create_dir_all(&dest_dir)
+        .map_err(|e| CoreError::Processing(format!("failed to create scan folder: {e}")))?;
+
+    let abs_dir = dest_dir
+        .canonicalize()
+        .map_err(|e| CoreError::Processing(format!("cannot resolve scan folder: {e}")))?;
+    let clean_dir = abs_dir
+        .to_string_lossy()
+        .strip_prefix(r"\\?\")
+        .map(String::from)
+        .unwrap_or_else(|| abs_dir.to_string_lossy().into_owned());
+
+    let folder = StorageFolder::GetFolderFromPathAsync(&HSTRING::from(&clean_dir))
+        .and_then(|op| op.get())
+        .map_err(|e| CoreError::Processing(format!("WinRT StorageFolder open failed: {e}")))?;
+
+    let scanner = ImageScanner::FromIdAsync(&HSTRING::from(&chosen_id))
+        .and_then(|op| op.get())
+        .map_err(|e| {
+            CoreError::Processing(format!("WinRT ImageScanner::FromIdAsync failed: {e}"))
+        })?;
+
+    let scan_source = match source.to_lowercase().as_str() {
+        "flatbed" => ImageScannerScanSource::Flatbed,
+        "feeder" | "adf" => ImageScannerScanSource::Feeder,
+        "auto" => ImageScannerScanSource::AutoConfigured,
+        _ => ImageScannerScanSource::Default,
+    };
+
+    let scan_res = scanner
+        .ScanFilesToFolderAsync(scan_source, &folder)
+        .and_then(|op| op.get())
+        .map_err(|e| CoreError::Processing(format!("WinRT ScanFilesToFolderAsync failed: {e}")))?;
+
+    let mut files = Vec::new();
+    if let Ok(scanned) = scan_res.ScannedFiles() {
+        let count = scanned.Size().unwrap_or(0);
+        for i in 0..count {
+            if let Ok(f) = scanned.GetAt(i) {
+                if let Ok(p) = f.Path() {
+                    files.push(p.to_string_lossy());
+                }
+            }
+        }
+    }
+
+    Ok(ScanCaptureReport {
+        device_id: chosen_id,
+        source: source.to_string(),
+        output_dir: clean_dir,
+        files,
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn capture_scan(
+    _device_id: Option<&str>,
+    _source: &str,
+    _output_dir: Option<&str>,
+) -> Result<ScanCaptureReport, CoreError> {
+    Err(CoreError::NotImplemented(
+        "scan.capture via ImageScanner is Windows-only; eSCL/SANE capture lands in a future release".to_string(),
+    ))
+}
+
+#[cfg(target_os = "windows")]
+pub fn list_scanners() -> Result<ScannerInventory, CoreError> {
+    use windows::Devices::Enumeration::DeviceInformation;
+    use windows::Devices::Scanners::ImageScanner;
+
+    let mut devices = Vec::new();
+    let selector = ImageScanner::GetDeviceSelector()
+        .map_err(|e| CoreError::Processing(format!("ImageScanner selector failed: {e}")))?;
+    let found = DeviceInformation::FindAllAsyncAqsFilter(&selector)
+        .and_then(|op| op.get())
+        .map_err(|e| CoreError::Processing(format!("DeviceInformation enumeration failed: {e}")))?;
+
+    let count = found.Size().unwrap_or(0);
+    for i in 0..count {
+        if let Ok(info) = found.GetAt(i) {
+            let id = info.Id().map(|s| s.to_string_lossy()).unwrap_or_default();
+            let name = info
+                .Name()
+                .map(|s| s.to_string_lossy())
+                .unwrap_or_else(|_| "Unnamed Scanner".to_string());
+            let enabled = info.IsEnabled().unwrap_or(true);
+            devices.push(ScannerDevice {
+                id,
+                name,
+                protocol: ScannerProtocol::Wia,
+                enabled,
+            });
+        }
+    }
+
+    Ok(ScannerInventory {
+        devices,
+        supported_protocols: vec![
+            ScannerProtocol::Wia,
+            ScannerProtocol::Twain,
+            ScannerProtocol::Escl,
+        ],
+        notes: "Windows ImageScanner (WIA/eSCL) enumerated live; native TWAIN DSM adapter planned in ocrcraft-twain."
+            .to_string(),
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn list_scanners() -> Result<ScannerInventory, CoreError> {
+    Ok(ScannerInventory {
+        devices: Vec::new(),
+        supported_protocols: vec![ScannerProtocol::Escl, ScannerProtocol::Sane],
+        notes: "SANE and eSCL/AirScan discovery planned for Linux/macOS.".to_string(),
+    })
+}
