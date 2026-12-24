@@ -125,12 +125,27 @@ pub fn interleave_duplex_pages(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhotocopyReport {
     pub files: Vec<String>,
-    pub printed_count: usize,
+    /// Number of print jobs handed off to the OS print spooler (does not confirm physical paper output).
+    pub jobs_started: usize,
     pub warnings: Vec<String>,
 }
 
+#[cfg(target_os = "windows")]
+fn build_windows_print_command(path: &str, dry_run: bool) -> std::process::Command {
+    let script = if dry_run {
+        "$p = $env:OCRCRAFT_PRINT_PATH; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 2 }; [Console]::Out.Write($p)"
+    } else {
+        "$p = $env:OCRCRAFT_PRINT_PATH; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 2 }; Start-Process -FilePath $p -Verb Print"
+    };
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("OCRCRAFT_PRINT_PATH", path);
+    cmd
+}
+
 pub fn print_image_file(path: &str) -> Result<(), CoreError> {
-    let p = Path::new(path.trim());
+    let trimmed = path.trim();
+    let p = Path::new(trimmed);
     if !p.is_file() {
         return Err(CoreError::NotFound(format!(
             "file not found for printing: {path}"
@@ -138,14 +153,7 @@ pub fn print_image_file(path: &str) -> Result<(), CoreError> {
     }
     #[cfg(target_os = "windows")]
     {
-        let status = std::process::Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "Start-Process -FilePath $args[0] -Verb Print",
-                "--",
-                path,
-            ])
+        let status = build_windows_print_command(trimmed, false)
             .status()
             .map_err(|e| CoreError::Processing(format!("failed launching print verb: {e}")))?;
         if status.success() {
@@ -159,7 +167,8 @@ pub fn print_image_file(path: &str) -> Result<(), CoreError> {
     #[cfg(not(target_os = "windows"))]
     {
         let status = std::process::Command::new("lp")
-            .arg(path)
+            .arg("--")
+            .arg(trimmed)
             .status()
             .map_err(|e| CoreError::Processing(format!("lp print failed: {e}")))?;
         if status.success() {
@@ -183,16 +192,16 @@ pub fn photocopy_scan(
 ) -> Result<PhotocopyReport, CoreError> {
     let cap = capture_scan(device_id, source, None, mode, dpi, duplex)?;
     let mut warnings = cap.warnings;
-    let mut printed_count = 0usize;
+    let mut jobs_started = 0usize;
     for file in &cap.files {
         match print_image_file(file) {
-            Ok(()) => printed_count += 1,
+            Ok(()) => jobs_started += 1,
             Err(err) => warnings.push(format!("print failed for {file}: {err}")),
         }
     }
     Ok(PhotocopyReport {
         files: cap.files,
-        printed_count,
+        jobs_started,
         warnings,
     })
 }
@@ -582,6 +591,38 @@ mod tests {
         assert_eq!(
             merged,
             vec!["p1.png", "p2.png", "p3.png", "p4.png", "p5.png", "p6.png"]
+        );
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn print_command_preserves_special_chars_without_shell_injection() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!(
+            "ocrcraft print test {} $var 'quoted'",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+        let nasty = dir.join("scan ;Write-Output INJECTED;$env:USERNAME'file'.png");
+        std::fs::write(&nasty, b"stub")
+            .map_err(|e| CoreError::Processing(format!("write nasty: {e}")))?;
+
+        let nasty_str = nasty.to_string_lossy().into_owned();
+        let out = build_windows_print_command(&nasty_str, true)
+            .output()
+            .map_err(|e| CoreError::Processing(format!("run dry print: {e}")))?;
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(out.status.success(), "dry-run print script should succeed");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(
+            stdout, nasty_str,
+            "path with spaces, ';', '$', and single quotes must arrive verbatim without shell expansion"
+        );
+        assert!(
+            !stdout.contains("INJECTED\r") && !stdout.contains("INJECTED\n"),
+            "injected command must never execute"
         );
         Ok(())
     }

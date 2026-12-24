@@ -394,9 +394,9 @@ impl OcrCraftApp {
                             self.push_log(
                                 "INFO",
                                 format!(
-                                    "Photocopy: scanned {} page(s), sent {} to default printer{}",
+                                    "Photocopy: scanned {} page(s), started {} print job(s){}",
                                     rep.files.len(),
-                                    rep.printed_count,
+                                    rep.jobs_started,
                                     warn_suffix
                                 ),
                             );
