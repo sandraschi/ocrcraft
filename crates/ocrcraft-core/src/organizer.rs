@@ -121,65 +121,108 @@ fn contains_keyword_boundary(haystack: &str, keyword: &str) -> bool {
     false
 }
 
+fn contains_compound_stem(haystack: &str, stem: &str, exclusions: &[&str]) -> bool {
+    for tok in haystack.split(|c: char| !c.is_alphanumeric()) {
+        if tok.is_empty() || !tok.contains(stem) {
+            continue;
+        }
+        if exclusions.iter().any(|ex| tok.contains(ex)) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
 pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
     let combined = format!("{title}\n{text}").to_lowercase();
 
-    // Each rule specifies (category, whole_word_keywords, german_compound_stems).
-    // Short/ambiguous tokens ("vat", "tax", "dear") require word boundaries, while
-    // German compound stems ("steuer", "rechnung", "vertrag") match inside compounds
-    // like "Einkommensteuerbescheid", "Stromrechnung", and "Mietvertrag".
-    let rules: &[(&str, &[&str], &[&str])] = &[
-        (
-            "tax",
-            &["tax", "vat", "ust-id", "w-2", "1099"],
-            &["finanzamt", "steuer"],
-        ),
-        (
-            "invoice",
-            &["invoice", "iban", "amount due", "billing", "zahlbar"],
-            &["rechnung"],
-        ),
-        (
-            "receipt",
-            &["receipt", "beleg", "subtotal", "cashier", "mwst"],
-            &["kassenbon", "quittung"],
-        ),
-        (
-            "contract",
-            &["agreement", "contract", "hereinafter", "signature", "party"],
-            &["vertrag"],
-        ),
-        (
-            "book_page",
-            &["chapter", "table of contents", "isbn"],
-            &["kapitel"],
-        ),
-        (
-            "form",
-            &["application form", "checkbox", "signature of applicant"],
-            &["antrag"],
-        ),
-        (
-            "letter",
-            &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
-            &[],
-        ),
+    // Each rule specifies (category, whole_word_keywords, german_compound_stems, stem_exclusions).
+    // Short/ambiguous tokens ("vat", "tax", "dear") require word boundaries; German compound stems
+    // match inside real compounds ("Einkommensteuerbescheid", "Stromrechnung", "Mietvertrag")
+    // while excluding non-financial/technical false positives ("Steuerung", "Steuergeraet",
+    // "Berechnung", "Beantragt").
+    struct ClassifyRule {
+        cat: &'static str,
+        whole_words: &'static [&'static str],
+        compound_stems: &'static [&'static str],
+        exclusions: &'static [&'static str],
+    }
+
+    let rules: &[ClassifyRule] = &[
+        ClassifyRule {
+            cat: "tax",
+            whole_words: &["tax", "vat", "ust-id", "w-2", "1099"],
+            compound_stems: &["finanzamt", "steuer"],
+            exclusions: &[
+                "steuerung",
+                "steuergeraet",
+                "steuergerät",
+                "steuerbord",
+                "steuerrad",
+                "steuerhebel",
+                "steuerkabel",
+                "steuerleitung",
+                "steuersignal",
+                "steuermodul",
+            ],
+        },
+        ClassifyRule {
+            cat: "invoice",
+            whole_words: &["invoice", "iban", "amount due", "billing", "zahlbar"],
+            compound_stems: &["rechnung"],
+            exclusions: &["berechnung", "hochrechnung", "umrechnung", "fehlrechnung"],
+        },
+        ClassifyRule {
+            cat: "receipt",
+            whole_words: &["receipt", "beleg", "subtotal", "cashier", "mwst"],
+            compound_stems: &["kassenbon", "quittung"],
+            exclusions: &[],
+        },
+        ClassifyRule {
+            cat: "contract",
+            whole_words: &["agreement", "contract", "hereinafter", "signature", "party"],
+            compound_stems: &["vertrag"],
+            exclusions: &["vertragen", "vertraeglich", "verträglich"],
+        },
+        ClassifyRule {
+            cat: "book_page",
+            whole_words: &["chapter", "table of contents", "isbn"],
+            compound_stems: &["kapitel"],
+            exclusions: &[],
+        },
+        ClassifyRule {
+            cat: "form",
+            whole_words: &["application form", "checkbox", "signature of applicant"],
+            compound_stems: &["antrag"],
+            exclusions: &["beantragt", "beantragen", "beantragung"],
+        },
+        ClassifyRule {
+            cat: "letter",
+            whole_words: &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
+            compound_stems: &[],
+            exclusions: &[],
+        },
     ];
 
     let mut category = "general".to_string();
     let mut tags = Vec::new();
 
-    for &(cat, whole_words, compound_stems) in rules {
-        let matched = whole_words
+    for rule in rules {
+        let matched = rule
+            .whole_words
             .iter()
             .any(|kw| contains_keyword_boundary(&combined, kw))
-            || compound_stems.iter().any(|stem| combined.contains(stem));
+            || rule
+                .compound_stems
+                .iter()
+                .any(|stem| contains_compound_stem(&combined, stem, rule.exclusions));
         if matched {
             if category == "general" {
-                category = cat.to_string();
+                category = rule.cat.to_string();
             }
-            if !tags.iter().any(|t| t == cat) {
-                tags.push(cat.to_string());
+            if !tags.iter().any(|t| t == rule.cat) {
+                tags.push(rule.cat.to_string());
             }
         }
     }
@@ -331,6 +374,30 @@ mod tests {
         assert_eq!(rep.detected_amount.as_deref(), Some("EUR 148.90"));
         assert!(rep.suggested_tags.iter().any(|t| t == "invoice"));
         assert!(rep.suggested_slug.starts_with("ocr/tax/2026-11-14-"));
+    }
+
+    #[test]
+    fn classifier_excludes_german_non_financial_stem_false_positives() {
+        for word in ["Berechnung", "Steuerung", "Steuergeraet", "Beantragt"] {
+            let rep = classify_document("Notiz", word);
+            assert_eq!(
+                rep.category, "general",
+                "'{word}' should classify as general, not {}",
+                rep.category
+            );
+        }
+        assert_eq!(
+            classify_document("Bescheid", "Einkommensteuerbescheid 2025").category,
+            "tax"
+        );
+        assert_eq!(
+            classify_document("Energie", "Stromrechnung Q4").category,
+            "invoice"
+        );
+        assert_eq!(
+            classify_document("Wohnung", "Mietvertrag Wien").category,
+            "contract"
+        );
     }
 
     #[test]
