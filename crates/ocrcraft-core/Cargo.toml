@@ -13,6 +13,9 @@ workspace = true
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
+craft-docx.workspace = true
+craft-wordmodel.workspace = true
+hayro.workspace = true
 image.workspace = true
 lopdf.workspace = true
 rusqlite.workspace = true

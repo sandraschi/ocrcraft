@@ -39,8 +39,8 @@ use crate::organizer::{
     classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
 };
 use crate::pdf::{
-    create_searchable_pdf, inspect_pdf, transform_pdf, PdfInspectReport, PdfPageOp,
-    PdfTransformReport, SearchablePdfReport,
+    create_searchable_pdf, inspect_pdf, rasterize_pdf_pages, transform_pdf, PdfInspectReport,
+    PdfPageOp, PdfTransformReport, SearchablePdfReport,
 };
 use crate::scanner::{capture_scan, list_scanners, ScanCaptureReport, ScannerInventory};
 use crate::wikicraft_bridge::{
@@ -513,14 +513,64 @@ impl OcrCraftEngine {
                 if !Path::new(trimmed).is_file() {
                     return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
                 }
-                if Path::new(trimmed)
+                let is_pdf = Path::new(trimmed)
                     .extension()
                     .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
-                {
-                    return Err(CoreError::NotImplemented(
-                        "PDF page rasterization for ocr.process is not yet implemented; render pages to PNG/JPEG/TIFF images first".to_string(),
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                if is_pdf {
+                    let temp_dir = std::env::temp_dir().join(format!(
+                        "ocrcraft_pdf_ocr_{}_{}",
+                        std::process::id(),
+                        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
                     ));
+                    let page_pngs = rasterize_pdf_pages(trimmed, 150.0, &temp_dir)?;
+                    let mut page_texts = Vec::with_capacity(page_pngs.len());
+                    let mut all_words = Vec::new();
+                    let mut out_engine = engine.clone();
+                    let mut out_lang = "auto".to_string();
+                    let mut is_demo = false;
+                    let multi = page_pngs.len() > 1;
+                    for (idx, png_path) in page_pngs.iter().enumerate() {
+                        let page_res = self.dispatch(Command::OcrProcess {
+                            path: png_path.to_string_lossy().into_owned(),
+                            engine: engine.clone(),
+                        });
+                        match page_res {
+                            Ok(CommandResult::Ocr {
+                                engine: eng_used,
+                                text,
+                                words,
+                                language,
+                                deterministic_demo,
+                                ..
+                            }) => {
+                                out_engine = eng_used;
+                                out_lang = language;
+                                is_demo = deterministic_demo;
+                                if multi {
+                                    page_texts.push(format!("--- Page {} ---\n{text}", idx + 1));
+                                } else {
+                                    page_texts.push(text);
+                                    all_words = words;
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                let _ = std::fs::remove_dir_all(&temp_dir);
+                                return Err(err);
+                            }
+                        }
+                    }
+                    let _ = std::fs::remove_dir_all(&temp_dir);
+                    return Ok(CommandResult::Ocr {
+                        engine: out_engine,
+                        source_path: trimmed.to_string(),
+                        text: page_texts.join("\n\n"),
+                        words: all_words,
+                        language: out_lang,
+                        confidence: None,
+                        deterministic_demo: is_demo,
+                    });
                 }
                 let resolved = if engine == "auto" {
                     resolve_auto_engine(
@@ -977,22 +1027,40 @@ mod tests {
     }
 
     #[test]
-    fn ocr_process_returns_not_implemented_for_pdf_input() -> Result<(), CoreError> {
-        let dir = std::env::temp_dir().join(format!("ocrcraft_pdf_in_{}", std::process::id()));
+    fn ocr_process_rasterizes_real_pdf_via_hayro() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_pdf_hayro_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("src.png");
         let pdf_p = dir.join("scan.pdf");
-        std::fs::write(&pdf_p, b"%PDF-1.5\n%%EOF\n")
-            .map_err(|e| CoreError::Processing(format!("write pdf: {e}")))?;
+        assert!(
+            image::RgbImage::from_pixel(120, 80, image::Rgb([255, 255, 255]))
+                .save(&img_p)
+                .is_ok()
+        );
+        create_searchable_pdf(
+            &img_p.to_string_lossy(),
+            &pdf_p.to_string_lossy(),
+            &[],
+            "Hayro test",
+        )?;
+
         let mut eng = OcrCraftEngine::new()?;
         let res = eng.dispatch(Command::OcrProcess {
             path: pdf_p.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
-        });
+        })?;
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(
-            matches!(res, Err(CoreError::NotImplemented(_))),
-            "expected NotImplemented for PDF input, got: {res:?}"
-        );
+        if let CommandResult::Ocr {
+            engine,
+            source_path,
+            text,
+            ..
+        } = res
+        {
+            assert_eq!(engine, "demo");
+            assert!(source_path.ends_with("scan.pdf"));
+            assert!(text.contains("page_0001.png"));
+        }
         Ok(())
     }
 

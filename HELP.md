@@ -19,13 +19,13 @@ Launch `ocrcraft-app` for the native GPU desktop studio, or run `ocrcraft-mcp mc
 
 ## 4. Common Pitfalls & Safety
 
-- Unimplemented engines and `.pdf` inputs in `ocr.process` return an explicit `not_implemented` error instead of fabricated OCR text.
+- Unimplemented engines return an explicit `not_implemented` error instead of fabricated OCR text.
 - `engine = "auto"` never falls back to `demo`; use `engine = "demo"` only for offline testing and verification.
 - OCR confidence is reported as `null` whenever an engine (such as Windows WinRT OCR) does not supply real confidence scores.
+- `.pdf` files passed to `ocr.process` are rasterized per page at 150 DPI in pure Rust via `hayro`.
 
 ## 5. Planned Extensions
 
-- PDF page rasterization for direct `.pdf` input to `ocr.process`.
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine that supplies real per-word confidence for the Confidence Verify loupe.
 - Native TWAIN DSM (`twaindsm.dll`) and Linux/macOS SANE/eSCL scanner capture.
 - Irreversible PDF redaction (pixel burn-in + text-stream removal) and free Hot Folders.

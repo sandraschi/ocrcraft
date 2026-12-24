@@ -1,6 +1,8 @@
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
+use craft_wordmodel::props::{Border, BorderStyle, Borders, CellProps, TableProps};
+use craft_wordmodel::{Block, Cell, CharProps, Document as WordDocument, Paragraph, Row, Table};
 use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -111,13 +113,22 @@ pub fn export_docx(
     title: Option<&str>,
 ) -> Result<ExportReport, CoreError> {
     let out = check_out_path(output_path)?;
-    let mut body = String::new();
+    craft_docx::set_application_name("OCRCraft");
+    let mut doc = WordDocument::default();
+
+    let push_para = |doc: &mut WordDocument, content: &str, size: Option<f32>, bold: bool| {
+        let mut p = Paragraph::new();
+        let props = CharProps {
+            size,
+            bold: bold.then_some(true),
+            ..CharProps::default()
+        };
+        p.push_text(content, &props);
+        doc.body.push(craft_wordmodel::para_block(p));
+    };
 
     if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
-        body.push_str(&format!(
-            "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
-            xml_escape(t)
-        ));
+        push_para(&mut doc, t, Some(16.0), true);
     }
 
     let mut tables_exported = 0usize;
@@ -132,7 +143,7 @@ pub fn export_docx(
         if s.starts_with('|') && s.ends_with('|') && i + 1 < lines.len() {
             let sep = lines[i + 1].trim();
             if sep.starts_with('|') && sep.contains('-') {
-                let mut rows: Vec<Vec<String>> = vec![s
+                let mut raw_rows: Vec<Vec<String>> = vec![s
                     .trim_matches('|')
                     .split('|')
                     .map(|c| c.trim().to_string())
@@ -143,7 +154,7 @@ pub fn export_docx(
                     if !(rl.starts_with('|') && rl.ends_with('|')) {
                         break;
                     }
-                    rows.push(
+                    raw_rows.push(
                         rl.trim_matches('|')
                             .split('|')
                             .map(|c| c.trim().to_string())
@@ -152,87 +163,78 @@ pub fn export_docx(
                     i += 1;
                 }
                 tables_exported += 1;
-                body.push_str(
-                    "<w:tbl><w:tblPr><w:tblBorders>\
-                     <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     <w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
-                     </w:tblBorders></w:tblPr>",
-                );
-                for (r_idx, row) in rows.iter().enumerate() {
-                    body.push_str("<w:tr>");
-                    for cell in row {
-                        let bold = if r_idx == 0 {
-                            "<w:rPr><w:b/></w:rPr>"
-                        } else {
-                            ""
-                        };
-                        body.push_str(&format!(
-                            "<w:tc><w:p><w:r>{bold}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:tc>",
-                            xml_escape(cell)
-                        ));
-                    }
-                    body.push_str("</w:tr>");
-                }
-                body.push_str("</w:tbl>");
+                let col_count = raw_rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                let col_w = (468.0_f32 / col_count as f32).max(40.0);
+                let grid = vec![col_w; col_count];
+                let rule = Some(Border {
+                    style: BorderStyle::Single,
+                    width: 0.5,
+                    color: None,
+                    space: 0.0,
+                });
+                let props = TableProps {
+                    borders: Some(Borders {
+                        top: rule,
+                        left: rule,
+                        bottom: rule,
+                        right: rule,
+                        between: rule,
+                        inside_v: rule,
+                    }),
+                    ..TableProps::default()
+                };
+                let rows: Vec<Row> = raw_rows
+                    .iter()
+                    .enumerate()
+                    .map(|(r_idx, row)| {
+                        let mut cells = Vec::with_capacity(col_count);
+                        for c_idx in 0..col_count {
+                            let cell_text = row.get(c_idx).map_or("", String::as_str);
+                            let mut p = Paragraph::new();
+                            let cprops = CharProps {
+                                bold: (r_idx == 0).then_some(true),
+                                ..CharProps::default()
+                            };
+                            p.push_text(cell_text, &cprops);
+                            cells.push(Cell {
+                                props: CellProps {
+                                    width: Some(col_w),
+                                    span: 1,
+                                    ..CellProps::default()
+                                },
+                                blocks: vec![craft_wordmodel::para_block(p)],
+                                ..Default::default()
+                            });
+                        }
+                        Row {
+                            cells,
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                doc.body.push(std::sync::Arc::new(Block::Table(Table {
+                    props,
+                    grid,
+                    rows,
+                    ..Default::default()
+                })));
                 continue;
             }
         }
         if let Some(h) = s.strip_prefix("### ") {
-            body.push_str(&format!(
-                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"24\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
-                xml_escape(h.trim())
-            ));
+            push_para(&mut doc, h.trim(), Some(12.0), true);
         } else if let Some(h) = s.strip_prefix("## ") {
-            body.push_str(&format!(
-                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"26\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
-                xml_escape(h.trim())
-            ));
+            push_para(&mut doc, h.trim(), Some(13.0), true);
         } else if let Some(h) = s.strip_prefix("# ") {
-            body.push_str(&format!(
-                "<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr><w:t>{}</w:t></w:r></w:p>",
-                xml_escape(h.trim())
-            ));
+            push_para(&mut doc, h.trim(), Some(14.0), true);
         } else {
-            body.push_str(&format!(
-                "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
-                xml_escape(s)
-            ));
+            push_para(&mut doc, s, Some(11.0), false);
         }
         i += 1;
     }
 
-    let doc_xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
-    );
-
-    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>"#;
-
-    let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>"#;
-
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zip = ZipWriter::new(&mut buf);
-        write_zip_entry(&mut zip, "[Content_Types].xml", content_types)?;
-        write_zip_entry(&mut zip, "_rels/.rels", rels)?;
-        write_zip_entry(&mut zip, "word/document.xml", &doc_xml)?;
-        zip.finish()
-            .map_err(|e| CoreError::Processing(format!("docx zip finish failed: {e}")))?;
-    }
-
-    let bytes = buf.into_inner();
+    let bytes = craft_docx::write(&doc)
+        .map_err(|e| CoreError::Processing(format!("craft-docx write failed: {e:?}")))?;
     std::fs::write(&out, &bytes)
         .map_err(|e| CoreError::Processing(format!("docx write failed: {e}")))?;
 
@@ -497,6 +499,16 @@ mod tests {
         let dx = export_docx(md, &docx_p.to_string_lossy(), Some("Invoice"))?;
         assert!(dx.size_bytes > 200);
         assert_eq!(dx.tables_exported, 2);
+        let docx_bytes =
+            std::fs::read(&docx_p).map_err(|e| CoreError::Processing(e.to_string()))?;
+        let parsed = craft_docx::read(&docx_bytes)
+            .map_err(|e| CoreError::Processing(format!("craft-docx read failed: {e:?}")))?;
+        let parsed_tables = parsed
+            .body
+            .iter()
+            .filter(|b| matches!(b.as_ref(), Block::Table(_)))
+            .count();
+        assert_eq!(parsed_tables, 2);
 
         let xlsx_p = dir.join("out.xlsx");
         let xl = export_xlsx(md, &xlsx_p.to_string_lossy())?;

@@ -592,6 +592,60 @@ pub fn transform_pdf(
     })
 }
 
+/// Pure-Rust PDF page rasterizer powered by `hayro`. Renders each page at `dpi`
+/// onto a white background and writes PNG files into `out_dir`.
+pub fn rasterize_pdf_pages(
+    pdf_path: &str,
+    dpi: f32,
+    out_dir: &std::path::Path,
+) -> Result<Vec<PathBuf>, CoreError> {
+    let src = check_safe_path(pdf_path)?;
+    if !src.is_file() {
+        return Err(CoreError::NotFound(format!("pdf not found: {pdf_path}")));
+    }
+    let raw = std::fs::read(&src)
+        .map_err(|e| CoreError::Processing(format!("failed to read pdf: {e}")))?;
+    let pdf = hayro::hayro_syntax::Pdf::new(raw).map_err(|e| {
+        CoreError::Processing(format!("failed to parse pdf for rasterization: {e:?}"))
+    })?;
+    let pages = pdf.pages();
+    if pages.is_empty() {
+        return Err(CoreError::Processing("pdf contains 0 pages".to_string()));
+    }
+
+    std::fs::create_dir_all(out_dir)
+        .map_err(|e| CoreError::Processing(format!("failed creating raster dir: {e}")))?;
+
+    let scale = (dpi / 72.0).clamp(0.5, 6.0);
+    let cache = hayro::RenderCache::new();
+    let interp = hayro::hayro_interpret::InterpreterSettings::default();
+    let settings = hayro::RenderSettings {
+        x_scale: scale,
+        y_scale: scale,
+        bg_color: hayro::vello_cpu::color::palette::css::WHITE,
+        ..Default::default()
+    };
+
+    let mut rendered = Vec::with_capacity(pages.len());
+    for (idx, page) in pages.iter().enumerate() {
+        let pixmap = hayro::render(page, &cache, &interp, &settings);
+        let w = u32::from(pixmap.width());
+        let h = u32::from(pixmap.height());
+        let rgba_bytes: Vec<u8> = pixmap
+            .take_unpremultiplied()
+            .into_iter()
+            .flat_map(|p| [p.r, p.g, p.b, p.a])
+            .collect();
+        let img = image::RgbaImage::from_raw(w, h, rgba_bytes)
+            .ok_or_else(|| CoreError::Processing("hayro pixmap dimension mismatch".to_string()))?;
+        let out_png = out_dir.join(format!("page_{:04}.png", idx + 1));
+        img.save(&out_png)
+            .map_err(|e| CoreError::Processing(format!("failed saving rasterized page: {e}")))?;
+        rendered.push(out_png);
+    }
+    Ok(rendered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
