@@ -1,34 +1,102 @@
 # OCRCraft - Product Requirements Document (PRD)
 
 - **Product:** OCRCraft (`ocrcraft`)
-- **Version:** `0.1.1` (pre-release)
+- **Version:** `0.1.1` (pre-release; target `v0.4.0` FineReader + VueScan parity -> `v1.0.0` StoryTold Community Release)
 - **Owner:** Sandra Schipal
 - **Status:** Active
-- **Last reviewed:** 2026-12-24
+- **Last reviewed:** 2026-12-25
 
-## 1. Mission
+---
 
-Replace commercial "eternal tax" OCR and scanning suites (ABBYY FineReader PDF, VueScan, SilverFast) with a fast, offline-first, single-binary pure-Rust desktop app, CLI, and MCP server.
+## 1. Executive Summary
 
-## 2. Three-Tier Architecture & Shared Crates
+OCRCraft is a free, open-source, offline-first, pure-Rust desktop application, CLI, and MCP server built to replace commercial "eternal tax" OCR and scanning suites (ABBYY FineReader PDF, Adobe Acrobat Pro, VueScan, SilverFast) for everyday document digitization, book scanning, photo/slide restoration, PDF organization, redaction, and archival.
 
-1. **`ocrcraft-core` (L1)**: Zero UI/MCP dependencies. Owns `Command::dispatch`, OCR engines (WinRT + Ollama/Mistral/DeepSeek HTTP + demo oracle), `hayro` pure-Rust PDF rasterization, `lopdf` searchable PDF + transform, `craft-docx`/`craft-rtf`/XLSX/EPUB exporters, `photo` film/slide pipeline, `organizer`, SQLite FTS5 `corpus`, `scanner`, and WikiCraft / PhotoCraft bridges.
-2. **`ocrcraft-mcp` (L2)**: `clap` `--json` CLI + stdio JSON-RPC MCP server powered by `storytold/craft-libs` (`craft-mcp-server` + `craft-jsonrpc`) exposing all 39 commands with real JSON `inputSchema` and zero stdout noise.
-3. **`ocrcraft-app` (L3)**: Native `egui 0.37` / `eframe` GPU desktop app calling `ocrcraft-core::dispatch` directly in-process with zero localhost ports.
+OCRCraft compiles to standalone native binaries (`ocrcraft-app.exe` and `ocrcraft-mcp.exe`) with zero Python/Node/Electron runtime overhead, GPU-rendered `egui 0.37` UI, full offline privacy, and first-class MCP automation.
 
-## 3. Core Workflows
+---
 
-- **Quick Capture, Photocopy & OCR**: Drop any image or multi-page `.pdf` (rasterized via `hayro`), trigger Windows `ImageScanner` (flatbed/ADF/duplex) or AirScan/eSCL HTTP capture, or use 1-click **Photocopy** (`scan.photocopy`) to scan straight to the default printer -> instant OCR via built-in WinRT or local Ollama VLM / BYOK cloud.
-- **Book Scan Studio**: Left rail of selectable, drag-and-drop reorderable page cards; paperback spread auto-split (with RTL support); gutter-shadow cleanup; blank-page detection; manual duplex interleaving; EPUB 3 assembly.
-- **Photo & Slide Scanning + PhotoCraft / LightCraft Bridge**: High-DPI photo/slide/negative capture modes, C-41 and B&W film negative inversion, multi-photo/slide flatbed auto-crop, median despeckle, VueScan-inspired infrared dust/scratch cleaning (`photo.ir_clean` on RGBI or paired RGB+IR scans for dye-based C-41/E-6 films), archival color-fade restoration (`photo.restore_fading`), edge-preserving film grain reduction (`photo.reduce_grain`), and 1-click lossless handoff to StoryTold PhotoCraft or LightCraft. AI B&W photo colorization (optional local ComfyUI/DDColor or PhotoCraft/LightCraft integration) is planned.
-- **Confidence Verify (Planned)**: Step through low-confidence words (`Tab` -> edit -> `Enter`) with a zoomed scan crop above the editor (requires an OCR engine that reports real per-word confidence).
-- **PDF Studio**: Word-aligned Unicode searchable PDF (`Type0` `Identity-H` + `ToUnicode` CMap + DPI-scaled MediaBox), page inspect/reorder/rotate/drop, and planned irreversible redaction.
-- **Document Compare, Organizer & WikiCraft**: Side-by-side line diff, whole-word category/date/amount archival, persistent SQLite FTS5 Corpus Depot, WikiCraft publishing/search, and planned free Hot Folders.
+## 2. Problem Statement & Positioning
 
-## 4. Guardrails
+1. **Commercial "eternal tax" suites** (ABBYY FineReader PDF, Adobe Acrobat Pro, VueScan Pro) lock basic desktop capabilities -- Hot Folders, Document Compare, film/IR restoration, PDF redaction -- behind recurring subscriptions or per-version upgrades.
+2. **Existing FOSS tools** (`tesseract`, `ocrmypdf`) are CLI-only, lack a visual page-card workspace, cannot split book spreads or restore faded slides visually, and do not expose an AI-native MCP surface.
+3. **Python/Webapp prototypes** (like `ocr-mcp`) require large venvs, localhost ports, and WebView2 wrappers, making them heavy for everyday desktop use.
 
-- `#![forbid(unsafe_code)]` and `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented, clippy::unreachable)]`.
-- Every user-visible string comes from `i18n/*.tsv` (`en`, `en-XA`, `ar-XB` day one).
-- Unimplemented paths return explicit `CoreError::NotImplemented`, never fake success.
-- Zero `../sibling` Cargo path dependencies.
-- Never silently overwrite user files; always allocate unique output suffixes.
+OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, VueScan-class film/slide tools, PDF studio, and local LLM document chat in one fast native Rust workspace.
+
+---
+
+## 3. Target Personas
+
+1. **Home / Freelance Archivist ("Paperless Office")**: Scans receipts, Austrian/German tax forms, and contracts on USB flatbed/ADF or Wi-Fi AirScan scanners; wants 1-click Photocopy, searchable PDFs, auto-classification/filing, and instant offline full-text search.
+2. **Book & Academic Digitizer**: Places open paperbacks on a flatbed or feeds stacks through a duplex ADF; needs selectable/draggable page cards, automatic 2-page spread splitting (including RTL order), gutter-shadow cleanup, blank-page filtering, and EPUB 3 / DOCX / RTF export.
+3. **Photo & Film Archivist**: Scans prints, C-41 negatives, and E-6 slides (including dedicated scanners like Plustek OpticFilm); needs flatbed multi-frame auto-crop, negative inversion, infrared dust/scratch cleaning, fade restoration, grain reduction, and 1-click lossless handoff to StoryTold PhotoCraft or LightCraft.
+4. **Legal / Compliance Reviewer**: Compares two document revisions (scanned or digital), reorders/rotates/drops PDF pages, and applies irreversible pixel-burned PDF redactions.
+5. **AI / Agent Power User**: Drives all 39 commands over stdio MCP (`ocrcraft-mcp`) or chats locally about scanned documents via Ollama inside the desktop app.
+
+---
+
+## 4. Three-Tier Architecture & Shared StoryTold Crates
+
+1. **`ocrcraft-core` (L1)**: Pure Rust domain engine with zero UI or MCP dependencies.
+   - Universal `Command::dispatch(&mut self, cmd: Command) -> Result<CommandResult, CoreError>` bus (`#[serde(deny_unknown_fields)]`, 39 commands).
+   - **OCR engines**: Windows WinRT OCR (`winrt`, offline default for `auto` -- never silently falls back to cloud or `demo`), deterministic `demo` oracle, local Ollama Vision HTTP (`ollama-vlm`), BYOK cloud (`mistral-ocr`, `deepseek-api`), and planned local ONNX (`onnx-indra`).
+   - **Scanning & Hardware**: Windows WinRT `ImageScanner` (flatbed, ADF `FeederConfiguration`, `CanScanDuplex`/`SetDuplex`, folder-diff capture fallback verified on Canon LiDE 400), pure-Rust cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with multi-page ADF loop and duplex), manual duplex interleaving (`scan.interleave_duplex`), and 1-click Photocopy (`scan.photocopy`).
+   - **PDF engine**: `hayro 0.7.1` pure-Rust PDF rasterization (for `.pdf` OCR input and GUI drag-and-drop), `lopdf` word-aligned Unicode searchable PDF (`Type0` `Identity-H` + `ToUnicode` CMap + DPI-preserving MediaBox) for single files (`pdf.create_searchable`) and batches (`pdf.create_searchable_batch`), `pdf.inspect`, `pdf.transform` (with `prune_objects`), and irreversible `pdf.redact` (150 DPI pixel burn-in + hidden-text removal).
+   - **Imaging & Book Scan**: `image.rotate`, `image.split_spread`, `image.clean_shadow`, `image.check_blank` -- all preserving source DPI metadata.
+   - **Photo & Slide Restoration**: `photo.invert_negative` (C-41 orange-mask removal & B&W), `photo.split_bed` (multi-photo/35mm slide auto-crop), `photo.despeckle`, `photo.ir_clean` (4-channel RGBI or paired RGB+IR dust/scratch inpainting for C-41/E-6 dye films), `photo.restore_fading`, `photo.reduce_grain`.
+   - **Exports (via `storytold/craft-libs`)**: `craft-docx` + `craft-wordmodel` (`export.docx`), `craft-rtf` (`export.rtf`), multi-sheet `export.xlsx`, EPUB 3 (`export.epub`), plus `.md`/`.txt`/`.json`. No coupling to internal `pdfcraft-*` crates.
+   - **Organizer, Corpus & Ecosystem Bridges**: Whole-word + German compound-stem classification (`organize.classify`), category/year archival (`organize.file`), persistent SQLite FTS5 Corpus Depot (`corpus.*`), free Hot Folders (`batch.process_folder`), WikiCraft bridge (`wikicraft.publish`, `wikicraft.search`), PhotoCraft bridge (`photocraft.send`), and LightCraft bridge (`lightcraft.send`).
+2. **`ocrcraft-mcp` (L2)**: `clap` `--json` CLI + stdio JSON-RPC MCP server powered by `craft-mcp-server` and `craft-jsonrpc`, exposing all 39 commands with strict JSON `inputSchema` (`additionalProperties: false`) and zero stdout noise.
+3. **`ocrcraft-app` (L3)**: Native `egui 0.37` / `eframe` GPU desktop app calling `ocrcraft-core::dispatch` in-process on background worker threads (zero localhost ports), with 6 Craft themes, live i18n (`en`, `de`, `en-XA`, `ar-XB`), persisted `prefs.json`, local Ollama Document Chat tab, dedicated Book Scan view, Activity Log tab, and Settings tab.
+
+---
+
+## 5. Feature Matrix & Status (2026-12-25)
+
+| Area | Feature | Status |
+|---|---|---|
+| **Shell & Craft UX** | 3-3-1 Welcome screen, standard Craft menus, background workers + busy spinner, cached hardware probe | **Shipped** |
+| **Shell & Craft UX** | 6 Craft themes (`Midnight`, `Obsidian`, `Paper`, `Nord`, `Solarized Dark`, `High Contrast`), persisted `prefs.json` | **Shipped** |
+| **Shell & Craft UX** | Live i18n catalog (`en`, `de`, `en-XA`, `ar-XB`, `docs/i18n.md`), Activity Log tab + Open Scans Folder, Settings tab | **Shipped** |
+| **Shell & Craft UX** | Additional locales (`fr`, `es`, `ja`, `ko`, `zh`) | Planned |
+| **Workspace** | Left rail with selectable, drag-and-drop reorderable page cards, multi-select, multi-page PDF drop, auto-OCR after scan | **Shipped** |
+| **Workspace** | Built-in **LLM Document Chat** tab (Ollama `/api/tags` + `/api/chat` grounded on active page OCR text) | **Shipped** |
+| **Workspace** | Interactive canvas region-crop OCR, bounding-box overlay, **Confidence Verify** (Tab-step low-confidence words) | Planned |
+| **Scanning** | Windows WinRT `ImageScanner` (flatbed, ADF feeder, duplex, verified on Canon LiDE 400) | **Shipped** |
+| **Scanning** | Cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with ADF/duplex loop) | **Shipped** |
+| **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Shipped** |
+| **Scanning** | Native TWAIN DSM (`twaindsm.dll`) for OpticFilm hardware RGBI + transparency backlight; Linux/macOS SANE | Planned |
+| **OCR Engines** | Windows WinRT OCR (`winrt`), Ollama VLM (`ollama-vlm`), Mistral (`mistral-ocr`), DeepSeek (`deepseek-api`), `demo` | **Shipped** |
+| **OCR Engines** | Local ONNX Runtime (`ort` Indra-OCR 1M) & engines reporting real per-word confidence | Planned |
+| **Book Scan** | Dedicated `BookScan` view, paperback auto-split on scan + RTL order toggle, gutter-shadow cleanup, blank-page check, EPUB 3 | **Shipped** |
+| **Photo & Slide** | High-DPI photo/slide/negative modes, C-41/B&W negative inversion, flatbed multi-frame auto-crop, median despeckle | **Shipped** |
+| **Photo & Slide** | VueScan-inspired IR dust/scratch cleaning (`photo.ir_clean`), fade restoration (`photo.restore_fading`), grain reduction (`photo.reduce_grain`) | **Shipped** |
+| **Photo & Slide** | 1-click lossless handoff to **PhotoCraft** (`photocraft.send`) & **LightCraft** (`lightcraft.send`) | **Shipped** |
+| **Photo & Slide** | Optional AI B&W photo colorization (ComfyUI/DDColor or PhotoCraft/LightCraft pipeline) | Planned |
+| **PDF Studio** | Word-aligned Unicode searchable PDF (single & multi-page batch, DPI-accurate MediaBox), `pdf.inspect`, `pdf.transform`, irreversible `pdf.redact` | **Shipped** |
+| **PDF Studio** | Interactive visual redaction-box drawing on the GUI canvas | Planned |
+| **Exports** | `.docx` (`craft-docx`), `.rtf` (`craft-rtf`), multi-sheet `.xlsx`, `.epub`, `.md`/`.txt`/`.json` | **Shipped** |
+| **Compare & Archive** | Side-by-side line diff, document classifier & category/year filer, SQLite FTS5 Corpus Depot, WikiCraft bridge | **Shipped** |
+| **Automation** | Free Hot Folders (`batch.process_folder`) with collision-safe output stems | **Shipped** |
+| **Automation** | Continuous background watched-folder daemon | Planned |
+| **MCP** | Pure stdio JSON-RPC MCP server (`craft-mcp-server`) exposing all 39 commands with strict JSON schemas | **Shipped** |
+
+---
+
+## 6. Quality, Safety & Containment Guardrails
+
+1. **Zero-panic policy:** `#![forbid(unsafe_code)]` and `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented, clippy::unreachable)]`.
+2. **Honesty & privacy:** `auto` OCR engine selection is strictly local-only (never silently uploads to cloud or falls back to `demo`). Unimplemented paths return explicit `CoreError::NotImplemented`.
+3. **No data loss:** Never silently overwrite user files; always allocate unique output suffixes.
+4. **No sibling path deps:** Builds cleanly from a fresh git clone (`storytold/craft-libs` pinned by git revision).
+5. **Automated gates:** `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (62 tests, including exhaustive 39-command MCP schema round-trip), `glyph_allowlist_forbids_tofu_symbols`, and `craft-gates.py all` (5/5 green).
+6. **Release floor:** Stay `< 1.0.0` until T2 hardening and sustained daily hardware verification are complete.
+
+---
+
+## 7. Non-Goals
+
+- Bundling PyTorch/CUDA weights inside the installer (local VLMs and optional AI colorizers connect over HTTP or sibling Craft apps).
+- Cloud user accounts, telemetry, licensing servers, or subscription paywalls.
+- Full DTP / vector-PDF layout editing (owned by StoryTold's `pdfcraft` / `wordcraft`).
