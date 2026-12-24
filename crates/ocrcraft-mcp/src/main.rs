@@ -8,11 +8,17 @@
     clippy::unreachable
 )]
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 
 use clap::{Parser, Subcommand};
+use craft_jsonrpc::{error_response, process_legacy, RpcError};
+use craft_mcp_server::{read_message, Incoming, SUPPORTED_VERSIONS};
 use ocrcraft_core::{command_catalog, Command, OcrCraftEngine};
 use serde_json::{json, Value};
+
+const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+const PARSE_ERROR: i64 = -32700;
+const METHOD_NOT_FOUND: i64 = -32601;
 
 #[derive(Parser)]
 #[command(
@@ -194,7 +200,7 @@ fn tool_input_schema(id: &str) -> Value {
             "required": ["path", "output_path", "plan"],
             "additionalProperties": false
         }),
-        "export.docx" => json!({
+        "export.docx" | "export.rtf" => json!({
             "type": "object",
             "properties": {
                 "text": { "type": "string" },
@@ -274,29 +280,27 @@ fn tool_input_schema(id: &str) -> Value {
     }
 }
 
-fn handle_mcp_request(engine: &mut OcrCraftEngine, req: &Value) -> Option<Value> {
-    let method = req.get("method").and_then(Value::as_str)?;
-    let id = req.get("id").cloned();
-
+fn dispatch_mcp_method(
+    engine: &mut OcrCraftEngine,
+    method: &str,
+    params: &Value,
+) -> Result<Value, RpcError> {
     match method {
-        "initialize" => Some(json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": { "tools": {} },
+        "initialize" => {
+            let asked = params.get("protocolVersion").and_then(Value::as_str);
+            let version = asked
+                .filter(|v| SUPPORTED_VERSIONS.contains(v))
+                .unwrap_or(SUPPORTED_VERSIONS[0]);
+            Ok(json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": {
                     "name": "ocrcraft-mcp",
                     "version": env!("CARGO_PKG_VERSION")
                 }
-            }
-        })),
-        "ping" => Some(json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {}
-        })),
-        "notifications/initialized" => None,
+            }))
+        }
+        "ping" => Ok(json!({})),
         "tools/list" => {
             let tools: Vec<Value> = command_catalog()
                 .into_iter()
@@ -308,14 +312,9 @@ fn handle_mcp_request(engine: &mut OcrCraftEngine, req: &Value) -> Option<Value>
                     })
                 })
                 .collect();
-            Some(json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": { "tools": tools }
-            }))
+            Ok(json!({ "tools": tools }))
         }
         "tools/call" => {
-            let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
             let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params
                 .get("arguments")
@@ -324,52 +323,58 @@ fn handle_mcp_request(engine: &mut OcrCraftEngine, req: &Value) -> Option<Value>
             let out = dispatch_json(engine, tool_name, args);
             let is_error = !out.get("ok").and_then(Value::as_bool).unwrap_or(false);
             let text = serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".to_string());
-            Some(json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "content": [{ "type": "text", "text": text }],
-                    "isError": is_error
-                }
+            Ok(json!({
+                "content": [{ "type": "text", "text": text }],
+                "isError": is_error
             }))
         }
-        _ => {
-            // JSON-RPC 2.0 notifications omit "id" and must never receive a reply.
-            let req_id = id?;
-            Some(json!({
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": { "code": -32601, "message": format!("Method not found: {method}") }
-            }))
-        }
+        _ => Err(RpcError::new(
+            METHOD_NOT_FOUND,
+            format!("Method not found: {method}"),
+        )),
     }
+}
+
+fn handle_mcp_request(engine: &mut OcrCraftEngine, req: &Value) -> Option<Value> {
+    process_legacy(
+        req,
+        |rpc_req| {
+            let params = rpc_req.params.cloned().unwrap_or(Value::Null);
+            dispatch_mcp_method(engine, rpc_req.method, &params)
+        },
+        |_| {},
+    )
 }
 
 fn run_mcp_stdio(engine: &mut OcrCraftEngine) -> io::Result<()> {
     let stdin = io::stdin();
+    let mut reader = stdin.lock();
     let mut stdout = io::stdout().lock();
 
-    for line in stdin.lock().lines() {
-        let raw = line?;
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let parsed: Value = match serde_json::from_str(trimmed) {
-            Ok(v) => v,
-            Err(err) => {
-                let err_resp = json!({
-                    "jsonrpc": "2.0",
-                    "id": Value::Null,
-                    "error": { "code": -32700, "message": format!("Parse error: {err}") }
-                });
-                writeln!(stdout, "{err_resp}")?;
-                stdout.flush()?;
-                continue;
+    while let Some(incoming) = read_message(&mut reader, MAX_LINE_BYTES)? {
+        let reply = match incoming {
+            Incoming::Line(raw) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    match serde_json::from_str::<Value>(trimmed) {
+                        Ok(parsed) => handle_mcp_request(engine, &parsed).map(|v| v.to_string()),
+                        Err(err) => Some(
+                            error_response(
+                                Value::Null,
+                                RpcError::new(PARSE_ERROR, format!("Parse error: {err}")),
+                            )
+                            .to_string(),
+                        ),
+                    }
+                }
             }
+            Incoming::Refused(err_json) => Some(err_json),
         };
-        if let Some(resp) = handle_mcp_request(engine, &parsed) {
-            writeln!(stdout, "{resp}")?;
+        if let Some(resp) = reply {
+            stdout.write_all(resp.as_bytes())?;
+            stdout.write_all(b"\n")?;
             stdout.flush()?;
         }
     }

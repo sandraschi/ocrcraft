@@ -26,7 +26,7 @@ use thiserror::Error;
 
 use crate::corpus::{CorpusDocument, CorpusStore};
 use crate::diff::{compare_texts, DiffReport};
-use crate::export::{export_docx, export_epub, export_xlsx, EpubChapter, ExportReport};
+use crate::export::{export_docx, export_epub, export_rtf, export_xlsx, EpubChapter, ExportReport};
 use crate::imaging::{
     is_blank_page, remove_gutter_shadow, rotate_image, split_facing_pages, BlankPageReport,
     CleanShadowReport, RotateReport, SplitSpreadReport,
@@ -162,6 +162,13 @@ pub enum Command {
     },
     #[serde(rename = "export.docx")]
     ExportDocx {
+        text: String,
+        output_path: String,
+        #[serde(default)]
+        title: Option<String>,
+    },
+    #[serde(rename = "export.rtf")]
+    ExportRtf {
         text: String,
         output_path: String,
         #[serde(default)]
@@ -350,6 +357,11 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         CommandSpec {
             id: "export.docx".to_string(),
             description: "Export OCR text and Markdown tables to a Word .docx file".to_string(),
+        },
+        CommandSpec {
+            id: "export.rtf".to_string(),
+            description: "Export OCR text and Markdown tables to a Rich Text Format .rtf file"
+                .to_string(),
         },
         CommandSpec {
             id: "export.xlsx".to_string(),
@@ -758,6 +770,15 @@ impl OcrCraftEngine {
                 &output_path,
                 title.as_deref(),
             )?)),
+            Command::ExportRtf {
+                text,
+                output_path,
+                title,
+            } => Ok(CommandResult::Export(export_rtf(
+                &text,
+                &output_path,
+                title.as_deref(),
+            )?)),
             Command::ExportXlsx { text, output_path } => {
                 Ok(CommandResult::Export(export_xlsx(&text, &output_path)?))
             }
@@ -1065,9 +1086,9 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_twenty_three_commands() {
+    fn command_catalog_has_all_twenty_four_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 23);
+        assert_eq!(cat.len(), 24);
     }
 
     #[test]

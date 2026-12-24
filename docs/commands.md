@@ -23,6 +23,7 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `pdf.inspect` | Inspect a PDF and return page count, rotations, and text previews |
 | `pdf.transform` | Reorder, drop, and rotate pages in a PDF |
 | `export.docx` | Export OCR text and Markdown tables to a Word .docx file |
+| `export.rtf` | Export OCR text and Markdown tables to a Rich Text Format .rtf file |
 | `export.xlsx` | Export OCR tables or structured lines to an Excel .xlsx workbook |
 | `export.epub` | Assemble scanned book chapters into an EPUB 3 ebook |
 | `organize.classify` | Classify an OCR document by category, date, amount, and suggested tags |

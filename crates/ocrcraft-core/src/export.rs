@@ -107,13 +107,7 @@ fn check_out_path(raw: &str) -> Result<PathBuf, CoreError> {
     Ok(out)
 }
 
-pub fn export_docx(
-    text: &str,
-    output_path: &str,
-    title: Option<&str>,
-) -> Result<ExportReport, CoreError> {
-    let out = check_out_path(output_path)?;
-    craft_docx::set_application_name("OCRCraft");
+fn build_word_document(text: &str, title: Option<&str>) -> (WordDocument, usize) {
     let mut doc = WordDocument::default();
 
     let push_para = |doc: &mut WordDocument, content: &str, size: Option<f32>, bold: bool| {
@@ -128,6 +122,7 @@ pub fn export_docx(
     };
 
     if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
+        doc.core.title = t.to_string();
         push_para(&mut doc, t, Some(16.0), true);
     }
 
@@ -233,6 +228,18 @@ pub fn export_docx(
         i += 1;
     }
 
+    (doc, tables_exported)
+}
+
+pub fn export_docx(
+    text: &str,
+    output_path: &str,
+    title: Option<&str>,
+) -> Result<ExportReport, CoreError> {
+    let out = check_out_path(output_path)?;
+    craft_docx::set_application_name("OCRCraft");
+    let (doc, tables_exported) = build_word_document(text, title);
+
     let bytes = craft_docx::write(&doc)
         .map_err(|e| CoreError::Processing(format!("craft-docx write failed: {e:?}")))?;
     std::fs::write(&out, &bytes)
@@ -240,6 +247,26 @@ pub fn export_docx(
 
     Ok(ExportReport {
         format: "docx".to_string(),
+        output_path: out.to_string_lossy().into_owned(),
+        size_bytes: bytes.len(),
+        tables_exported,
+    })
+}
+
+pub fn export_rtf(
+    text: &str,
+    output_path: &str,
+    title: Option<&str>,
+) -> Result<ExportReport, CoreError> {
+    let out = check_out_path(output_path)?;
+    let (doc, tables_exported) = build_word_document(text, title);
+    let rtf = craft_rtf::doc::export_with_generator(&doc, "OCRCraft");
+    let bytes = rtf.as_bytes();
+    std::fs::write(&out, bytes)
+        .map_err(|e| CoreError::Processing(format!("rtf write failed: {e}")))?;
+
+    Ok(ExportReport {
+        format: "rtf".to_string(),
         output_path: out.to_string_lossy().into_owned(),
         size_bytes: bytes.len(),
         tables_exported,
@@ -509,6 +536,15 @@ mod tests {
             .filter(|b| matches!(b.as_ref(), Block::Table(_)))
             .count();
         assert_eq!(parsed_tables, 2);
+
+        let rtf_p = dir.join("out.rtf");
+        let rt = export_rtf(md, &rtf_p.to_string_lossy(), Some("Invoice"))?;
+        assert!(rt.size_bytes > 100);
+        assert_eq!(rt.tables_exported, 2);
+        let rtf_bytes = std::fs::read(&rtf_p).map_err(|e| CoreError::Processing(e.to_string()))?;
+        let rtf_parsed = craft_rtf::doc::import(&rtf_bytes)
+            .map_err(|e| CoreError::Processing(format!("craft-rtf import failed: {e:?}")))?;
+        assert_eq!(rtf_parsed.core.title, "Invoice");
 
         let xlsx_p = dir.join("out.xlsx");
         let xl = export_xlsx(md, &xlsx_p.to_string_lossy())?;

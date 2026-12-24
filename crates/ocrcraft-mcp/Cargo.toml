@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+craft-jsonrpc.workspace = true
+craft-mcp-server.workspace = true
 ocrcraft-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
