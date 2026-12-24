@@ -1,0 +1,114 @@
+@id	language.name	Deutsch
+@id	product.name	OCRCraft
+@id	product.tagline	Offline-first Dokumenten-OCR, Buch- und Fotoscanner, PDF-Studio und Archiv.
+@id	menu.file	Datei
+@id	menu.file.welcome	Startbildschirm anzeigen
+@id	menu.file.quit	Beenden
+@id	menu.edit	Bearbeiten
+@id	menu.view	Ansicht
+@id	menu.view.zoom_reset	Zoom zuruecksetzen (100%)
+@id	menu.view.theme	Hell / Dunkel umschalten
+@id	menu.scan	Scannen
+@id	menu.document	Dokument
+@id	menu.export	Exportieren
+@id	menu.window	Fenster
+@id	menu.help	Hilfe
+@id	menu.help.about	Ueber OCRCraft
+@id	ui.welcome.title	Willkommen bei OCRCraft
+@id	ui.welcome.show_on_startup	Startbildschirm beim Start anzeigen
+@id	ui.welcome.card_ocr	Schnell-OCR
+@id	ui.welcome.card_ocr_desc	Dokument ablegen oder scannen und Text lokal erkennen.
+@id	ui.welcome.card_book	Buch-Scan-Studio
+@id	ui.welcome.card_book_desc	Seitenkarten sortieren, Doppelseiten trennen und EPUB erstellen.
+@id	ui.welcome.card_diff	Dokumentenvergleich
+@id	ui.welcome.card_diff_desc	Zwei Vertrags- oder Scan-Versionen vergleichen.
+@id	ui.nav.workspace	Arbeitsbereich
+@id	ui.nav.book_scan	Buch-Scan
+@id	ui.nav.compare	Vergleichen
+@id	ui.nav.corpus	Archiv-Depot
+@id	ui.nav.chat	KI-Chat
+@id	ui.nav.log	Protokoll
+@id	ui.nav.settings	Einstellungen
+@id	ui.settings.title	OCRCraft Einstellungen
+@id	ui.settings.theme	Design / Skin
+@id	ui.settings.language	Sprache
+@id	ui.settings.default_engine	Standard OCR-Engine
+@id	ui.settings.default_scan_mode	Standard Scan-Modus
+@id	ui.settings.auto_ocr	OCR nach dem Scannen automatisch starten
+@id	ui.settings.llm_header	Lokales LLM (Ollama)
+@id	ui.settings.ollama_host	Ollama Host-URL
+@id	ui.settings.ollama_model	Ollama Modell
+@id	ui.settings.test_ollama	Ollama testen & Modelle laden
+@id	ui.settings.escl_url	AirScan / eSCL Scanner-URL
+@id	ui.settings.save	Einstellungen speichern
+@id	ui.chat.send	Senden
+@id	ui.chat.clear	Chat leeren
+@id	ui.chat.summarize	Seite zusammenfassen
+@id	ui.chat.proofread	OCR korrigieren
+@id	ui.log.clear	Protokoll leeren
+@id	ui.log.open_scans	Scan-Ordner oeffnen
+@id	ui.pages.header	Seiten
+@id	ui.pages.add_sample	Seite hinzufuegen
+@id	ui.pages.drag_hint	Karten ziehen zum Sortieren
+@id	ui.action.run_ocr	OCR starten
+@id	ui.action.scan_page	Seite scannen
+@id	ui.action.load_file	Datei laden
+@id	ui.action.browse_file	Durchsuchen...
+@id	ui.action.hot_folder	Hot Folder...
+@id	ui.action.rotate	90 drehen
+@id	ui.action.split_spread	Doppelseite teilen
+@id	ui.action.clean_shadow	Schatten entfernen
+@id	ui.action.save_corpus	Ins Depot speichern
+@id	ui.action.export_pdf	Durchsuchbares PDF
+@id	ui.action.export_multi_pdf	Mehrseiten-PDF
+@id	ui.action.remove_selected	Auswahl entfernen
+@id	ui.action.clear_text	OCR-Text leeren
+@id	ui.action.export_docx	DOCX exportieren
+@id	ui.action.export_rtf	RTF exportieren
+@id	ui.action.export_xlsx	XLSX exportieren
+@id	ui.action.export_epub	EPUB exportieren
+@id	ui.action.auto_organize	Auto-Ablage
+@id	ui.action.send_wikicraft	An WikiCraft senden
+@id	ui.action.invert_negative	Negativ invertieren
+@id	ui.action.split_bed	Fotos aufteilen
+@id	ui.action.despeckle	Entstauben
+@id	ui.action.send_photocraft	In PhotoCraft oeffnen
+@id	ui.action.search	Suchen
+@id	ui.action.compare	Dokumente vergleichen
+@id	ui.action.close	Schliessen
+@id	ui.status.engines	OCR-Engines
+@id	ui.status.corpus	Depot-Dokumente
+@id	ui.status.scanner	WIA-Scanner
+@id	system.status	App-Version, OCR-Engines und Depot-Statistik abrufen
+@id	engine.list	Verfuegbare OCR-Engines auflisten
+@id	ocr.process	OCR auf Bild oder PDF ausfuehren
+@id	diff.compare	Zwei Texte zeilenweise vergleichen
+@id	corpus.register	Dokument im lokalen Depot registrieren
+@id	corpus.search	Depot nach Text oder Tag durchsuchen
+@id	corpus.list	Alle Dokumente im Depot auflisten
+@id	scan.list	Verbundene Scanner auflisten
+@id	scan.capture	Scan vom Flachbett oder Einzug starten
+@id	scan.escl_capabilities	Funktionen eines AirScan / eSCL Netzwerkscanners abfragen
+@id	scan.escl_capture	Scan ueber HTTP von einem AirScan / eSCL Scanner aufnehmen
+@id	image.rotate	Gescannte Seite um 90, 180 oder 270 Grad drehen
+@id	image.split_spread	Buch-Doppelseite am Bundsteg teilen
+@id	image.clean_shadow	Ungleichmaessige Beleuchtung und Bundschatten ausgleichen
+@id	image.check_blank	Pruefen ob eine gescannte Seite leer ist
+@id	pdf.create_searchable	OCR ausfuehren und durchsuchbares PDF erzeugen
+@id	pdf.create_searchable_batch	Mehrere Bilder oder PDFs zu einem durchsuchbaren PDF verbinden
+@id	pdf.inspect	PDF pruefen (Seitenanzahl, Drehung, Textvorschau)
+@id	pdf.transform	PDF-Seiten sortieren, entfernen und drehen
+@id	pdf.redact	Bereiche in PDF dauerhaft schwaerzen und Text entfernen
+@id	export.docx	OCR-Text und Tabellen als Word .docx exportieren
+@id	export.rtf	OCR-Text und Tabellen als .rtf exportieren
+@id	export.xlsx	OCR-Tabellen als Excel .xlsx exportieren
+@id	export.epub	Gescannte Seiten als EPUB 3 E-Book erzeugen
+@id	organize.classify	Dokument nach Kategorie, Datum, Betrag und Tags klassifizieren
+@id	organize.file	Scan und Markdown-Datei strukturiert archivieren
+@id	wikicraft.publish	OCR-Dokument mit Wiki-Links an WikiCraft senden
+@id	wikicraft.search	Verwandte Seiten in WikiCraft suchen
+@id	photo.invert_negative	Farb- oder S/W-Filmnegativ in ein Positiv umwandeln
+@id	photo.split_bed	Mehrere Fotos oder Dias von einem Flachbett-Scan ausschneiden
+@id	photo.despeckle	Staub- und Kratzerflecken per Medianfilter reduzieren
+@id	photocraft.send	Scan mit Metadaten fuer PhotoCraft bereitstellen und oeffnen
+@id	batch.process_folder	Hot-Folder Stapel-OCR, PDF-Export und Auto-Ablage ausfuehren

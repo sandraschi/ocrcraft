@@ -26,6 +26,27 @@
 @id	ui.nav.book_scan	Book Scan
 @id	ui.nav.compare	Compare
 @id	ui.nav.corpus	Corpus Depot
+@id	ui.nav.chat	AI Chat
+@id	ui.nav.log	Activity Log
+@id	ui.nav.settings	Settings
+@id	ui.settings.title	OCRCraft Settings
+@id	ui.settings.theme	Theme / Skin
+@id	ui.settings.language	Language
+@id	ui.settings.default_engine	Default OCR Engine
+@id	ui.settings.default_scan_mode	Default Scan Mode
+@id	ui.settings.auto_ocr	Auto-run OCR after scanning
+@id	ui.settings.llm_header	Local LLM (Ollama)
+@id	ui.settings.ollama_host	Ollama Host URL
+@id	ui.settings.ollama_model	Ollama Model
+@id	ui.settings.test_ollama	Test Ollama & List Models
+@id	ui.settings.escl_url	AirScan / eSCL Scanner URL
+@id	ui.settings.save	Save Settings
+@id	ui.chat.send	Send
+@id	ui.chat.clear	Clear Chat
+@id	ui.chat.summarize	Summarize Page
+@id	ui.chat.proofread	Proofread OCR
+@id	ui.log.clear	Clear Log
+@id	ui.log.open_scans	Open Scans Folder
 @id	ui.pages.header	Pages
 @id	ui.pages.add_sample	Add Page
 @id	ui.pages.drag_hint	Drag cards to reorder
