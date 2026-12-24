@@ -1626,23 +1626,29 @@ impl eframe::App for OcrCraftApp {
                                 }
                             }
                             if ui.button(self.catalog.tr("ui.action.ir_clean")).clicked() {
-                                match self.engine.dispatch(Command::PhotoIrClean {
-                                    path: page_path.clone(),
-                                    ir_path: None,
-                                    strength: "medium".to_string(),
-                                }) {
-                                    Ok(CommandResult::PhotoProcess(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.push_log(
-                                            "INFO",
-                                            format!("IR Clean -> {} ({})", rep.output_path, rep.notes),
-                                        );
+                                if let Some(ir_chosen) = rfd::FileDialog::new()
+                                    .add_filter("IR Scan Image", &["png", "tif", "tiff", "bmp", "jpg", "jpeg"])
+                                    .pick_file()
+                                {
+                                    match self.engine.dispatch(Command::PhotoIrClean {
+                                        path: page_path.clone(),
+                                        ir_path: Some(ir_chosen.to_string_lossy().into_owned()),
+                                        strength: "medium".to_string(),
+                                        alpha_is_ir: false,
+                                    }) {
+                                        Ok(CommandResult::PhotoProcess(rep)) => {
+                                            self.add_page_from_path(
+                                                &ctx,
+                                                PathBuf::from(&rep.output_path),
+                                            );
+                                            self.push_log(
+                                                "INFO",
+                                                format!("IR Clean -> {} ({})", rep.output_path, rep.notes),
+                                            );
+                                        }
+                                        Err(err) => self.push_log("ERR", err.to_string()),
+                                        Ok(_) => {}
                                     }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
                                 }
                             }
                             if ui

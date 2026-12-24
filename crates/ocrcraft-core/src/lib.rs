@@ -334,6 +334,8 @@ pub enum Command {
         ir_path: Option<String>,
         #[serde(default = "default_strength_medium")]
         strength: String,
+        #[serde(default)]
+        alpha_is_ir: bool,
     },
     #[serde(rename = "photo.restore_fading")]
     PhotoRestoreFading {
@@ -1360,10 +1362,12 @@ impl OcrCraftEngine {
                 path,
                 ir_path,
                 strength,
+                alpha_is_ir,
             } => Ok(CommandResult::PhotoProcess(ir_clean_photo(
                 &path,
                 ir_path.as_deref(),
                 &strength,
+                alpha_is_ir,
             )?)),
             Command::PhotoRestoreFading { path, strength } => Ok(CommandResult::PhotoProcess(
                 restore_fading_photo(&path, strength)?,

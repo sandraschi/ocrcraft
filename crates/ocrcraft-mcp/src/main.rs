@@ -406,8 +406,9 @@ fn tool_input_schema(id: &str) -> Value {
             "type": "object",
             "properties": {
                 "path": { "type": "string" },
-                "ir_path": { "type": "string", "description": "Optional separate monochrome infrared scan file; omit when path is 4-channel RGBI" },
-                "strength": { "type": "string", "default": "medium", "description": "light, medium, or heavy" }
+                "ir_path": { "type": "string", "description": "Optional separate monochrome infrared scan file; omit only when alpha_is_ir is true on a 4-channel RGBI scan" },
+                "strength": { "type": "string", "default": "medium", "description": "light, medium, or heavy" },
+                "alpha_is_ir": { "type": "boolean", "default": false, "description": "Set true only when the 4th channel of path is an infrared scan (not regular PNG transparency)" }
             },
             "required": ["path"],
             "additionalProperties": false

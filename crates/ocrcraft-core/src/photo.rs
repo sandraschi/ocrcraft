@@ -640,12 +640,15 @@ pub fn send_to_lightcraft(
 }
 
 /// Infrared dust & scratch removal (VueScan / Digital ICE style) for dye-based C-41 and E-6 films.
-/// Accepts either a 4-channel RGBI image (channel 4 = infrared) or a paired RGB image + `ir_path`.
-/// Only pixels flagged as dust/scratches in the IR channel are inpainted from clean neighbors.
+/// Accepts either a paired RGB image + `ir_path`, or a 4-channel RGBI image when `alpha_is_ir` is true.
+/// Normal transparent RGBA PNGs are refused unless `alpha_is_ir` is explicitly set.
+/// Uses a DPI-scaled summed-area table background estimate and full inward wavefront inpainting
+/// so both small specks and larger dust blobs are removed while clean regions stay untouched.
 pub fn ir_clean_photo(
     path_str: &str,
     ir_path: Option<&str>,
     strength: &str,
+    alpha_is_ir: bool,
 ) -> Result<PhotoProcessReport, CoreError> {
     let src = check_safe_input(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
@@ -670,9 +673,9 @@ pub fn ir_clean_photo(
             ir_img.into_raw()
         }
         None => {
-            if !img.color().has_alpha() {
+            if !alpha_is_ir || !img.color().has_alpha() {
                 return Err(CoreError::InvalidParameter(
-                    "RGBI 4-channel image or separate ir_path is required for IR dust removal"
+                    "pass ir_path for a paired monochrome IR scan, or set alpha_is_ir=true for a 4-channel RGBI file (normal transparent PNGs are not treated as IR)"
                         .to_string(),
                 ));
             }
@@ -686,21 +689,35 @@ pub fn ir_clean_photo(
         _ => (18i32, 1i32), // medium
     };
 
-    let mut raw_mask = vec![false; (w as usize) * (h as usize)];
-    for y in 0..h {
-        for x in 0..w {
-            let mut sum = 0i32;
-            let mut cnt = 0i32;
-            for dy in -2i32..=2 {
-                let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
-                for dx in -2i32..=2 {
-                    let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
-                    sum += i32::from(ir_plane[(ny as usize) * (w as usize) + (nx as usize)]);
-                    cnt += 1;
-                }
-            }
-            let mean = sum / cnt.max(1);
-            let idx = (y as usize) * (w as usize) + (x as usize);
+    // O(W*H) summed-area table for DPI-scaled local background estimation
+    let wu = w as usize;
+    let hu = h as usize;
+    let stride = wu + 1;
+    let mut sat = vec![0u64; (hu + 1) * stride];
+    for y in 0..hu {
+        let mut row_sum = 0u64;
+        for x in 0..wu {
+            row_sum += u64::from(ir_plane[y * wu + x]);
+            sat[(y + 1) * stride + (x + 1)] = sat[y * stride + (x + 1)] + row_sum;
+        }
+    }
+
+    let dpi_val = src_dpi.map_or(300.0, |(x, y)| x.max(y)).clamp(150.0, 4800.0);
+    let bg_r = ((dpi_val / 300.0) * 32.0).round().clamp(32.0, 96.0) as i32;
+
+    let mut raw_mask = vec![false; wu * hu];
+    for y in 0..hu {
+        let y0 = (y as i32 - bg_r).max(0) as usize;
+        let y1 = (y as i32 + bg_r).min((hu as i32) - 1) as usize;
+        for x in 0..wu {
+            let x0 = (x as i32 - bg_r).max(0) as usize;
+            let x1 = (x as i32 + bg_r).min((wu as i32) - 1) as usize;
+            let area = ((y1 - y0 + 1) * (x1 - x0 + 1)) as u64;
+            let sum = sat[(y1 + 1) * stride + (x1 + 1)] + sat[y0 * stride + x0]
+                - sat[y0 * stride + (x1 + 1)]
+                - sat[(y1 + 1) * stride + x0];
+            let mean = (sum / area.max(1)) as i32;
+            let idx = y * wu + x;
             if mean - i32::from(ir_plane[idx]) > drop_thresh {
                 raw_mask[idx] = true;
             }
@@ -711,7 +728,7 @@ pub fn ir_clean_photo(
     if dilate_r > 0 {
         for y in 0..h {
             for x in 0..w {
-                let idx = (y as usize) * (w as usize) + (x as usize);
+                let idx = (y as usize) * wu + (x as usize);
                 if !raw_mask[idx] {
                     continue;
                 }
@@ -719,7 +736,7 @@ pub fn ir_clean_photo(
                     let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
                     for dx in -dilate_r..=dilate_r {
                         let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
-                        mask[(ny as usize) * (w as usize) + (nx as usize)] = true;
+                        mask[(ny as usize) * wu + (nx as usize)] = true;
                     }
                 }
             }
@@ -728,52 +745,63 @@ pub fn ir_clean_photo(
 
     let defect_pixels = mask.iter().filter(|&&m| m).count();
 
-    // Iterative inward inpainting from clean unmasked neighbor pixels (up to 6 passes)
+    // Full inward wavefront inpainting until every reachable masked pixel is filled
     let mut unresolved = mask;
-    for _ in 0..6 {
-        let mut newly_filled = Vec::new();
-        for y in 0..h {
-            for x in 0..w {
-                let idx = (y as usize) * (w as usize) + (x as usize);
-                if !unresolved[idx] {
-                    continue;
-                }
-                let mut sr = 0u32;
-                let mut sg = 0u32;
-                let mut sb = 0u32;
-                let mut cnt = 0u32;
-                for dy in -1i32..=1 {
-                    let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
-                    for dx in -1i32..=1 {
-                        let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
-                        let nidx = (ny as usize) * (w as usize) + (nx as usize);
-                        if !unresolved[nidx] {
-                            let p = rgb.get_pixel(nx, ny);
-                            sr += u32::from(p[0]);
-                            sg += u32::from(p[1]);
-                            sb += u32::from(p[2]);
-                            cnt += 1;
-                        }
+    let mut remaining: Vec<(u32, u32, usize)> = Vec::with_capacity(defect_pixels);
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y as usize) * wu + (x as usize);
+            if unresolved[idx] {
+                remaining.push((x, y, idx));
+            }
+        }
+    }
+
+    let mut filled_pixels = 0usize;
+    while !remaining.is_empty() {
+        let mut newly_filled: Vec<(u32, u32, usize, Rgb<u8>)> = Vec::new();
+        let mut still_remaining: Vec<(u32, u32, usize)> = Vec::new();
+        for &(x, y, idx) in &remaining {
+            let mut sr = 0u32;
+            let mut sg = 0u32;
+            let mut sb = 0u32;
+            let mut cnt = 0u32;
+            for dy in -1i32..=1 {
+                let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
+                for dx in -1i32..=1 {
+                    let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
+                    let nidx = (ny as usize) * wu + (nx as usize);
+                    if !unresolved[nidx] {
+                        let p = rgb.get_pixel(nx, ny);
+                        sr += u32::from(p[0]);
+                        sg += u32::from(p[1]);
+                        sb += u32::from(p[2]);
+                        cnt += 1;
                     }
                 }
-                if let (Some(r), Some(g), Some(b)) = (
-                    sr.checked_div(cnt),
-                    sg.checked_div(cnt),
-                    sb.checked_div(cnt),
-                ) {
-                    newly_filled.push((x, y, idx, Rgb([r as u8, g as u8, b as u8])));
-                }
+            }
+            if let (Some(r), Some(g), Some(b)) = (
+                sr.checked_div(cnt),
+                sg.checked_div(cnt),
+                sb.checked_div(cnt),
+            ) {
+                newly_filled.push((x, y, idx, Rgb([r as u8, g as u8, b as u8])));
+            } else {
+                still_remaining.push((x, y, idx));
             }
         }
         if newly_filled.is_empty() {
             break;
         }
+        filled_pixels += newly_filled.len();
         for (x, y, idx, px) in newly_filled {
             rgb.put_pixel(x, y, px);
             unresolved[idx] = false;
         }
+        remaining = still_remaining;
     }
 
+    let unfilled_pixels = defect_pixels.saturating_sub(filled_pixels);
     let parent = src.parent().unwrap_or_else(|| Path::new("."));
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("slide");
     let out_path = allocate_unique_output(parent, stem, "ir_clean", "png");
@@ -786,9 +814,11 @@ pub fn ir_clean_photo(
         width: w,
         height: h,
         notes: format!(
-            "strength={}, inpainted {} IR-masked pixel(s) (C-41/E-6 dye films only; not for silver B&W or Kodachrome)",
+            "strength={}, detected={}, inpainted={}, unfilled={} (C-41/E-6 dye films only; not for silver B&W or Kodachrome)",
             strength.trim(),
-            defect_pixels
+            defect_pixels,
+            filled_pixels,
+            unfilled_pixels
         ),
     })
 }
@@ -1046,7 +1076,10 @@ mod tests {
         img.put_pixel(18, 18, image::Rgba([250, 250, 250, 240]));
         assert!(img.save(&rgbi_p).is_ok());
 
-        let rep = ir_clean_photo(&rgbi_p.to_string_lossy(), None, "light")?;
+        // Normal RGBA PNG must be refused unless alpha_is_ir = true
+        assert!(ir_clean_photo(&rgbi_p.to_string_lossy(), None, "light", false).is_err());
+
+        let rep = ir_clean_photo(&rgbi_p.to_string_lossy(), None, "light", true)?;
         let cleaned = image::open(&rep.output_path)
             .map_err(|e| CoreError::Processing(e.to_string()))?
             .to_rgb8();
@@ -1054,6 +1087,66 @@ mod tests {
         assert_eq!(*cleaned.get_pixel(10, 10), Rgb([60, 120, 200]));
         // Real star at (18, 18) must be untouched!
         assert_eq!(*cleaned.get_pixel(18, 18), Rgb([250, 250, 250]));
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn ir_clean_removes_all_five_dust_spot_sizes_and_preserves_clean_image() -> Result<(), CoreError>
+    {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_t4_ir_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+
+        // Clean image comes back completely unchanged
+        let clean_p = dir.join("clean.png");
+        let clean_img =
+            image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
+        assert!(clean_img.save(&clean_p).is_ok());
+        let clean_rep = ir_clean_photo(&clean_p.to_string_lossy(), None, "medium", true)?;
+        let clean_out = image::open(&clean_rep.output_path)
+            .map_err(|e| CoreError::Processing(e.to_string()))?
+            .to_rgb8();
+        for p in clean_out.pixels() {
+            assert_eq!(*p, Rgb([180, 190, 200]));
+        }
+
+        // All 5 dust spot sizes: 2x2, 5x5, 9x9, 15x15, 30x30
+        for size in [2u32, 5, 9, 15, 30] {
+            let p = dir.join(format!("spot_{size}.png"));
+            let mut img =
+                image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
+            let start = (120 - size) / 2;
+            for y in start..(start + size) {
+                for x in start..(start + size) {
+                    img.put_pixel(x, y, image::Rgba([15, 15, 15, 20]));
+                }
+            }
+            assert!(img.save(&p).is_ok());
+
+            let rep = ir_clean_photo(&p.to_string_lossy(), None, "medium", true)?;
+            assert!(
+                rep.notes.contains("unfilled=0"),
+                "spot {size}x{size} should have 0 unfilled pixels: {}",
+                rep.notes
+            );
+            let out = image::open(&rep.output_path)
+                .map_err(|e| CoreError::Processing(e.to_string()))?
+                .to_rgb8();
+            let mut still_dark = 0usize;
+            for y in start..(start + size) {
+                for x in start..(start + size) {
+                    if out.get_pixel(x, y)[0] < 150 {
+                        still_dark += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                still_dark, 0,
+                "spot {size}x{size} still had {still_dark} dark pixels after IR clean"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
