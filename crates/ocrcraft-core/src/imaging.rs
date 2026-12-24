@@ -57,7 +57,19 @@ fn validate_path(raw: &str) -> Result<PathBuf, CoreError> {
 fn derived_path(src: &Path, suffix: &str) -> PathBuf {
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("page");
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png");
-    src.with_file_name(format!("{stem}_{suffix}.{ext}"))
+    let mut counter: u32 = 1;
+    loop {
+        let name = if counter == 1 {
+            format!("{stem}_{suffix}.{ext}")
+        } else {
+            format!("{stem}_{suffix}_{counter}.{ext}")
+        };
+        let candidate = src.with_file_name(name);
+        if !candidate.exists() {
+            return candidate;
+        }
+        counter = counter.saturating_add(1);
+    }
 }
 
 pub fn rotate_image(path_str: &str, degrees: u16) -> Result<RotateReport, CoreError> {

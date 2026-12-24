@@ -192,6 +192,25 @@ pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
     }
 }
 
+fn allocate_unique_stem(dest_dir: &Path, base_stem: &str, source_ext: Option<&str>) -> String {
+    let mut counter: u32 = 1;
+    loop {
+        let candidate = if counter == 1 {
+            base_stem.to_string()
+        } else {
+            format!("{base_stem}_{counter}")
+        };
+        let md_exists = dest_dir.join(format!("{candidate}.md")).exists();
+        let src_exists = source_ext
+            .map(|ext| dest_dir.join(format!("{candidate}.{ext}")).exists())
+            .unwrap_or(false);
+        if !md_exists && !src_exists {
+            return candidate;
+        }
+        counter = counter.saturating_add(1);
+    }
+}
+
 pub fn organize_and_file(
     title: &str,
     text: &str,
@@ -227,25 +246,36 @@ pub fn organize_and_file(
     std::fs::create_dir_all(&dest_dir)
         .map_err(|e| CoreError::Processing(format!("failed creating archive folder: {e}")))?;
 
+    let valid_src: Option<(&Path, &str)> =
+        if let Some(src_raw) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
+            if src_raw.contains("..") {
+                return Err(CoreError::InvalidParameter(
+                    "source_path must not contain '..'".to_string(),
+                ));
+            }
+            let src = Path::new(src_raw);
+            if src.exists() && src.is_file() {
+                let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+                Some((src, ext))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+    let base_stem = classification.suggested_filename.trim_end_matches(".md");
+    let unique_stem = allocate_unique_stem(&dest_dir, base_stem, valid_src.map(|(_, ext)| ext));
+
     let mut copied_source = None;
-    if let Some(src_raw) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
-        if src_raw.contains("..") {
-            return Err(CoreError::InvalidParameter(
-                "source_path must not contain '..'".to_string(),
-            ));
-        }
-        let src = Path::new(src_raw);
-        if src.exists() && src.is_file() {
-            let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
-            let stem = classification.suggested_filename.trim_end_matches(".md");
-            let dest_src = dest_dir.join(format!("{stem}.{ext}"));
-            std::fs::copy(src, &dest_src)
-                .map_err(|e| CoreError::Processing(format!("failed copying source file: {e}")))?;
-            copied_source = Some(dest_src.to_string_lossy().into_owned());
-        }
+    if let Some((src, ext)) = valid_src {
+        let dest_src = dest_dir.join(format!("{unique_stem}.{ext}"));
+        std::fs::copy(src, &dest_src)
+            .map_err(|e| CoreError::Processing(format!("failed copying source file: {e}")))?;
+        copied_source = Some(dest_src.to_string_lossy().into_owned());
     }
 
-    let md_path = dest_dir.join(&classification.suggested_filename);
+    let md_path = dest_dir.join(format!("{unique_stem}.md"));
     let md_body = format!(
         "---\ntitle: \"{}\"\ncategory: \"{}\"\ntags: [{}]\ndate: \"{}\"\n---\n\n# {}\n\n{}\n",
         title.replace('"', "'"),
@@ -302,6 +332,60 @@ mod tests {
         assert_eq!(rep.category, "contract");
         assert!(Path::new(&rep.markdown_path).exists());
         assert!(rep.destination_dir.contains("2026"));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn organizer_never_overwrites_colliding_names_and_matches_source_copy() -> Result<(), CoreError>
+    {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_f1_collide_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src_dir = dir.join("src");
+        let _ = std::fs::create_dir_all(&src_dir);
+        let s1 = src_dir.join("a.txt");
+        let s2 = src_dir.join("b.txt");
+        let _ = std::fs::write(&s1, "source one");
+        let _ = std::fs::write(&s2, "source two");
+
+        let arch = dir.join("archive");
+        let r1 = organize_and_file(
+            "scan",
+            "First document body",
+            Some(&s1.to_string_lossy()),
+            Some(&arch.to_string_lossy()),
+        )?;
+        let r2 = organize_and_file(
+            "scan",
+            "Second document body",
+            Some(&s2.to_string_lossy()),
+            Some(&arch.to_string_lossy()),
+        )?;
+
+        assert_ne!(r1.markdown_path, r2.markdown_path);
+        assert_ne!(r1.copied_source, r2.copied_source);
+        let m1 = std::fs::read_to_string(&r1.markdown_path).unwrap_or_default();
+        let m2 = std::fs::read_to_string(&r2.markdown_path).unwrap_or_default();
+        assert!(m1.contains("First document body"));
+        assert!(m2.contains("Second document body"));
+        // Sidecar and copied source must share the same unique stem
+        let stem1_md = Path::new(&r1.markdown_path)
+            .file_stem()
+            .map(|s| s.to_os_string());
+        let stem1_src = r1
+            .copied_source
+            .as_deref()
+            .and_then(|p| Path::new(p).file_stem().map(|s| s.to_os_string()));
+        assert_eq!(stem1_md, stem1_src);
+        let stem2_md = Path::new(&r2.markdown_path)
+            .file_stem()
+            .map(|s| s.to_os_string());
+        let stem2_src = r2
+            .copied_source
+            .as_deref()
+            .and_then(|p| Path::new(p).file_stem().map(|s| s.to_os_string()));
+        assert_eq!(stem2_md, stem2_src);
+
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

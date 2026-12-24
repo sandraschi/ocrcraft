@@ -116,27 +116,41 @@ pub fn publish_to_wikicraft(
             base.join("ocrcraft").join("wikicraft-export")
         }
     };
-    let safe_file = format!("{}.md", slug.replace(['/', '\\'], "_"));
+    let safe_base = slug.replace(['/', '\\'], "_");
     std::fs::create_dir_all(&inbox_dir)
         .map_err(|e| CoreError::Processing(format!("failed creating wikicraft export dir: {e}")))?;
-    let export_path = inbox_dir.join(safe_file);
+    let mut counter: u32 = 1;
+    let export_path = loop {
+        let fname = if counter == 1 {
+            format!("{safe_base}.md")
+        } else {
+            format!("{safe_base}_{counter}.md")
+        };
+        let cand = inbox_dir.join(fname);
+        if !cand.exists() {
+            break cand;
+        }
+        counter = counter.saturating_add(1);
+    };
     std::fs::write(&export_path, &markdown)
         .map_err(|e| CoreError::Processing(format!("failed writing wikicraft markdown: {e}")))?;
 
-    // If wikicraft-mcp binary is present locally, push directly into WikiCraft's SQLite WAL
+    // If wikicraft-mcp binary is present locally (and not in inbox-only test mode), push directly
     let mut delivered_via = "markdown-inbox".to_string();
     let mut cli_output = None;
 
-    if let Some(bin) = find_wikicraft_bin() {
-        if let Ok(output) = ProcessCommand::new(bin)
-            .args(["page-save", &slug, trimmed_title, &markdown])
-            .output()
-        {
-            if output.status.success() {
-                delivered_via = "wikicraft-mcp-cli".to_string();
-                cli_output = Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
-            } else {
-                cli_output = Some(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    if inbox_override.is_none() {
+        if let Some(bin) = find_wikicraft_bin() {
+            if let Ok(output) = ProcessCommand::new(bin)
+                .args(["page-save", &slug, trimmed_title, &markdown])
+                .output()
+            {
+                if output.status.success() {
+                    delivered_via = "wikicraft-mcp-cli".to_string();
+                    cli_output = Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
+                } else {
+                    cli_output = Some(String::from_utf8_lossy(&output.stderr).trim().to_string());
+                }
             }
         }
     }

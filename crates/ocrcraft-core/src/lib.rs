@@ -682,19 +682,24 @@ impl OcrCraftEngine {
                 source_path,
                 archive_root,
             } => {
+                if title.trim().is_empty() {
+                    return Err(CoreError::InvalidParameter(
+                        "title must not be empty".to_string(),
+                    ));
+                }
                 let rep = organize_and_file(
                     &title,
                     &text,
                     source_path.as_deref(),
                     archive_root.as_deref(),
                 )?;
-                let _ = self.corpus.register(
+                self.corpus.register(
                     title,
                     rep.markdown_path.clone(),
                     text,
                     "organizer".to_string(),
                     rep.classification.suggested_tags.clone(),
-                );
+                )?;
                 Ok(CommandResult::Organized(rep))
             }
             Command::WikiCraftPublish {
