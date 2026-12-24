@@ -69,6 +69,7 @@
 @id	image.clean_shadow	[!! Noormaalizee guutteer shaadoows !!]
 @id	image.check_blank	[!! Deeteect blaanck paagee !!]
 @id	pdf.create_searchable	[!! Buuiild seeaarchaablee PDF !!]
+@id	pdf.create_searchable_batch	[!! Buuiild muultii-paagee seeaarchaablee PDF !!]
 @id	pdf.inspect	[!! Iinspeect PDF paagees !!]
 @id	pdf.transform	[!! Reeoordeer aand rootaatee PDF paagees !!]
 @id	export.docx	[!! Eexpoort too Woord doocx !!]

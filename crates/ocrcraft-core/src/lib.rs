@@ -42,8 +42,8 @@ use crate::organizer::{
     classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
 };
 use crate::pdf::{
-    create_searchable_pdf, inspect_pdf, rasterize_pdf_pages, transform_pdf, PdfInspectReport,
-    PdfPageOp, PdfTransformReport, SearchablePdfReport,
+    create_multipage_searchable_pdf, inspect_pdf, rasterize_pdf_pages, transform_pdf,
+    PdfInspectReport, PdfPageOp, PdfTransformReport, SearchablePageInput, SearchablePdfReport,
 };
 use crate::photo::{
     despeckle_photo, invert_negative, send_to_photocraft, split_bed_photos, BedSplitReport,
@@ -159,6 +159,13 @@ pub enum Command {
     #[serde(rename = "pdf.create_searchable")]
     PdfCreateSearchable {
         image_path: String,
+        output_path: String,
+        #[serde(default = "default_engine")]
+        engine: String,
+    },
+    #[serde(rename = "pdf.create_searchable_batch")]
+    PdfCreateSearchableBatch {
+        image_paths: Vec<String>,
         output_path: String,
         #[serde(default = "default_engine")]
         engine: String,
@@ -432,7 +439,14 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         },
         CommandSpec {
             id: "pdf.create_searchable".to_string(),
-            description: "Run OCR and build a word-aligned searchable PDF".to_string(),
+            description: "Run OCR on an image or PDF and build a word-aligned searchable PDF"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "pdf.create_searchable_batch".to_string(),
+            description:
+                "Run OCR on multiple images or PDFs in order and combine them into one searchable PDF"
+                    .to_string(),
         },
         CommandSpec {
             id: "pdf.inspect".to_string(),
@@ -850,23 +864,80 @@ impl OcrCraftEngine {
                 image_path,
                 output_path,
                 engine,
+            } => self.dispatch(Command::PdfCreateSearchableBatch {
+                image_paths: vec![image_path],
+                output_path,
+                engine,
+            }),
+            Command::PdfCreateSearchableBatch {
+                image_paths,
+                output_path,
+                engine,
             } => {
-                let ocr_res = self.dispatch(Command::OcrProcess {
-                    path: image_path.clone(),
-                    engine,
-                })?;
-                if let CommandResult::Ocr { text, words, .. } = ocr_res {
-                    Ok(CommandResult::SearchablePdf(create_searchable_pdf(
-                        &image_path,
-                        &output_path,
-                        &words,
-                        &text,
-                    )?))
-                } else {
-                    Err(CoreError::Processing(
-                        "unexpected non-OCR result during searchable PDF build".to_string(),
-                    ))
+                if image_paths.is_empty() {
+                    return Err(CoreError::InvalidParameter(
+                        "image_paths must contain at least one file".to_string(),
+                    ));
                 }
+                let temp_dir = std::env::temp_dir().join(format!(
+                    "ocrcraft_spdf_{}_{}",
+                    std::process::id(),
+                    chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+                ));
+                let mut page_inputs: Vec<SearchablePageInput> = Vec::new();
+                for (idx, raw_path) in image_paths.iter().enumerate() {
+                    let trimmed = raw_path.trim();
+                    if trimmed.is_empty() || trimmed.contains("..") {
+                        let _ = std::fs::remove_dir_all(&temp_dir);
+                        return Err(CoreError::InvalidParameter(
+                            "path must be non-empty and must not contain '..'".to_string(),
+                        ));
+                    }
+                    let p = Path::new(trimmed);
+                    if !p.is_file() {
+                        let _ = std::fs::remove_dir_all(&temp_dir);
+                        return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
+                    }
+                    let is_pdf = p
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                    let expanded: Vec<std::path::PathBuf> = if is_pdf {
+                        let sub = temp_dir.join(format!("src_{idx}"));
+                        match rasterize_pdf_pages(trimmed, 150.0, &sub) {
+                            Ok(list) => list,
+                            Err(err) => {
+                                let _ = std::fs::remove_dir_all(&temp_dir);
+                                return Err(err);
+                            }
+                        }
+                    } else {
+                        vec![p.to_path_buf()]
+                    };
+                    for img_p in expanded {
+                        let ocr_res = self.dispatch(Command::OcrProcess {
+                            path: img_p.to_string_lossy().into_owned(),
+                            engine: engine.clone(),
+                        });
+                        match ocr_res {
+                            Ok(CommandResult::Ocr { words, text, .. }) => {
+                                page_inputs.push(SearchablePageInput {
+                                    image_path: img_p,
+                                    words,
+                                    fallback_text: text,
+                                });
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                let _ = std::fs::remove_dir_all(&temp_dir);
+                                return Err(err);
+                            }
+                        }
+                    }
+                }
+                let res = create_multipage_searchable_pdf(&page_inputs, &output_path);
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                Ok(CommandResult::SearchablePdf(res?))
             }
             Command::PdfInspect { path } => Ok(CommandResult::PdfInspect(inspect_pdf(&path)?)),
             Command::PdfTransform {
@@ -1229,7 +1300,7 @@ mod tests {
                 .save(&img_p)
                 .is_ok()
         );
-        create_searchable_pdf(
+        crate::pdf::create_searchable_pdf(
             &img_p.to_string_lossy(),
             &pdf_p.to_string_lossy(),
             &[],
@@ -1257,9 +1328,59 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_twenty_nine_commands() {
+    fn command_catalog_has_all_thirty_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 29);
+        assert_eq!(cat.len(), 30);
+    }
+
+    #[test]
+    fn dispatch_pdf_create_searchable_accepts_pdf_and_multipage_batch() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_p1p2_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let img1 = dir.join("p1.png");
+        let img2 = dir.join("p2.png");
+        assert!(
+            image::RgbImage::from_pixel(120, 80, image::Rgb([255, 255, 255]))
+                .save(&img1)
+                .is_ok()
+        );
+        assert!(
+            image::RgbImage::from_pixel(120, 80, image::Rgb([240, 240, 240]))
+                .save(&img2)
+                .is_ok()
+        );
+
+        let mut eng = OcrCraftEngine::new()?;
+        // P2: combine 2 images into 1 searchable PDF
+        let multi_pdf = dir.join("multi.pdf");
+        let r_multi = eng.dispatch(Command::PdfCreateSearchableBatch {
+            image_paths: vec![
+                img1.to_string_lossy().into_owned(),
+                img2.to_string_lossy().into_owned(),
+            ],
+            output_path: multi_pdf.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+        })?;
+        if let CommandResult::SearchablePdf(rep) = r_multi {
+            assert_eq!(rep.page_count, 2);
+        }
+        let insp = inspect_pdf(&multi_pdf.to_string_lossy())?;
+        assert_eq!(insp.page_count, 2);
+
+        // P1: pdf.create_searchable accepts a PDF input directly
+        let re_ocr_pdf = dir.join("re_ocr.pdf");
+        let r_p1 = eng.dispatch(Command::PdfCreateSearchable {
+            image_path: multi_pdf.to_string_lossy().into_owned(),
+            output_path: re_ocr_pdf.to_string_lossy().into_owned(),
+            engine: "demo".to_string(),
+        })?;
+        if let CommandResult::SearchablePdf(rep) = r_p1 {
+            assert_eq!(rep.page_count, 2);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]

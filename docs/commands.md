@@ -19,7 +19,8 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `image.split_spread` | Split a two-page book spread along the center spine gutter |
 | `image.clean_shadow` | Normalize uneven book-spine lighting and gutter shadows |
 | `image.check_blank` | Detect whether a scanned page image is effectively blank |
-| `pdf.create_searchable` | Run OCR and build a word-aligned searchable PDF |
+| `pdf.create_searchable` | Run OCR on an image or PDF and build a word-aligned searchable PDF |
+| `pdf.create_searchable_batch` | Run OCR on multiple images or PDFs in order and combine them into one searchable PDF |
 | `pdf.inspect` | Inspect a PDF and return page count, rotations, and text previews |
 | `pdf.transform` | Reorder, drop, and rotate pages in a PDF |
 | `export.docx` | Export OCR text and Markdown tables to a Word .docx file |

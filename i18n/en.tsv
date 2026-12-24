@@ -68,7 +68,8 @@
 @id	image.split_spread	Split a two-page book spread along the center spine gutter
 @id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
 @id	image.check_blank	Detect whether a scanned page image is effectively blank
-@id	pdf.create_searchable	Run OCR and build a word-aligned searchable PDF
+@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
+@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
 @id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
 @id	pdf.transform	Reorder, drop, and rotate pages in a PDF
 @id	export.docx	Export OCR text and Markdown tables to a Word .docx file

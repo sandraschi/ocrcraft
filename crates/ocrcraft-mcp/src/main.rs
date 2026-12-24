@@ -173,6 +173,16 @@ fn tool_input_schema(id: &str) -> Value {
             "required": ["image_path", "output_path"],
             "additionalProperties": false
         }),
+        "pdf.create_searchable_batch" => json!({
+            "type": "object",
+            "properties": {
+                "image_paths": { "type": "array", "items": { "type": "string" } },
+                "output_path": { "type": "string" },
+                "engine": { "type": "string", "default": "auto" }
+            },
+            "required": ["image_paths", "output_path"],
+            "additionalProperties": false
+        }),
         "pdf.inspect" => json!({
             "type": "object",
             "properties": {
@@ -611,7 +621,7 @@ mod tests {
         let tools = list["result"]["tools"]
             .as_array()
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
-        assert_eq!(tools.len(), 29);
+        assert_eq!(tools.len(), 30);
         let batch = tools
             .iter()
             .find(|t| t["name"] == "batch.process_folder")

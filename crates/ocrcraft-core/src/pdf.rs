@@ -48,10 +48,18 @@ pub struct PdfTransformReport {
 pub struct SearchablePdfReport {
     pub source_path: String,
     pub output_path: String,
+    pub page_count: usize,
     pub aligned_spans: usize,
     pub alignment_mode: String,
     pub width_pt: f32,
     pub height_pt: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchablePageInput {
+    pub image_path: PathBuf,
+    pub words: Vec<OcrWordBox>,
+    pub fallback_text: String,
 }
 
 fn check_safe_path(raw: &str) -> Result<PathBuf, CoreError> {
@@ -421,17 +429,14 @@ fn emit_unicode_text(
     }
 }
 
-pub fn create_searchable_pdf(
-    image_path: &str,
+pub fn create_multipage_searchable_pdf(
+    pages: &[SearchablePageInput],
     output_path: &str,
-    words: &[OcrWordBox],
-    fallback_text: &str,
 ) -> Result<SearchablePdfReport, CoreError> {
-    let src = check_safe_path(image_path)?;
-    if !src.exists() {
-        return Err(CoreError::NotFound(format!(
-            "image not found: {image_path}"
-        )));
+    if pages.is_empty() {
+        return Err(CoreError::InvalidParameter(
+            "at least one page is required to build a searchable PDF".to_string(),
+        ));
     }
     let out = check_safe_path(output_path)?;
     if let Some(parent) = out.parent() {
@@ -441,155 +446,174 @@ pub fn create_searchable_pdf(
         }
     }
 
-    let raw_bytes = std::fs::read(&src)
-        .map_err(|e| CoreError::Processing(format!("failed to read image: {e}")))?;
-    let (dpi_x, dpi_y) =
-        read_image_dpi(&raw_bytes).unwrap_or((DEFAULT_FALLBACK_DPI, DEFAULT_FALLBACK_DPI));
-
-    let img = image::load_from_memory(&raw_bytes)
-        .map_err(|e| CoreError::Processing(format!("failed to decode image: {e}")))?;
-    let (w, h) = img.dimensions();
-    let rgb = img.to_rgb8();
-
-    let mut jpeg_buf = Vec::new();
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_buf, 85);
-    encoder
-        .encode(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
-        .map_err(|e| CoreError::Processing(format!("jpeg encode failed: {e}")))?;
-
-    let mut doc = Document::with_version("1.5");
-    let pages_id = doc.new_object_id();
-
     let mut distinct_chars: BTreeSet<char> = BTreeSet::new();
-    if !words.is_empty() {
-        distinct_chars.insert(' ');
-        for word in words {
-            for ch in word.text.chars() {
-                if !ch.is_control() {
+    for page in pages {
+        if !page.words.is_empty() {
+            distinct_chars.insert(' ');
+            for word in &page.words {
+                for ch in word.text.chars() {
+                    if !ch.is_control() {
+                        distinct_chars.insert(ch);
+                    }
+                }
+            }
+        } else if !page.fallback_text.trim().is_empty() {
+            for ch in page.fallback_text.trim().chars() {
+                if !ch.is_control() || ch == ' ' {
                     distinct_chars.insert(ch);
                 }
             }
         }
-    } else if !fallback_text.trim().is_empty() {
-        for ch in fallback_text.trim().chars() {
-            if !ch.is_control() || ch == ' ' {
-                distinct_chars.insert(ch);
-            }
-        }
     }
 
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
     let (font_id, char_map) = build_unicode_type0_font(&mut doc, &distinct_chars);
-    let font_dict = dictionary! { "F1" => font_id };
 
-    let img_stream = Stream::new(
-        dictionary! {
-            "Type" => "XObject",
-            "Subtype" => "Image",
-            "Width" => i64::from(w),
-            "Height" => i64::from(h),
-            "ColorSpace" => "DeviceRGB",
-            "BitsPerComponent" => 8,
-            "Filter" => "DCTDecode",
-            "Length" => jpeg_buf.len() as i64,
-        },
-        jpeg_buf,
-    );
-    let img_id = doc.add_object(img_stream);
+    let mut page_ids: Vec<Object> = Vec::with_capacity(pages.len());
+    let mut total_spans = 0usize;
+    let mut first_w_pt = 0.0_f32;
+    let mut first_h_pt = 0.0_f32;
+    let mut any_bbox = false;
+    let mut any_fallback = false;
 
-    let resources_id = doc.add_object(dictionary! {
-        "Font" => font_dict,
-        "XObject" => dictionary! { "Im0" => img_id },
-    });
-
-    let scale_x = 72.0 / dpi_x;
-    let scale_y = 72.0 / dpi_y;
-    let page_w_pt = w as f32 * scale_x;
-    let page_h_pt = h as f32 * scale_y;
-
-    let mut ops = vec![
-        Operation::new("q", vec![]),
-        Operation::new(
-            "cm",
-            vec![
-                page_w_pt.into(),
-                0.into(),
-                0.into(),
-                page_h_pt.into(),
-                0.into(),
-                0.into(),
-            ],
-        ),
-        Operation::new("Do", vec![Object::Name(b"Im0".to_vec())]),
-        Operation::new("Q", vec![]),
-    ];
-
-    let (alignment_mode, aligned_spans) = if !words.is_empty() {
-        ops.push(Operation::new("q", vec![]));
-        ops.push(Operation::new("BT", vec![]));
-        // 3 Tr = invisible selectable text layer
-        ops.push(Operation::new("Tr", vec![3.into()]));
-        let total = words.len();
-        for (idx, word) in words.iter().enumerate() {
-            let [x0, y0, _x1, y1] = word.bbox;
-            let box_h_pt = ((y1 - y0) * scale_y).clamp(4.0, 72.0);
-            let pdf_x = (x0 * scale_x).clamp(0.0, page_w_pt);
-            let pdf_y = (page_h_pt - y1 * scale_y).clamp(1.0, page_h_pt);
-            ops.push(Operation::new(
-                "Tm",
-                vec![
-                    1.into(),
-                    0.into(),
-                    0.into(),
-                    1.into(),
-                    pdf_x.into(),
-                    pdf_y.into(),
-                ],
-            ));
-            let mut span = word.text.clone();
-            if idx + 1 < total && !span.ends_with(' ') {
-                span.push(' ');
-            }
-            emit_unicode_text(&mut ops, &span, box_h_pt * 0.85, &char_map);
+    for (page_idx, page) in pages.iter().enumerate() {
+        if !page.image_path.is_file() {
+            return Err(CoreError::NotFound(format!(
+                "image not found: {}",
+                page.image_path.display()
+            )));
         }
-        ops.push(Operation::new("ET", vec![]));
-        ops.push(Operation::new("Q", vec![]));
-        ("bbox_aligned".to_string(), words.len())
-    } else if !fallback_text.trim().is_empty() {
-        ops.push(Operation::new("q", vec![]));
-        ops.push(Operation::new("BT", vec![]));
-        ops.push(Operation::new("Tr", vec![3.into()]));
-        ops.push(Operation::new(
-            "Td",
-            vec![12.into(), (page_h_pt - 20.0).max(10.0).into()],
-        ));
-        emit_unicode_text(&mut ops, fallback_text.trim(), 10.0, &char_map);
-        ops.push(Operation::new("ET", vec![]));
-        ops.push(Operation::new("Q", vec![]));
-        ("page_fallback".to_string(), 1)
-    } else {
-        ("empty".to_string(), 0)
-    };
+        let raw_bytes = std::fs::read(&page.image_path)
+            .map_err(|e| CoreError::Processing(format!("failed to read image: {e}")))?;
+        let (dpi_x, dpi_y) =
+            read_image_dpi(&raw_bytes).unwrap_or((DEFAULT_FALLBACK_DPI, DEFAULT_FALLBACK_DPI));
 
-    let content = Content { operations: ops };
-    let content_bytes = content
-        .encode()
-        .map_err(|e| CoreError::Processing(format!("pdf content encode failed: {e}")))?;
-    let content_id = doc.add_object(Stream::new(dictionary! {}, content_bytes));
+        let img = image::load_from_memory(&raw_bytes)
+            .map_err(|e| CoreError::Processing(format!("failed to decode image: {e}")))?;
+        let (w, h) = img.dimensions();
+        let rgb = img.to_rgb8();
 
-    let page_id = doc.add_object(dictionary! {
-        "Type" => "Page",
-        "Parent" => pages_id,
-        "Contents" => content_id,
-        "Resources" => resources_id,
-        "MediaBox" => vec![0.into(), 0.into(), page_w_pt.into(), page_h_pt.into()],
-    });
+        let mut jpeg_buf = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_buf, 85);
+        encoder
+            .encode(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
+            .map_err(|e| CoreError::Processing(format!("jpeg encode failed: {e}")))?;
+
+        let img_stream = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => i64::from(w),
+                "Height" => i64::from(h),
+                "ColorSpace" => "DeviceRGB",
+                "BitsPerComponent" => 8,
+                "Filter" => "DCTDecode",
+                "Length" => jpeg_buf.len() as i64,
+            },
+            jpeg_buf,
+        );
+        let img_id = doc.add_object(img_stream);
+
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+            "XObject" => dictionary! { "Im0" => img_id },
+        });
+
+        let scale_x = 72.0 / dpi_x;
+        let scale_y = 72.0 / dpi_y;
+        let page_w_pt = w as f32 * scale_x;
+        let page_h_pt = h as f32 * scale_y;
+        if page_idx == 0 {
+            first_w_pt = page_w_pt;
+            first_h_pt = page_h_pt;
+        }
+
+        let mut ops = vec![
+            Operation::new("q", vec![]),
+            Operation::new(
+                "cm",
+                vec![
+                    page_w_pt.into(),
+                    0.into(),
+                    0.into(),
+                    page_h_pt.into(),
+                    0.into(),
+                    0.into(),
+                ],
+            ),
+            Operation::new("Do", vec![Object::Name(b"Im0".to_vec())]),
+            Operation::new("Q", vec![]),
+        ];
+
+        if !page.words.is_empty() {
+            any_bbox = true;
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tr", vec![3.into()]));
+            let total = page.words.len();
+            for (idx, word) in page.words.iter().enumerate() {
+                let [x0, y0, _x1, y1] = word.bbox;
+                let box_h_pt = ((y1 - y0) * scale_y).clamp(4.0, 72.0);
+                let pdf_x = (x0 * scale_x).clamp(0.0, page_w_pt);
+                let pdf_y = (page_h_pt - y1 * scale_y).clamp(1.0, page_h_pt);
+                ops.push(Operation::new(
+                    "Tm",
+                    vec![
+                        1.into(),
+                        0.into(),
+                        0.into(),
+                        1.into(),
+                        pdf_x.into(),
+                        pdf_y.into(),
+                    ],
+                ));
+                let mut span = word.text.clone();
+                if idx + 1 < total && !span.ends_with(' ') {
+                    span.push(' ');
+                }
+                emit_unicode_text(&mut ops, &span, box_h_pt * 0.85, &char_map);
+            }
+            ops.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Q", vec![]));
+            total_spans += page.words.len();
+        } else if !page.fallback_text.trim().is_empty() {
+            any_fallback = true;
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tr", vec![3.into()]));
+            ops.push(Operation::new(
+                "Td",
+                vec![12.into(), (page_h_pt - 20.0).max(10.0).into()],
+            ));
+            emit_unicode_text(&mut ops, page.fallback_text.trim(), 10.0, &char_map);
+            ops.push(Operation::new("ET", vec![]));
+            ops.push(Operation::new("Q", vec![]));
+            total_spans += 1;
+        }
+
+        let content = Content { operations: ops };
+        let content_bytes = content
+            .encode()
+            .map_err(|e| CoreError::Processing(format!("pdf content encode failed: {e}")))?;
+        let content_id = doc.add_object(Stream::new(dictionary! {}, content_bytes));
+
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content_id,
+            "Resources" => resources_id,
+            "MediaBox" => vec![0.into(), 0.into(), page_w_pt.into(), page_h_pt.into()],
+        });
+        page_ids.push(page_id.into());
+    }
 
     doc.objects.insert(
         pages_id,
         Object::Dictionary(dictionary! {
             "Type" => "Pages",
-            "Kids" => vec![page_id.into()],
-            "Count" => 1,
+            "Kids" => page_ids,
+            "Count" => pages.len() as i64,
         }),
     );
 
@@ -606,14 +630,45 @@ pub fn create_searchable_pdf(
     std::fs::write(&out, out_bytes.into_inner())
         .map_err(|e| CoreError::Processing(format!("pdf write failed: {e}")))?;
 
+    let alignment_mode = if any_bbox {
+        "bbox_aligned"
+    } else if any_fallback {
+        "page_fallback"
+    } else {
+        "empty"
+    };
+
     Ok(SearchablePdfReport {
-        source_path: src.to_string_lossy().into_owned(),
+        source_path: pages[0].image_path.to_string_lossy().into_owned(),
         output_path: out.to_string_lossy().into_owned(),
-        aligned_spans,
-        alignment_mode,
-        width_pt: page_w_pt,
-        height_pt: page_h_pt,
+        page_count: pages.len(),
+        aligned_spans: total_spans,
+        alignment_mode: alignment_mode.to_string(),
+        width_pt: first_w_pt,
+        height_pt: first_h_pt,
     })
+}
+
+pub fn create_searchable_pdf(
+    image_path: &str,
+    output_path: &str,
+    words: &[OcrWordBox],
+    fallback_text: &str,
+) -> Result<SearchablePdfReport, CoreError> {
+    let src = check_safe_path(image_path)?;
+    if !src.exists() {
+        return Err(CoreError::NotFound(format!(
+            "image not found: {image_path}"
+        )));
+    }
+    create_multipage_searchable_pdf(
+        &[SearchablePageInput {
+            image_path: src,
+            words: words.to_vec(),
+            fallback_text: fallback_text.to_string(),
+        }],
+        output_path,
+    )
 }
 
 pub fn inspect_pdf(path_str: &str) -> Result<PdfInspectReport, CoreError> {
