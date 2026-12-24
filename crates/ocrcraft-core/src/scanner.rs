@@ -31,9 +31,11 @@ pub struct ScanCaptureReport {
     pub device_id: String,
     pub source: String,
     pub mode: String,
-    pub dpi: Option<u32>,
+    pub requested_dpi: Option<u32>,
+    pub actual_dpi: Option<u32>,
     pub output_dir: String,
     pub files: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
 #[cfg(target_os = "windows")]
@@ -104,7 +106,15 @@ pub fn capture_scan(
             CoreError::Processing(format!("WinRT ImageScanner::FromIdAsync failed: {e}"))
         })?;
 
-    let scan_source = match source.to_lowercase().as_str() {
+    let mut warnings = Vec::new();
+    let src_low = source.to_lowercase();
+    if matches!(src_low.as_str(), "transparency" | "film" | "slide") {
+        warnings.push(
+            "WinRT ImageScanner uses the flatbed source and does not control a transparency/film backlight; dedicated film backlight requires a TWAIN/vendor driver".to_string(),
+        );
+    }
+
+    let scan_source = match src_low.as_str() {
         "flatbed" | "transparency" | "film" | "slide" => ImageScannerScanSource::Flatbed,
         "feeder" | "adf" => ImageScannerScanSource::Feeder,
         "auto" => ImageScannerScanSource::AutoConfigured,
@@ -116,19 +126,44 @@ pub fn capture_scan(
         "slide" | "negative_color" | "negative_bw" => Some(2400),
         _ => None,
     });
-    if let Ok(cfg) = scanner.FlatbedConfiguration() {
-        if let Some(d) = target_dpi {
-            let res = windows::Devices::Scanners::ImageScannerResolution {
-                DpiX: d as f32,
-                DpiY: d as f32,
-            };
-            let _ = cfg.SetDesiredResolution(res);
+    let mut actual_dpi: Option<u32> = None;
+    match scanner.FlatbedConfiguration() {
+        Ok(cfg) => {
+            if let Some(d) = target_dpi {
+                let res = windows::Devices::Scanners::ImageScannerResolution {
+                    DpiX: d as f32,
+                    DpiY: d as f32,
+                };
+                if let Err(err) = cfg.SetDesiredResolution(res) {
+                    warnings.push(format!("SetDesiredResolution({d} DPI) rejected: {err}"));
+                }
+            }
+            if let Ok(actual) = cfg.ActualResolution() {
+                if actual.DpiX > 0.0 {
+                    actual_dpi = Some(actual.DpiX.round() as u32);
+                }
+            }
+            let mode_low = mode.to_lowercase();
+            if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
+                if let Err(err) =
+                    cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color)
+                {
+                    warnings.push(format!("SetColorMode(Color) rejected: {err}"));
+                }
+            } else if mode_low == "negative_bw" {
+                if let Err(err) =
+                    cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale)
+                {
+                    warnings.push(format!("SetColorMode(Grayscale) rejected: {err}"));
+                }
+            }
         }
-        let mode_low = mode.to_lowercase();
-        if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
-            let _ = cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color);
-        } else if mode_low == "negative_bw" {
-            let _ = cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale);
+        Err(err) => {
+            if target_dpi.is_some() {
+                warnings.push(format!(
+                    "FlatbedConfiguration unavailable; requested DPI/color mode could not be applied: {err}"
+                ));
+            }
         }
     }
 
@@ -146,14 +181,28 @@ pub fn capture_scan(
                     let path_s = p.to_string_lossy();
                     let mode_low = mode.to_lowercase();
                     if mode_low == "negative_color" {
-                        if let Ok(inv) = crate::photo::invert_negative(&path_s, "c41", 1.0) {
-                            files.push(inv.output_path);
-                            continue;
+                        match crate::photo::invert_negative(&path_s, "c41", 1.0) {
+                            Ok(inv) => {
+                                files.push(inv.output_path);
+                                continue;
+                            }
+                            Err(err) => {
+                                warnings.push(format!(
+                                    "C-41 negative inversion failed for {path_s} (returning raw scan): {err}"
+                                ));
+                            }
                         }
                     } else if mode_low == "negative_bw" {
-                        if let Ok(inv) = crate::photo::invert_negative(&path_s, "bw", 1.0) {
-                            files.push(inv.output_path);
-                            continue;
+                        match crate::photo::invert_negative(&path_s, "bw", 1.0) {
+                            Ok(inv) => {
+                                files.push(inv.output_path);
+                                continue;
+                            }
+                            Err(err) => {
+                                warnings.push(format!(
+                                    "B&W negative inversion failed for {path_s} (returning raw scan): {err}"
+                                ));
+                            }
                         }
                     }
                     files.push(path_s);
@@ -166,9 +215,11 @@ pub fn capture_scan(
         device_id: chosen_id,
         source: source.to_string(),
         mode: mode.to_string(),
-        dpi: target_dpi,
+        requested_dpi: target_dpi,
+        actual_dpi,
         output_dir: clean_dir,
         files,
+        warnings,
     })
 }
 

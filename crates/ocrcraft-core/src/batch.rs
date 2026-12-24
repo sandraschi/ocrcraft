@@ -14,6 +14,7 @@ pub struct BatchItemResult {
     pub searchable_pdf: Option<String>,
     pub organized_markdown: Option<String>,
     pub moved_to: Option<String>,
+    pub warnings: Vec<String>,
     pub error: Option<String>,
 }
 
@@ -143,49 +144,66 @@ pub fn process_hot_folder(
                     .and_then(|e| e.to_str())
                     .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
 
+                let mut warnings = Vec::new();
                 let mut searchable_pdf = None;
                 if make_searchable_pdf && !is_pdf {
                     let pdf_dir = out_root.join("pdf");
-                    let _ = std::fs::create_dir_all(&pdf_dir);
-                    let pdf_out = allocate_unique_file(&pdf_dir, &format!("{stem}.pdf"));
-                    if let Ok(rep) =
-                        create_searchable_pdf(&path_str, &pdf_out.to_string_lossy(), &words, &text)
-                    {
-                        searchable_pdf = Some(rep.output_path);
+                    if let Err(err) = std::fs::create_dir_all(&pdf_dir) {
+                        warnings.push(format!("failed creating pdf dir: {err}"));
+                    } else {
+                        let pdf_out = allocate_unique_file(&pdf_dir, &format!("{stem}.pdf"));
+                        match create_searchable_pdf(
+                            &path_str,
+                            &pdf_out.to_string_lossy(),
+                            &words,
+                            &text,
+                        ) {
+                            Ok(rep) => searchable_pdf = Some(rep.output_path),
+                            Err(err) => warnings.push(format!("searchable pdf failed: {err}")),
+                        }
                     }
                 }
 
                 let mut organized_markdown = None;
                 if organize {
                     let archive_dir = out_root.join("archive");
-                    if let Ok(org) = organize_and_file(
+                    match organize_and_file(
                         &stem,
                         &text,
                         Some(&path_str),
                         Some(&archive_dir.to_string_lossy()),
                     ) {
-                        let _ = engine.dispatch(Command::CorpusRegister {
-                            title: stem.clone(),
-                            source_path: org
-                                .copied_source
-                                .clone()
-                                .unwrap_or_else(|| path_str.clone()),
-                            ocr_text: text.clone(),
-                            engine: used_eng.clone(),
-                            tags: org.classification.suggested_tags.clone(),
-                        });
-                        organized_markdown = Some(org.markdown_path);
+                        Ok(org) => {
+                            if let Err(err) = engine.dispatch(Command::CorpusRegister {
+                                title: stem.clone(),
+                                source_path: org
+                                    .copied_source
+                                    .clone()
+                                    .unwrap_or_else(|| path_str.clone()),
+                                ocr_text: text.clone(),
+                                engine: used_eng.clone(),
+                                tags: org.classification.suggested_tags.clone(),
+                            }) {
+                                warnings.push(format!("corpus register failed: {err}"));
+                            }
+                            organized_markdown = Some(org.markdown_path);
+                        }
+                        Err(err) => warnings.push(format!("organize_and_file failed: {err}")),
                     }
                 }
 
                 let mut moved_to = None;
                 if move_processed {
                     let done_dir = inbox.join("done");
-                    if std::fs::create_dir_all(&done_dir).is_ok() {
-                        let target = allocate_unique_file(&done_dir, &file_name);
-                        if std::fs::rename(&path, &target).is_ok() {
-                            moved_to = Some(target.to_string_lossy().into_owned());
+                    match std::fs::create_dir_all(&done_dir) {
+                        Ok(()) => {
+                            let target = allocate_unique_file(&done_dir, &file_name);
+                            match std::fs::rename(&path, &target) {
+                                Ok(()) => moved_to = Some(target.to_string_lossy().into_owned()),
+                                Err(err) => warnings.push(format!("move to done failed: {err}")),
+                            }
                         }
+                        Err(err) => warnings.push(format!("failed creating done dir: {err}")),
                     }
                 }
 
@@ -197,6 +215,7 @@ pub fn process_hot_folder(
                     searchable_pdf,
                     organized_markdown,
                     moved_to,
+                    warnings,
                     error: None,
                 });
             }
@@ -212,6 +231,7 @@ pub fn process_hot_folder(
                     searchable_pdf: None,
                     organized_markdown: None,
                     moved_to: None,
+                    warnings: Vec::new(),
                     error: Some(err.to_string()),
                 });
             }

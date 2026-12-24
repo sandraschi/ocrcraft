@@ -47,7 +47,7 @@ OCRCraft follows the layered architecture and conventions of the Craft family an
 | **OCR engines** | Offline Windows WinRT OCR (`Windows.Media.Ocr`, `winrt` / `auto`) with real word bounding boxes; optional Ollama Vision (`ollama-vlm`) and BYOK cloud (`mistral-ocr`, `deepseek-api`) via `ureq`; deterministic `demo` test oracle (never used as an `auto` fallback). Confidence is honestly reported as `null` when an engine does not supply real scores. |
 | **PDF input & searchable PDF** | Direct `.pdf` input to `ocr.process` and desktop drag-and-drop rasterized per page in pure Rust via `hayro` (zero PDFium/Ghostscript). Word-aligned searchable PDF export (`pdf.create_searchable`) using PDF 1.5 Type0 `Identity-H` + `ToUnicode` CMap (full Unicode including German umlauts and CJK, preserving spaces) and DPI-scaled MediaBox (PNG `pHYs` / JPEG JFIF, 150 DPI fallback). |
 | **PDF inspect & transform** | `pdf.inspect` (page count, rotation, text previews) and `pdf.transform` (reorder, rotate, drop pages with bounds checking and `prune_objects()`). |
-| **Scanner capture** | Live Windows `ImageScanner` (WIA/eSCL) discovery (`scan.list`) and capture (`scan.capture`) with `document`, `photo` (600 DPI), `slide` (2400 DPI), `negative_color`, and `negative_bw` modes. |
+| **Scanner capture** | Live Windows `ImageScanner` (WIA/eSCL) discovery (`scan.list`) and flatbed/feeder capture (`scan.capture`) with `document`, `photo`, `slide`, `negative_color`, and `negative_bw` modes. Reports actual DPI and warnings if the driver rejects settings. Note: WinRT `ImageScanner` does not control a film/slide transparency backlight (unverified on hardware; dedicated film scanners require TWAIN). |
 | **Book scan & image prep** | `image.rotate`, facing-page `image.split_spread`, `image.clean_shadow`, and `image.check_blank` (non-overwriting outputs). |
 | **Photo & slide scanning** | `photo.invert_negative` (C-41 color negative orange-mask removal + gamma, or B&W negative inversion), `photo.split_bed` (auto-crop multiple photos or 35mm slides from one flatbed scan), `photo.despeckle` (median dust/scratch cleanup), and `photocraft.send` (stages lossless copy + `.photocraft.json` metadata sidecar and launches PhotoCraft when installed). |
 | **Office & ebook export** | `export.docx` and `export.rtf` via `storytold/craft-libs` (`craft-docx`, `craft-rtf`, `craft-wordmodel`); multi-worksheet `export.xlsx`; EPUB 3 ebook assembly (`export.epub`) with unique book ID and `dcterms:modified`. |
@@ -114,7 +114,7 @@ Workspace-wide invariants enforced by compiler & CI gates:
 
 ## Status and what is missing
 
-OCRCraft is currently at **`v0.1.1` (pre-release)**. It is usable for daily Windows OCR, searchable PDFs, Office/EPUB export, and photo/slide scanning, and has 42 passing unit tests across the workspace, but is **not yet at T2/T3 release maturity**.
+OCRCraft is currently at **`v0.1.1` (pre-release)** and has **not yet passed daily-use acceptance or T2/T3 sign-off**. Core CLI/MCP pipelines are covered by automated unit tests, while GUI, real film-scanner transparency units, and cloud engines remain under active verification.
 
 Key items still open (full dated tracker in [docs/gaps.md](./docs/gaps.md)):
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe

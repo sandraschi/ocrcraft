@@ -16,7 +16,7 @@
 
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
-- **Capture Modes (`scan.capture`):** Supports `document`, `photo` (600 DPI color), `slide` (2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert).
+- **Capture Modes (`scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; requires native TWAIN).
 - **Invert Negative:** Removes the C-41 orange film base mask via per-channel black/white normalization and converts negatives into positive images.
 - **Split Bed Photos:** Place multiple prints or mounted 35mm slides on one flatbed scan and click **Split Bed Photos** to auto-crop each frame into its own lossless PNG card.
 - **Despeckle:** Runs a median filter to reduce isolated dust and scratch spots on archival scans.
