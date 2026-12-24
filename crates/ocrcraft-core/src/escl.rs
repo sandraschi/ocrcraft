@@ -381,9 +381,36 @@ mod tests {
             let mut next_doc_calls = 0usize;
             for _ in 0..5 {
                 if let Ok((mut stream, _)) = listener.accept() {
-                    let mut buf = [0u8; 4096];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let mut raw = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_len = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        raw.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let hdr_str = String::from_utf8_lossy(&raw[..pos]);
+                                for line in hdr_str.lines() {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.trim().eq_ignore_ascii_case("content-length") {
+                                            content_len = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if raw.len() >= end + content_len {
+                                break;
+                            }
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&raw);
                     if req.starts_with("GET /eSCL/ScannerCapabilities") {
                         let body = "<ScannerCapabilities><MakeAndModel>Mock AirScan</MakeAndModel><Platen><XResolution>300</XResolution></Platen><Adf/></ScannerCapabilities>";
                         let resp = format!(
@@ -410,6 +437,8 @@ mod tests {
                             let _ = stream.write_all(resp.as_bytes());
                         }
                     }
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
                 }
             }
         });

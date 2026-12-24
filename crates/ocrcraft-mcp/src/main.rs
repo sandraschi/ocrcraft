@@ -384,6 +384,57 @@ fn tool_input_schema(id: &str) -> Value {
             "required": ["path"],
             "additionalProperties": false
         }),
+        "lightcraft.send" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "label": { "type": "string" },
+                "dpi": { "type": "integer" },
+                "film_mode": { "type": "string" }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photo.ir_clean" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "ir_path": { "type": "string", "description": "Optional separate monochrome infrared scan file; omit when path is 4-channel RGBI" },
+                "strength": { "type": "string", "default": "medium", "description": "light, medium, or heavy" }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photo.restore_fading" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "strength": { "type": "number", "default": 0.8, "description": "Blend factor 0.0 to 1.0" }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photo.reduce_grain" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "strength": { "type": "string", "default": "medium", "description": "light, medium, or heavy" }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "scan.photocopy" => json!({
+            "type": "object",
+            "properties": {
+                "device_id": { "type": "string" },
+                "source": { "type": "string", "default": "default", "description": "default, flatbed, or feeder" },
+                "mode": { "type": "string", "default": "document", "description": "document, photo, slide, or negative" },
+                "dpi": { "type": "integer" },
+                "duplex": { "type": "boolean", "default": false }
+            },
+            "required": [],
+            "additionalProperties": false
+        }),
         "batch.process_folder" => json!({
             "type": "object",
             "properties": {
@@ -679,7 +730,7 @@ mod tests {
         let tools = list["result"]["tools"]
             .as_array()
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
-        assert_eq!(tools.len(), 34);
+        assert_eq!(tools.len(), 39);
         let batch = tools
             .iter()
             .find(|t| t["name"] == "batch.process_folder")

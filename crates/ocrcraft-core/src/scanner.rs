@@ -122,6 +122,81 @@ pub fn interleave_duplex_pages(
     Ok(out)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhotocopyReport {
+    pub files: Vec<String>,
+    pub printed_count: usize,
+    pub warnings: Vec<String>,
+}
+
+pub fn print_image_file(path: &str) -> Result<(), CoreError> {
+    let p = Path::new(path.trim());
+    if !p.is_file() {
+        return Err(CoreError::NotFound(format!(
+            "file not found for printing: {path}"
+        )));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let status = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Start-Process -FilePath $args[0] -Verb Print",
+                "--",
+                path,
+            ])
+            .status()
+            .map_err(|e| CoreError::Processing(format!("failed launching print verb: {e}")))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(CoreError::Processing(format!(
+                "system print exited with status {status}"
+            )))
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let status = std::process::Command::new("lp")
+            .arg(path)
+            .status()
+            .map_err(|e| CoreError::Processing(format!("lp print failed: {e}")))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(CoreError::Processing(format!(
+                "lp exited with status {status}"
+            )))
+        }
+    }
+}
+
+/// 1-click Photocopy: scan from the connected scanner and send every captured page
+/// directly to the default system printer.
+pub fn photocopy_scan(
+    device_id: Option<&str>,
+    source: &str,
+    mode: &str,
+    dpi: Option<u32>,
+    duplex: bool,
+) -> Result<PhotocopyReport, CoreError> {
+    let cap = capture_scan(device_id, source, None, mode, dpi, duplex)?;
+    let mut warnings = cap.warnings;
+    let mut printed_count = 0usize;
+    for file in &cap.files {
+        match print_image_file(file) {
+            Ok(()) => printed_count += 1,
+            Err(err) => warnings.push(format!("print failed for {file}: {err}")),
+        }
+    }
+    Ok(PhotocopyReport {
+        files: cap.files,
+        printed_count,
+        warnings,
+    })
+}
+
 #[cfg(target_os = "windows")]
 pub fn capture_scan(
     device_id: Option<&str>,

@@ -515,6 +515,402 @@ pub fn send_to_photocraft(
     })
 }
 
+fn find_lightcraft_bin() -> Option<PathBuf> {
+    if let Ok(env_bin) = std::env::var("LIGHTCRAFT_BIN") {
+        let p = PathBuf::from(env_bin.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let exe_name = if cfg!(windows) {
+        "lightcraft.exe"
+    } else {
+        "lightcraft"
+    };
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let cand = dir.join(exe_name);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+/// Stage a scanned photo or slide with metadata for StoryTold LightCraft,
+/// launching `lightcraft <image_path>` when installed on PATH or `LIGHTCRAFT_BIN`.
+pub fn send_to_lightcraft(
+    image_path: &str,
+    label: Option<&str>,
+    dpi: Option<u32>,
+    film_mode: Option<&str>,
+    handoff_override: Option<&str>,
+) -> Result<PhotoCraftHandoffReport, CoreError> {
+    let src = check_safe_input(image_path)?;
+    let handoff_dir = match handoff_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var("LIGHTCRAFT_HANDOFF_DIR")
+                .ok()
+                .map(PathBuf::from)
+        }) {
+        Some(p) => p,
+        None => {
+            let base = std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| std::env::temp_dir());
+            base.join("ocrcraft").join("lightcraft-handoff")
+        }
+    };
+    std::fs::create_dir_all(&handoff_dir).map_err(|e| {
+        CoreError::Processing(format!("failed creating lightcraft handoff dir: {e}"))
+    })?;
+
+    let base_stem = label
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| src.file_stem().and_then(|s| s.to_str()))
+        .unwrap_or("slide");
+    let clean_stem: String = base_stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png");
+
+    let mut counter: u32 = 1;
+    let (staged_img, meta_path) = loop {
+        let stem_n = if counter == 1 {
+            clean_stem.clone()
+        } else {
+            format!("{clean_stem}_{counter}")
+        };
+        let img_cand = handoff_dir.join(format!("{stem_n}.{ext}"));
+        let meta_cand = handoff_dir.join(format!("{stem_n}.lightcraft.json"));
+        if !img_cand.exists() && !meta_cand.exists() {
+            break (img_cand, meta_cand);
+        }
+        counter = counter.saturating_add(1);
+    };
+
+    std::fs::copy(&src, &staged_img).map_err(|e| {
+        CoreError::Processing(format!("failed copying image to lightcraft handoff: {e}"))
+    })?;
+
+    let meta_json = serde_json::json!({
+        "source_app": "ocrcraft",
+        "target_app": "lightcraft",
+        "source_path": src.to_string_lossy(),
+        "staged_image_path": staged_img.to_string_lossy(),
+        "dpi": dpi,
+        "film_mode": film_mode,
+        "staged_at": Utc::now().to_rfc3339(),
+    });
+    let meta_str = serde_json::to_string_pretty(&meta_json).map_err(|e| {
+        CoreError::Processing(format!("failed serializing lightcraft metadata: {e}"))
+    })?;
+    std::fs::write(&meta_path, meta_str)
+        .map_err(|e| CoreError::Processing(format!("failed writing lightcraft metadata: {e}")))?;
+
+    let mut delivered_via = "handoff-folder".to_string();
+    if handoff_override.is_none() {
+        if let Some(bin) = find_lightcraft_bin() {
+            if ProcessCommand::new(bin).arg(&staged_img).spawn().is_ok() {
+                delivered_via = "lightcraft-app".to_string();
+            }
+        }
+    }
+
+    Ok(PhotoCraftHandoffReport {
+        source_path: src.to_string_lossy().into_owned(),
+        staged_image_path: staged_img.to_string_lossy().into_owned(),
+        metadata_path: meta_path.to_string_lossy().into_owned(),
+        delivered_via,
+        dpi,
+        film_mode: film_mode.map(String::from),
+    })
+}
+
+/// Infrared dust & scratch removal (VueScan / Digital ICE style) for dye-based C-41 and E-6 films.
+/// Accepts either a 4-channel RGBI image (channel 4 = infrared) or a paired RGB image + `ir_path`.
+/// Only pixels flagged as dust/scratches in the IR channel are inpainted from clean neighbors.
+pub fn ir_clean_photo(
+    path_str: &str,
+    ir_path: Option<&str>,
+    strength: &str,
+) -> Result<PhotoProcessReport, CoreError> {
+    let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
+    let img = image::open(&src)
+        .map_err(|e| CoreError::Processing(format!("failed to open scan: {e}")))?;
+    let (w, h) = img.dimensions();
+    let mut rgb = img.to_rgb8();
+
+    let ir_plane: Vec<u8> = match ir_path.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(irp) => {
+            let ir_src = check_safe_input(irp)?;
+            let ir_img = image::open(&ir_src)
+                .map_err(|e| CoreError::Processing(format!("failed to open IR channel: {e}")))?
+                .to_luma8();
+            if ir_img.dimensions() != (w, h) {
+                return Err(CoreError::InvalidParameter(format!(
+                    "IR channel dimensions {:?} do not match RGB image {:?}",
+                    ir_img.dimensions(),
+                    (w, h)
+                )));
+            }
+            ir_img.into_raw()
+        }
+        None => {
+            if !img.color().has_alpha() {
+                return Err(CoreError::InvalidParameter(
+                    "RGBI 4-channel image or separate ir_path is required for IR dust removal"
+                        .to_string(),
+                ));
+            }
+            img.to_rgba8().pixels().map(|p| p[3]).collect()
+        }
+    };
+
+    let (drop_thresh, dilate_r) = match strength.trim().to_ascii_lowercase().as_str() {
+        "light" => (28i32, 0i32),
+        "heavy" => (11i32, 1i32),
+        _ => (18i32, 1i32), // medium
+    };
+
+    let mut raw_mask = vec![false; (w as usize) * (h as usize)];
+    for y in 0..h {
+        for x in 0..w {
+            let mut sum = 0i32;
+            let mut cnt = 0i32;
+            for dy in -2i32..=2 {
+                let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
+                for dx in -2i32..=2 {
+                    let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
+                    sum += i32::from(ir_plane[(ny as usize) * (w as usize) + (nx as usize)]);
+                    cnt += 1;
+                }
+            }
+            let mean = sum / cnt.max(1);
+            let idx = (y as usize) * (w as usize) + (x as usize);
+            if mean - i32::from(ir_plane[idx]) > drop_thresh {
+                raw_mask[idx] = true;
+            }
+        }
+    }
+
+    let mut mask = raw_mask.clone();
+    if dilate_r > 0 {
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y as usize) * (w as usize) + (x as usize);
+                if !raw_mask[idx] {
+                    continue;
+                }
+                for dy in -dilate_r..=dilate_r {
+                    let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
+                    for dx in -dilate_r..=dilate_r {
+                        let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
+                        mask[(ny as usize) * (w as usize) + (nx as usize)] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    let defect_pixels = mask.iter().filter(|&&m| m).count();
+
+    // Iterative inward inpainting from clean unmasked neighbor pixels (up to 6 passes)
+    let mut unresolved = mask;
+    for _ in 0..6 {
+        let mut newly_filled = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y as usize) * (w as usize) + (x as usize);
+                if !unresolved[idx] {
+                    continue;
+                }
+                let mut sr = 0u32;
+                let mut sg = 0u32;
+                let mut sb = 0u32;
+                let mut cnt = 0u32;
+                for dy in -1i32..=1 {
+                    let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
+                    for dx in -1i32..=1 {
+                        let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
+                        let nidx = (ny as usize) * (w as usize) + (nx as usize);
+                        if !unresolved[nidx] {
+                            let p = rgb.get_pixel(nx, ny);
+                            sr += u32::from(p[0]);
+                            sg += u32::from(p[1]);
+                            sb += u32::from(p[2]);
+                            cnt += 1;
+                        }
+                    }
+                }
+                if let (Some(r), Some(g), Some(b)) = (
+                    sr.checked_div(cnt),
+                    sg.checked_div(cnt),
+                    sb.checked_div(cnt),
+                ) {
+                    newly_filled.push((x, y, idx, Rgb([r as u8, g as u8, b as u8])));
+                }
+            }
+        }
+        if newly_filled.is_empty() {
+            break;
+        }
+        for (x, y, idx, px) in newly_filled {
+            rgb.put_pixel(x, y, px);
+            unresolved[idx] = false;
+        }
+    }
+
+    let parent = src.parent().unwrap_or_else(|| Path::new("."));
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("slide");
+    let out_path = allocate_unique_output(parent, stem, "ir_clean", "png");
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(rgb), &out_path, src_dpi)?;
+
+    Ok(PhotoProcessReport {
+        operation: "ir_clean".to_string(),
+        source_path: src.to_string_lossy().into_owned(),
+        output_path: out_path.to_string_lossy().into_owned(),
+        width: w,
+        height: h,
+        notes: format!(
+            "strength={}, inpainted {} IR-masked pixel(s) (C-41/E-6 dye films only; not for silver B&W or Kodachrome)",
+            strength.trim(),
+            defect_pixels
+        ),
+    })
+}
+
+/// Restore color-faded archival slides and prints (removes magenta/cyan aging casts via
+/// per-channel 1%..99% alignment blended with the original by `strength`).
+pub fn restore_fading_photo(
+    path_str: &str,
+    strength: f32,
+) -> Result<PhotoProcessReport, CoreError> {
+    let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
+    let rgb = image::open(&src)
+        .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?
+        .to_rgb8();
+    let (w, h) = rgb.dimensions();
+    let total = u64::from(w) * u64::from(h);
+    let alpha = strength.clamp(0.1, 1.0);
+
+    let mut hists = [[0u64; 256]; 3];
+    for p in rgb.pixels() {
+        for c in 0..3 {
+            hists[c][usize::from(p[c])] += 1;
+        }
+    }
+    let mut lo = [0.0_f32; 3];
+    let mut hi = [255.0_f32; 3];
+    for c in 0..3 {
+        lo[c] = f32::from(percentile_from_hist(&hists[c], total, 0.01));
+        hi[c] = f32::from(percentile_from_hist(&hists[c], total, 0.99)).max(lo[c] + 1.0);
+    }
+
+    let mut out = RgbImage::new(w, h);
+    for (x, y, p) in rgb.enumerate_pixels() {
+        let mut ch = [0u8; 3];
+        for c in 0..3 {
+            let orig = f32::from(p[c]);
+            let stretched = ((orig - lo[c]) / (hi[c] - lo[c])).clamp(0.0, 1.0) * 255.0;
+            let blended = orig * (1.0 - alpha) + stretched * alpha;
+            ch[c] = blended.round().clamp(0.0, 255.0) as u8;
+        }
+        out.put_pixel(x, y, Rgb(ch));
+    }
+
+    let parent = src.parent().unwrap_or_else(|| Path::new("."));
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("slide");
+    let out_path = allocate_unique_output(parent, stem, "restored", "png");
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(out), &out_path, src_dpi)?;
+
+    Ok(PhotoProcessReport {
+        operation: "restore_fading".to_string(),
+        source_path: src.to_string_lossy().into_owned(),
+        output_path: out_path.to_string_lossy().into_owned(),
+        width: w,
+        height: h,
+        notes: format!("strength={alpha:.2}"),
+    })
+}
+
+/// Edge-preserving bilateral-style film grain reduction (`light`, `medium`, `heavy`).
+pub fn reduce_grain_photo(path_str: &str, strength: &str) -> Result<PhotoProcessReport, CoreError> {
+    let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
+    let rgb = image::open(&src)
+        .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?
+        .to_rgb8();
+    let (w, h) = rgb.dimensions();
+
+    let sigma_color: i32 = match strength.trim().to_ascii_lowercase().as_str() {
+        "light" => 18,
+        "heavy" => 48,
+        _ => 32, // medium
+    };
+
+    let mut out = RgbImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let center = rgb.get_pixel(x, y);
+            let mut sr = 0i32;
+            let mut sg = 0i32;
+            let mut sb = 0i32;
+            let mut cnt = 0i32;
+            for dy in -1i32..=1 {
+                let ny = (y as i32 + dy).clamp(0, (h as i32) - 1) as u32;
+                for dx in -1i32..=1 {
+                    let nx = (x as i32 + dx).clamp(0, (w as i32) - 1) as u32;
+                    let p = rgb.get_pixel(nx, ny);
+                    let dist = (i32::from(p[0]) - i32::from(center[0]))
+                        .abs()
+                        .max((i32::from(p[1]) - i32::from(center[1])).abs())
+                        .max((i32::from(p[2]) - i32::from(center[2])).abs());
+                    if dist <= sigma_color {
+                        sr += i32::from(p[0]);
+                        sg += i32::from(p[1]);
+                        sb += i32::from(p[2]);
+                        cnt += 1;
+                    }
+                }
+            }
+            let c = cnt.max(1);
+            out.put_pixel(x, y, Rgb([(sr / c) as u8, (sg / c) as u8, (sb / c) as u8]));
+        }
+    }
+
+    let parent = src.parent().unwrap_or_else(|| Path::new("."));
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("slide");
+    let out_path = allocate_unique_output(parent, stem, "degrained", "png");
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(out), &out_path, src_dpi)?;
+
+    Ok(PhotoProcessReport {
+        operation: "reduce_grain".to_string(),
+        source_path: src.to_string_lossy().into_owned(),
+        output_path: out_path.to_string_lossy().into_owned(),
+        width: w,
+        height: h,
+        notes: format!(
+            "strength={} (edge threshold={sigma_color})",
+            strength.trim()
+        ),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,6 +1025,76 @@ mod tests {
         assert!(Path::new(&r1.staged_image_path).is_file());
         assert!(Path::new(&r1.metadata_path).is_file());
         assert_ne!(r1.staged_image_path, r2.staged_image_path);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn ir_clean_removes_dust_marked_in_ir_channel_while_preserving_detail() -> Result<(), CoreError>
+    {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_ir_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let rgbi_p = dir.join("slide_rgbi.png");
+
+        // 24x24 RGBI image: uniform blue sky (60, 120, 200) with IR=240.
+        // At (10, 10): dust speck (RGB=250,250,250 AND IR=40 -> dark in IR -> MUST be inpainted).
+        // At (18, 18): real bright star (RGB=250,250,250 AND IR=240 -> clean in IR -> MUST stay).
+        let mut img = image::RgbaImage::from_pixel(24, 24, image::Rgba([60, 120, 200, 240]));
+        img.put_pixel(10, 10, image::Rgba([250, 250, 250, 40]));
+        img.put_pixel(18, 18, image::Rgba([250, 250, 250, 240]));
+        assert!(img.save(&rgbi_p).is_ok());
+
+        let rep = ir_clean_photo(&rgbi_p.to_string_lossy(), None, "light")?;
+        let cleaned = image::open(&rep.output_path)
+            .map_err(|e| CoreError::Processing(e.to_string()))?
+            .to_rgb8();
+        // Dust speck at (10, 10) must be replaced with sky color (~60, 120, 200)
+        assert_eq!(*cleaned.get_pixel(10, 10), Rgb([60, 120, 200]));
+        // Real star at (18, 18) must be untouched!
+        assert_eq!(*cleaned.get_pixel(18, 18), Rgb([250, 250, 250]));
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn restore_fading_and_reduce_grain_and_lightcraft_handoff_work() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_vs_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let slide_p = dir.join("faded.png");
+
+        // Left half dark, right half bright, strong magenta fade cast
+        let mut img = RgbImage::new(32, 16);
+        for y in 0..16 {
+            for x in 0..32 {
+                if x < 16 {
+                    img.put_pixel(x, y, Rgb([120, 40, 110]));
+                } else {
+                    img.put_pixel(x, y, Rgb([230, 140, 220]));
+                }
+            }
+        }
+        assert!(img.save(&slide_p).is_ok());
+
+        let rest = restore_fading_photo(&slide_p.to_string_lossy(), 1.0)?;
+        assert!(Path::new(&rest.output_path).is_file());
+
+        let degrained = reduce_grain_photo(&rest.output_path, "medium")?;
+        assert!(Path::new(&degrained.output_path).is_file());
+
+        let handoff = dir.join("lc_handoff");
+        let lc = send_to_lightcraft(
+            &degrained.output_path,
+            Some("OpticFilm Slide 01"),
+            Some(3600),
+            Some("e6_slide"),
+            Some(&handoff.to_string_lossy()),
+        )?;
+        assert!(Path::new(&lc.staged_image_path).is_file());
+        assert!(Path::new(&lc.metadata_path).is_file());
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

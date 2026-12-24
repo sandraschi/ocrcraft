@@ -51,11 +51,13 @@ use crate::pdf::{
     SearchablePageInput, SearchablePdfReport,
 };
 use crate::photo::{
-    despeckle_photo, invert_negative, send_to_photocraft, split_bed_photos, BedSplitReport,
+    despeckle_photo, invert_negative, ir_clean_photo, reduce_grain_photo, restore_fading_photo,
+    send_to_lightcraft, send_to_photocraft, split_bed_photos, BedSplitReport,
     PhotoCraftHandoffReport, PhotoProcessReport,
 };
 use crate::scanner::{
-    capture_scan, interleave_duplex_pages, list_scanners, ScanCaptureReport, ScannerInventory,
+    capture_scan, interleave_duplex_pages, list_scanners, photocopy_scan, PhotocopyReport,
+    ScanCaptureReport, ScannerInventory,
 };
 use crate::wikicraft_bridge::{
     publish_to_wikicraft, search_wikicraft, WikiPublishReport, WikiSearchReport,
@@ -296,6 +298,49 @@ pub enum Command {
         #[serde(default)]
         film_mode: Option<String>,
     },
+    #[serde(rename = "lightcraft.send")]
+    LightCraftSend {
+        path: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        dpi: Option<u32>,
+        #[serde(default)]
+        film_mode: Option<String>,
+    },
+    #[serde(rename = "photo.ir_clean")]
+    PhotoIrClean {
+        path: String,
+        #[serde(default)]
+        ir_path: Option<String>,
+        #[serde(default = "default_strength_medium")]
+        strength: String,
+    },
+    #[serde(rename = "photo.restore_fading")]
+    PhotoRestoreFading {
+        path: String,
+        #[serde(default = "default_fading_strength")]
+        strength: f32,
+    },
+    #[serde(rename = "photo.reduce_grain")]
+    PhotoReduceGrain {
+        path: String,
+        #[serde(default = "default_strength_medium")]
+        strength: String,
+    },
+    #[serde(rename = "scan.photocopy")]
+    ScanPhotocopy {
+        #[serde(default)]
+        device_id: Option<String>,
+        #[serde(default = "default_scan_source")]
+        source: String,
+        #[serde(default = "default_scan_mode")]
+        mode: String,
+        #[serde(default)]
+        dpi: Option<u32>,
+        #[serde(default)]
+        duplex: bool,
+    },
     #[serde(rename = "batch.process_folder")]
     BatchProcessFolder {
         inbox_dir: String,
@@ -346,6 +391,14 @@ fn default_bg_tolerance() -> u8 {
 
 fn default_despeckle_radius() -> u32 {
     1
+}
+
+fn default_strength_medium() -> String {
+    "medium".to_string()
+}
+
+fn default_fading_strength() -> f32 {
+    0.8
 }
 
 fn default_scan_source() -> String {
@@ -409,6 +462,7 @@ pub enum CommandResult {
     },
     Scanners(ScannerInventory),
     ScanCapture(ScanCaptureReport),
+    Photocopy(PhotocopyReport),
     EsclCapabilities(EsclCapabilities),
     EsclCapture(EsclCaptureReport),
     InterleavedPages {
@@ -589,6 +643,36 @@ pub fn command_catalog() -> Vec<CommandSpec> {
             id: "photocraft.send".to_string(),
             description:
                 "Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "lightcraft.send".to_string(),
+            description:
+                "Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "photo.ir_clean".to_string(),
+            description:
+                "Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "photo.restore_fading".to_string(),
+            description:
+                "Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "photo.reduce_grain".to_string(),
+            description:
+                "Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "scan.photocopy".to_string(),
+            description:
+                "1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer"
                     .to_string(),
         },
         CommandSpec {
@@ -1170,6 +1254,46 @@ impl OcrCraftEngine {
                 film_mode.as_deref(),
                 None,
             )?)),
+            Command::LightCraftSend {
+                path,
+                label,
+                dpi,
+                film_mode,
+            } => Ok(CommandResult::PhotoCraftHandoff(send_to_lightcraft(
+                &path,
+                label.as_deref(),
+                dpi,
+                film_mode.as_deref(),
+                None,
+            )?)),
+            Command::PhotoIrClean {
+                path,
+                ir_path,
+                strength,
+            } => Ok(CommandResult::PhotoProcess(ir_clean_photo(
+                &path,
+                ir_path.as_deref(),
+                &strength,
+            )?)),
+            Command::PhotoRestoreFading { path, strength } => Ok(CommandResult::PhotoProcess(
+                restore_fading_photo(&path, strength)?,
+            )),
+            Command::PhotoReduceGrain { path, strength } => Ok(CommandResult::PhotoProcess(
+                reduce_grain_photo(&path, &strength)?,
+            )),
+            Command::ScanPhotocopy {
+                device_id,
+                source,
+                mode,
+                dpi,
+                duplex,
+            } => Ok(CommandResult::Photocopy(photocopy_scan(
+                device_id.as_deref(),
+                &source,
+                &mode,
+                dpi,
+                duplex,
+            )?)),
             Command::BatchProcessFolder {
                 inbox_dir,
                 output_dir,
@@ -1438,9 +1562,9 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_thirty_four_commands() {
+    fn command_catalog_has_all_thirty_nine_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 34);
+        assert_eq!(cat.len(), 39);
     }
 
     #[test]
