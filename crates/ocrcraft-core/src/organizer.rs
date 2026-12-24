@@ -124,71 +124,57 @@ fn contains_keyword_boundary(haystack: &str, keyword: &str) -> bool {
 pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
     let combined = format!("{title}\n{text}").to_lowercase();
 
-    let rules: &[(&str, &[&str])] = &[
+    // Each rule specifies (category, whole_word_keywords, german_compound_stems).
+    // Short/ambiguous tokens ("vat", "tax", "dear") require word boundaries, while
+    // German compound stems ("steuer", "rechnung", "vertrag") match inside compounds
+    // like "Einkommensteuerbescheid", "Stromrechnung", and "Mietvertrag".
+    let rules: &[(&str, &[&str], &[&str])] = &[
         (
             "tax",
-            &["finanzamt", "tax", "steuer", "vat", "ust-id", "w-2", "1099"],
+            &["tax", "vat", "ust-id", "w-2", "1099"],
+            &["finanzamt", "steuer"],
         ),
         (
             "invoice",
-            &[
-                "invoice",
-                "rechnung",
-                "iban",
-                "amount due",
-                "billing",
-                "zahlbar",
-            ],
+            &["invoice", "iban", "amount due", "billing", "zahlbar"],
+            &["rechnung"],
         ),
         (
             "receipt",
-            &[
-                "receipt",
-                "kassenbon",
-                "beleg",
-                "subtotal",
-                "cashier",
-                "mwst",
-            ],
+            &["receipt", "beleg", "subtotal", "cashier", "mwst"],
+            &["kassenbon", "quittung"],
         ),
         (
             "contract",
-            &[
-                "agreement",
-                "contract",
-                "vertrag",
-                "hereinafter",
-                "signature",
-                "party",
-            ],
+            &["agreement", "contract", "hereinafter", "signature", "party"],
+            &["vertrag"],
         ),
         (
             "book_page",
-            &["chapter", "kapitel", "table of contents", "isbn"],
+            &["chapter", "table of contents", "isbn"],
+            &["kapitel"],
         ),
         (
             "form",
-            &[
-                "application form",
-                "antrag",
-                "checkbox",
-                "signature of applicant",
-            ],
+            &["application form", "checkbox", "signature of applicant"],
+            &["antrag"],
         ),
         (
             "letter",
             &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
+            &[],
         ),
     ];
 
     let mut category = "general".to_string();
     let mut tags = Vec::new();
 
-    for &(cat, keywords) in rules {
-        if keywords
+    for &(cat, whole_words, compound_stems) in rules {
+        let matched = whole_words
             .iter()
             .any(|kw| contains_keyword_boundary(&combined, kw))
-        {
+            || compound_stems.iter().any(|stem| combined.contains(stem));
+        if matched {
             if category == "general" {
                 category = cat.to_string();
             }
@@ -355,6 +341,30 @@ mod tests {
             "'privater' must not match substring 'vat'"
         );
         assert_eq!(rep.category, "general");
+
+        let taxi = classify_document("Fahrt", "Taxi zum Flughafen Wien");
+        assert_ne!(taxi.category, "tax", "'Taxi' must not match 'tax'");
+        assert_eq!(taxi.category, "general");
+    }
+
+    #[test]
+    fn classifier_handles_german_compounds_without_false_positives() {
+        assert_eq!(
+            classify_document("Dokument", "Einkommensteuerbescheid 2025").category,
+            "tax"
+        );
+        assert_eq!(
+            classify_document("Dokument", "Ihre Steuernummer lautet 123-456").category,
+            "tax"
+        );
+        assert_eq!(
+            classify_document("Dokument", "Stromrechnung Dezember 2026").category,
+            "invoice"
+        );
+        assert_eq!(
+            classify_document("Dokument", "Mietvertrag Wohnung Wien").category,
+            "contract"
+        );
     }
 
     #[test]
