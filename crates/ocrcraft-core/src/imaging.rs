@@ -74,9 +74,11 @@ fn derived_path(src: &Path, suffix: &str) -> PathBuf {
 
 pub fn rotate_image(path_str: &str, degrees: u16) -> Result<RotateReport, CoreError> {
     let src = validate_path(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
-    let rotated = match degrees % 360 {
+    let norm_deg = degrees % 360;
+    let rotated = match norm_deg {
         90 => img.rotate90(),
         180 => img.rotate180(),
         270 => img.rotate270(),
@@ -87,10 +89,12 @@ pub fn rotate_image(path_str: &str, degrees: u16) -> Result<RotateReport, CoreEr
             )));
         }
     };
+    let out_dpi = match (src_dpi, norm_deg) {
+        (Some((dx, dy)), 90 | 270) => Some((dy, dx)),
+        (d, _) => d,
+    };
     let out = derived_path(&src, "rotated");
-    rotated
-        .save(&out)
-        .map_err(|e| CoreError::Processing(format!("failed to save rotated image: {e}")))?;
+    crate::pdf::save_png_preserving_dpi(&rotated, &out, out_dpi)?;
     let (w, h) = rotated.dimensions();
     Ok(RotateReport {
         source_path: src.to_string_lossy().into_owned(),
@@ -107,6 +111,7 @@ pub fn split_facing_pages(
     trim_margin_px: u32,
 ) -> Result<SplitSpreadReport, CoreError> {
     let src = validate_path(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
     let (w, h) = img.dimensions();
@@ -155,11 +160,8 @@ pub fn split_facing_pages(
     let left_path = derived_path(&src, "left");
     let right_path = derived_path(&src, "right");
 
-    left.save(&left_path)
-        .map_err(|e| CoreError::Processing(format!("failed saving left page: {e}")))?;
-    right
-        .save(&right_path)
-        .map_err(|e| CoreError::Processing(format!("failed saving right page: {e}")))?;
+    crate::pdf::save_png_preserving_dpi(&left, &left_path, src_dpi)?;
+    crate::pdf::save_png_preserving_dpi(&right, &right_path, src_dpi)?;
 
     Ok(SplitSpreadReport {
         source_path: src.to_string_lossy().into_owned(),
@@ -173,6 +175,7 @@ pub fn split_facing_pages(
 
 pub fn remove_gutter_shadow(path_str: &str, radius: u32) -> Result<CleanShadowReport, CoreError> {
     let src = validate_path(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
     let rgb = img.to_rgb8();
@@ -215,8 +218,7 @@ pub fn remove_gutter_shadow(path_str: &str, radius: u32) -> Result<CleanShadowRe
     }
 
     let out_path = derived_path(&src, "clean");
-    out.save(&out_path)
-        .map_err(|e| CoreError::Processing(format!("failed saving cleaned image: {e}")))?;
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(out), &out_path, src_dpi)?;
 
     Ok(CleanShadowReport {
         source_path: src.to_string_lossy().into_owned(),
@@ -321,5 +323,108 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn write_test_png_300dpi(path: &Path, img: &RgbImage) -> Result<(), CoreError> {
+        let mut raw = Vec::new();
+        let encoder = image::codecs::png::PngEncoder::new(&mut raw);
+        use image::ImageEncoder as _;
+        encoder
+            .write_image(
+                img.as_raw(),
+                img.width(),
+                img.height(),
+                image::ExtendedColorType::Rgb8,
+            )
+            .map_err(|e| CoreError::Processing(e.to_string()))?;
+        // Inject pHYs chunk (11811 px/m = 300 DPI) right after IHDR (byte 33)
+        let mut phys_data = Vec::with_capacity(9);
+        phys_data.extend_from_slice(&11_811u32.to_be_bytes());
+        phys_data.extend_from_slice(&11_811u32.to_be_bytes());
+        phys_data.push(1u8);
+        let mut chunk = Vec::with_capacity(21);
+        chunk.extend_from_slice(&9u32.to_be_bytes());
+        chunk.extend_from_slice(b"pHYs");
+        chunk.extend_from_slice(&phys_data);
+        let mut crc: u32 = 0xFFFF_FFFF;
+        for &b in &chunk[4..] {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if (crc & 1) != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        chunk.extend_from_slice(&(!crc).to_be_bytes());
+        let mut out = Vec::with_capacity(raw.len() + chunk.len());
+        out.extend_from_slice(&raw[..33]);
+        out.extend_from_slice(&chunk);
+        out.extend_from_slice(&raw[33..]);
+        std::fs::write(path, out).map_err(|e| CoreError::Processing(e.to_string()))
+    }
+
+    #[test]
+    fn edited_images_preserve_source_dpi_in_searchable_pdf() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_dpi_edit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+
+        let src_p = dir.join("a4_300dpi.png");
+        let mut img = RgbImage::from_pixel(300, 300, Rgb([245, 245, 245]));
+        for x in 148..152 {
+            for y in 0..300 {
+                img.put_pixel(x, y, Rgb([20, 20, 20]));
+            }
+        }
+        write_test_png_300dpi(&src_p, &img)?;
+
+        // 1. Rotate 90 -> still 300x300 @ 300 DPI -> PDF must be ~72x72 pt
+        let rot = rotate_image(&src_p.to_string_lossy(), 90)?;
+        let rot_pdf = crate::pdf::create_searchable_pdf(
+            &rot.output_path,
+            &dir.join("rot.pdf").to_string_lossy(),
+            &[],
+            "rot",
+        )?;
+        assert!(
+            (rot_pdf.width_pt - 72.0).abs() < 1.5 && (rot_pdf.height_pt - 72.0).abs() < 1.5,
+            "rotate lost DPI: got {}x{} pt",
+            rot_pdf.width_pt,
+            rot_pdf.height_pt
+        );
+
+        // 2. Shadow cleanup -> still 300x300 @ 300 DPI -> PDF must be ~72x72 pt
+        let clean = remove_gutter_shadow(&src_p.to_string_lossy(), 6)?;
+        let clean_pdf = crate::pdf::create_searchable_pdf(
+            &clean.output_path,
+            &dir.join("clean.pdf").to_string_lossy(),
+            &[],
+            "clean",
+        )?;
+        assert!(
+            (clean_pdf.width_pt - 72.0).abs() < 1.5 && (clean_pdf.height_pt - 72.0).abs() < 1.5,
+            "clean_shadow lost DPI: got {}x{} pt",
+            clean_pdf.width_pt,
+            clean_pdf.height_pt
+        );
+
+        // 3. Split spread -> height 300 @ 300 DPI -> PDF height must be ~72 pt
+        let split = split_facing_pages(&src_p.to_string_lossy(), 0.2, 2)?;
+        let left_pdf = crate::pdf::create_searchable_pdf(
+            &split.left_path,
+            &dir.join("left.pdf").to_string_lossy(),
+            &[],
+            "left",
+        )?;
+        assert!(
+            (left_pdf.height_pt - 72.0).abs() < 1.5,
+            "split_spread lost DPI: got height {} pt",
+            left_pdf.height_pt
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

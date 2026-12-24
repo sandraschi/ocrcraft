@@ -64,7 +64,7 @@ fn check_safe_path(raw: &str) -> Result<PathBuf, CoreError> {
     Ok(PathBuf::from(trimmed))
 }
 
-fn read_image_dpi(raw: &[u8]) -> Option<(f32, f32)> {
+pub(crate) fn read_image_dpi(raw: &[u8]) -> Option<(f32, f32)> {
     // PNG signature + pHYs chunk (pixels per meter when unit == 1).
     if raw.len() >= 8 && &raw[..8] == b"\x89PNG\r\n\x1a\n" {
         let mut pos = 8usize;
@@ -156,7 +156,149 @@ fn read_image_dpi(raw: &[u8]) -> Option<(f32, f32)> {
         }
     }
 
+    // TIFF header (II 42 = little-endian, MM 42 = big-endian) IFD0 tags 282/283/296.
+    if raw.len() >= 8 {
+        let is_le = &raw[..4] == b"II\x2A\x00";
+        let is_be = &raw[..4] == b"MM\x00\x2A";
+        if is_le || is_be {
+            let r_u16 = |off: usize| -> Option<u16> {
+                let b = raw.get(off..off + 2)?;
+                Some(if is_le {
+                    u16::from_le_bytes([b[0], b[1]])
+                } else {
+                    u16::from_be_bytes([b[0], b[1]])
+                })
+            };
+            let r_u32 = |off: usize| -> Option<u32> {
+                let b = raw.get(off..off + 4)?;
+                Some(if is_le {
+                    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+                } else {
+                    u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+                })
+            };
+            let r_rat = |off: usize| -> Option<f32> {
+                let num = r_u32(off)?;
+                let den = r_u32(off + 4)?;
+                if den == 0 {
+                    None
+                } else {
+                    Some(num as f32 / den as f32)
+                }
+            };
+            if let Some(ifd_off) = r_u32(4).map(|v| v as usize) {
+                if let Some(count) = r_u16(ifd_off).map(usize::from) {
+                    let mut x_res: Option<f32> = None;
+                    let mut y_res: Option<f32> = None;
+                    let mut unit: u16 = 2; // TIFF default: inch
+                    for i in 0..count {
+                        let e_off = ifd_off + 2 + i * 12;
+                        let Some(tag) = r_u16(e_off) else { break };
+                        let Some(typ) = r_u16(e_off + 2) else { break };
+                        match tag {
+                            282 if typ == 5 => {
+                                if let Some(val_off) = r_u32(e_off + 8) {
+                                    x_res = r_rat(val_off as usize);
+                                }
+                            }
+                            283 if typ == 5 => {
+                                if let Some(val_off) = r_u32(e_off + 8) {
+                                    y_res = r_rat(val_off as usize);
+                                }
+                            }
+                            296 if typ == 3 => {
+                                if let Some(u) = r_u16(e_off + 8) {
+                                    unit = u;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let (Some(xr), Some(yr)) = (x_res, y_res) {
+                        let mult = match unit {
+                            2 => 1.0_f32,
+                            3 => 2.54_f32,
+                            _ => 0.0_f32,
+                        };
+                        let dx = xr * mult;
+                        let dy = yr * mult;
+                        if (10.0..=2400.0).contains(&dx) && (10.0..=2400.0).contains(&dy) {
+                            return Some((dx, dy));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     None
+}
+
+pub(crate) fn read_file_dpi(path: &std::path::Path) -> Option<(f32, f32)> {
+    let raw = std::fs::read(path).ok()?;
+    read_image_dpi(&raw)
+}
+
+fn png_crc32(bytes: &[u8]) -> u32 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if (crc & 1) != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+pub(crate) fn save_png_preserving_dpi(
+    img: &image::DynamicImage,
+    out_path: &std::path::Path,
+    dpi: Option<(f32, f32)>,
+) -> Result<(), CoreError> {
+    let rgba = img.to_rgba8();
+    let mut raw = Vec::new();
+    let encoder = image::codecs::png::PngEncoder::new(&mut raw);
+    use image::ImageEncoder as _;
+    encoder
+        .write_image(
+            rgba.as_raw(),
+            rgba.width(),
+            rgba.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| CoreError::Processing(format!("png encode failed: {e}")))?;
+
+    if let Some((dx, dy)) = dpi {
+        if (10.0..=2400.0).contains(&dx)
+            && (10.0..=2400.0).contains(&dy)
+            && raw.len() > 33
+            && &raw[..8] == b"\x89PNG\r\n\x1a\n"
+        {
+            let ppux = (dx / 0.0254).round().clamp(1.0, u32::MAX as f32) as u32;
+            let ppuy = (dy / 0.0254).round().clamp(1.0, u32::MAX as f32) as u32;
+            let mut chunk = Vec::with_capacity(21);
+            chunk.extend_from_slice(&9u32.to_be_bytes());
+            chunk.extend_from_slice(b"pHYs");
+            chunk.extend_from_slice(&ppux.to_be_bytes());
+            chunk.extend_from_slice(&ppuy.to_be_bytes());
+            chunk.push(1u8); // unit = meters
+            let crc = png_crc32(&chunk[4..]);
+            chunk.extend_from_slice(&crc.to_be_bytes());
+
+            let mut with_phys = Vec::with_capacity(raw.len() + chunk.len());
+            with_phys.extend_from_slice(&raw[..33]);
+            with_phys.extend_from_slice(&chunk);
+            with_phys.extend_from_slice(&raw[33..]);
+            raw = with_phys;
+        }
+    }
+
+    std::fs::write(out_path, raw)
+        .map_err(|e| CoreError::Processing(format!("failed saving png: {e}")))
 }
 
 fn encode_utf16be_hex(ch: char) -> String {
@@ -640,8 +782,11 @@ pub fn rasterize_pdf_pages(
         let img = image::RgbaImage::from_raw(w, h, rgba_bytes)
             .ok_or_else(|| CoreError::Processing("hayro pixmap dimension mismatch".to_string()))?;
         let out_png = out_dir.join(format!("page_{:04}.png", idx + 1));
-        img.save(&out_png)
-            .map_err(|e| CoreError::Processing(format!("failed saving rasterized page: {e}")))?;
+        save_png_preserving_dpi(
+            &image::DynamicImage::ImageRgba8(img),
+            &out_png,
+            Some((dpi, dpi)),
+        )?;
         rendered.push(out_png);
     }
     Ok(rendered)

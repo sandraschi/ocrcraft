@@ -99,6 +99,7 @@ pub fn invert_negative(
     gamma: f32,
 ) -> Result<PhotoProcessReport, CoreError> {
     let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open negative image: {e}")))?;
     let rgb = img.to_rgb8();
@@ -168,8 +169,7 @@ pub fn invert_negative(
         .unwrap_or("negative");
     let suffix = if is_bw { "positive_bw" } else { "positive_c41" };
     let out_path = allocate_unique_output(parent, stem, suffix, "png");
-    out.save(&out_path)
-        .map_err(|e| CoreError::Processing(format!("failed saving inverted photo: {e}")))?;
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(out), &out_path, src_dpi)?;
 
     Ok(PhotoProcessReport {
         operation: "invert_negative".to_string(),
@@ -224,6 +224,7 @@ pub fn split_bed_photos(
     bg_tolerance: u8,
 ) -> Result<BedSplitReport, CoreError> {
     let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let full = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open flatbed scan: {e}")))?;
     let (full_w, full_h) = full.dimensions();
@@ -324,9 +325,7 @@ pub fn split_bed_photos(
         let cropped = full.crop_imm(x0, y0, cw, ch);
         let suffix = format!("photo_{:02}", idx + 1);
         let out_path = allocate_unique_output(parent, stem, &suffix, "png");
-        cropped
-            .save(&out_path)
-            .map_err(|e| CoreError::Processing(format!("failed saving photo crop: {e}")))?;
+        crate::pdf::save_png_preserving_dpi(&cropped, &out_path, src_dpi)?;
         crops.push(BedPhotoCrop {
             index: idx + 1,
             bbox: [x0, y0, x1, y1],
@@ -346,6 +345,7 @@ pub fn split_bed_photos(
 /// Apply a per-channel median despeckle filter to reduce dust and scratch spots on archival scans.
 pub fn despeckle_photo(path_str: &str, radius: u32) -> Result<PhotoProcessReport, CoreError> {
     let src = check_safe_input(path_str)?;
+    let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?;
     let rgb = img.to_rgb8();
@@ -382,8 +382,7 @@ pub fn despeckle_photo(path_str: &str, radius: u32) -> Result<PhotoProcessReport
     let parent = src.parent().unwrap_or_else(|| Path::new("."));
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("photo");
     let out_path = allocate_unique_output(parent, stem, "despeckled", "png");
-    out.save(&out_path)
-        .map_err(|e| CoreError::Processing(format!("failed saving despeckled photo: {e}")))?;
+    crate::pdf::save_png_preserving_dpi(&image::DynamicImage::ImageRgb8(out), &out_path, src_dpi)?;
 
     Ok(PhotoProcessReport {
         operation: "despeckle".to_string(),
