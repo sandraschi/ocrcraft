@@ -43,6 +43,10 @@
 @id	ui.action.export_epub	Export EPUB
 @id	ui.action.auto_organize	Auto-Organize
 @id	ui.action.send_wikicraft	Send to WikiCraft
+@id	ui.action.invert_negative	Invert Negative
+@id	ui.action.split_bed	Split Bed Photos
+@id	ui.action.despeckle	Despeckle
+@id	ui.action.send_photocraft	Open in PhotoCraft
 @id	ui.action.search	Search
 @id	ui.action.compare	Compare Documents
 @id	ui.action.close	Close
@@ -73,3 +77,7 @@
 @id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
 @id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
 @id	wikicraft.search	Search related pages in a running WikiCraft instance
+@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
+@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
+@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
+@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft

@@ -16,6 +16,7 @@ pub mod ocr_http;
 pub mod ocr_winrt;
 pub mod organizer;
 pub mod pdf;
+pub mod photo;
 pub mod scanner;
 pub mod wikicraft_bridge;
 
@@ -41,6 +42,10 @@ use crate::organizer::{
 use crate::pdf::{
     create_searchable_pdf, inspect_pdf, rasterize_pdf_pages, transform_pdf, PdfInspectReport,
     PdfPageOp, PdfTransformReport, SearchablePdfReport,
+};
+use crate::photo::{
+    despeckle_photo, invert_negative, send_to_photocraft, split_bed_photos, BedSplitReport,
+    PhotoCraftHandoffReport, PhotoProcessReport,
 };
 use crate::scanner::{capture_scan, list_scanners, ScanCaptureReport, ScannerInventory};
 use crate::wikicraft_bridge::{
@@ -122,6 +127,10 @@ pub enum Command {
         source: String,
         #[serde(default)]
         output_dir: Option<String>,
+        #[serde(default = "default_scan_mode")]
+        mode: String,
+        #[serde(default)]
+        dpi: Option<u32>,
     },
     #[serde(rename = "image.rotate")]
     ImageRotate { path: String, degrees: u16 },
@@ -208,6 +217,62 @@ pub enum Command {
     },
     #[serde(rename = "wikicraft.search")]
     WikiCraftSearch { query: String },
+    #[serde(rename = "photo.invert_negative")]
+    PhotoInvertNegative {
+        path: String,
+        #[serde(default = "default_negative_mode")]
+        color_mode: String,
+        #[serde(default = "default_gamma")]
+        gamma: f32,
+    },
+    #[serde(rename = "photo.split_bed")]
+    PhotoSplitBed {
+        path: String,
+        #[serde(default = "default_min_area_ratio")]
+        min_area_ratio: f32,
+        #[serde(default = "default_bg_tolerance")]
+        bg_tolerance: u8,
+    },
+    #[serde(rename = "photo.despeckle")]
+    PhotoDespeckle {
+        path: String,
+        #[serde(default = "default_despeckle_radius")]
+        radius: u32,
+    },
+    #[serde(rename = "photocraft.send")]
+    PhotoCraftSend {
+        path: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        dpi: Option<u32>,
+        #[serde(default)]
+        film_mode: Option<String>,
+    },
+}
+
+fn default_scan_mode() -> String {
+    "document".to_string()
+}
+
+fn default_negative_mode() -> String {
+    "c41".to_string()
+}
+
+fn default_gamma() -> f32 {
+    1.0
+}
+
+fn default_min_area_ratio() -> f32 {
+    0.03
+}
+
+fn default_bg_tolerance() -> u8 {
+    24
+}
+
+fn default_despeckle_radius() -> u32 {
+    1
 }
 
 fn default_scan_source() -> String {
@@ -283,6 +348,9 @@ pub enum CommandResult {
     Organized(FileOrganizeReport),
     WikiPublish(WikiPublishReport),
     WikiSearch(WikiSearchReport),
+    PhotoProcess(PhotoProcessReport),
+    BedSplit(BedSplitReport),
+    PhotoCraftHandoff(PhotoCraftHandoffReport),
 }
 
 pub fn command_catalog() -> Vec<CommandSpec> {
@@ -391,6 +459,28 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         CommandSpec {
             id: "wikicraft.search".to_string(),
             description: "Search related pages in a running WikiCraft instance".to_string(),
+        },
+        CommandSpec {
+            id: "photo.invert_negative".to_string(),
+            description: "Invert a scanned C-41 color or B&W film negative into a positive image"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "photo.split_bed".to_string(),
+            description:
+                "Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "photo.despeckle".to_string(),
+            description: "Apply a median dust and scratch cleanup pass to a scanned photo or slide"
+                .to_string(),
+        },
+        CommandSpec {
+            id: "photocraft.send".to_string(),
+            description:
+                "Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft"
+                    .to_string(),
         },
     ]
 }
@@ -702,10 +792,14 @@ impl OcrCraftEngine {
                 device_id,
                 source,
                 output_dir,
+                mode,
+                dpi,
             } => Ok(CommandResult::ScanCapture(capture_scan(
                 device_id.as_deref(),
                 &source,
                 output_dir.as_deref(),
+                &mode,
+                dpi,
             )?)),
             Command::ImageRotate { path, degrees } => {
                 Ok(CommandResult::Rotate(rotate_image(&path, degrees)?))
@@ -839,6 +933,39 @@ impl OcrCraftEngine {
             Command::WikiCraftSearch { query } => {
                 Ok(CommandResult::WikiSearch(search_wikicraft(&query)?))
             }
+            Command::PhotoInvertNegative {
+                path,
+                color_mode,
+                gamma,
+            } => Ok(CommandResult::PhotoProcess(invert_negative(
+                &path,
+                &color_mode,
+                gamma,
+            )?)),
+            Command::PhotoSplitBed {
+                path,
+                min_area_ratio,
+                bg_tolerance,
+            } => Ok(CommandResult::BedSplit(split_bed_photos(
+                &path,
+                min_area_ratio,
+                bg_tolerance,
+            )?)),
+            Command::PhotoDespeckle { path, radius } => {
+                Ok(CommandResult::PhotoProcess(despeckle_photo(&path, radius)?))
+            }
+            Command::PhotoCraftSend {
+                path,
+                label,
+                dpi,
+                film_mode,
+            } => Ok(CommandResult::PhotoCraftHandoff(send_to_photocraft(
+                &path,
+                label.as_deref(),
+                dpi,
+                film_mode.as_deref(),
+                None,
+            )?)),
         }
     }
 }
@@ -1086,9 +1213,9 @@ mod tests {
     }
 
     #[test]
-    fn command_catalog_has_all_twenty_four_commands() {
+    fn command_catalog_has_all_twenty_eight_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 24);
+        assert_eq!(cat.len(), 28);
     }
 
     #[test]

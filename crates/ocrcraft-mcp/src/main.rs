@@ -119,8 +119,10 @@ fn tool_input_schema(id: &str) -> Value {
             "type": "object",
             "properties": {
                 "device_id": { "type": "string" },
-                "source": { "type": "string", "default": "default" },
-                "output_dir": { "type": "string" }
+                "source": { "type": "string", "default": "default", "description": "flatbed, feeder, transparency, auto, or default" },
+                "output_dir": { "type": "string" },
+                "mode": { "type": "string", "default": "document", "description": "document, photo, slide, negative_color, or negative_bw" },
+                "dpi": { "type": "integer", "description": "Desired DPI (e.g. 300, 600, 1200, 2400)" }
             },
             "additionalProperties": false
         }),
@@ -270,6 +272,46 @@ fn tool_input_schema(id: &str) -> Value {
                 "tags": { "type": "array", "items": { "type": "string" }, "default": [] }
             },
             "required": ["title", "ocr_text"],
+            "additionalProperties": false
+        }),
+        "photo.invert_negative" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "color_mode": { "type": "string", "default": "c41", "description": "c41 (color negative) or bw (monochrome negative)" },
+                "gamma": { "type": "number", "default": 1.0 }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photo.split_bed" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "min_area_ratio": { "type": "number", "default": 0.03 },
+                "bg_tolerance": { "type": "integer", "default": 24 }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photo.despeckle" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "radius": { "type": "integer", "default": 1 }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "photocraft.send" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "label": { "type": "string" },
+                "dpi": { "type": "integer" },
+                "film_mode": { "type": "string" }
+            },
+            "required": ["path"],
             "additionalProperties": false
         }),
         _ => json!({

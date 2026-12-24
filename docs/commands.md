@@ -30,3 +30,7 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `organize.file` | File a scanned document and Markdown sidecar into a category/year archive |
 | `wikicraft.publish` | Publish an OCR document with wiki-links directly into WikiCraft |
 | `wikicraft.search` | Search related pages in a running WikiCraft instance |
+| `photo.invert_negative` | Invert a scanned C-41 color or B&W film negative into a positive image |
+| `photo.split_bed` | Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan |
+| `photo.despeckle` | Apply a median dust and scratch cleanup pass to a scanned photo or slide |
+| `photocraft.send` | Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft |

@@ -30,6 +30,8 @@ pub struct ScannerInventory {
 pub struct ScanCaptureReport {
     pub device_id: String,
     pub source: String,
+    pub mode: String,
+    pub dpi: Option<u32>,
     pub output_dir: String,
     pub files: Vec<String>,
 }
@@ -39,6 +41,8 @@ pub fn capture_scan(
     device_id: Option<&str>,
     source: &str,
     output_dir: Option<&str>,
+    mode: &str,
+    dpi: Option<u32>,
 ) -> Result<ScanCaptureReport, CoreError> {
     use std::path::PathBuf;
 
@@ -101,11 +105,32 @@ pub fn capture_scan(
         })?;
 
     let scan_source = match source.to_lowercase().as_str() {
-        "flatbed" => ImageScannerScanSource::Flatbed,
+        "flatbed" | "transparency" | "film" | "slide" => ImageScannerScanSource::Flatbed,
         "feeder" | "adf" => ImageScannerScanSource::Feeder,
         "auto" => ImageScannerScanSource::AutoConfigured,
         _ => ImageScannerScanSource::Default,
     };
+
+    let target_dpi = dpi.or(match mode.to_lowercase().as_str() {
+        "photo" => Some(600),
+        "slide" | "negative_color" | "negative_bw" => Some(2400),
+        _ => None,
+    });
+    if let Ok(cfg) = scanner.FlatbedConfiguration() {
+        if let Some(d) = target_dpi {
+            let res = windows::Devices::Scanners::ImageScannerResolution {
+                DpiX: d as f32,
+                DpiY: d as f32,
+            };
+            let _ = cfg.SetDesiredResolution(res);
+        }
+        let mode_low = mode.to_lowercase();
+        if matches!(mode_low.as_str(), "photo" | "slide" | "negative_color") {
+            let _ = cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Color);
+        } else if mode_low == "negative_bw" {
+            let _ = cfg.SetColorMode(windows::Devices::Scanners::ImageScannerColorMode::Grayscale);
+        }
+    }
 
     let scan_res = scanner
         .ScanFilesToFolderAsync(scan_source, &folder)
@@ -118,7 +143,20 @@ pub fn capture_scan(
         for i in 0..count {
             if let Ok(f) = scanned.GetAt(i) {
                 if let Ok(p) = f.Path() {
-                    files.push(p.to_string_lossy());
+                    let path_s = p.to_string_lossy();
+                    let mode_low = mode.to_lowercase();
+                    if mode_low == "negative_color" {
+                        if let Ok(inv) = crate::photo::invert_negative(&path_s, "c41", 1.0) {
+                            files.push(inv.output_path);
+                            continue;
+                        }
+                    } else if mode_low == "negative_bw" {
+                        if let Ok(inv) = crate::photo::invert_negative(&path_s, "bw", 1.0) {
+                            files.push(inv.output_path);
+                            continue;
+                        }
+                    }
+                    files.push(path_s);
                 }
             }
         }
@@ -127,6 +165,8 @@ pub fn capture_scan(
     Ok(ScanCaptureReport {
         device_id: chosen_id,
         source: source.to_string(),
+        mode: mode.to_string(),
+        dpi: target_dpi,
         output_dir: clean_dir,
         files,
     })
@@ -137,6 +177,8 @@ pub fn capture_scan(
     _device_id: Option<&str>,
     _source: &str,
     _output_dir: Option<&str>,
+    _mode: &str,
+    _dpi: Option<u32>,
 ) -> Result<ScanCaptureReport, CoreError> {
     Err(CoreError::NotImplemented(
         "scan.capture via ImageScanner is Windows-only; eSCL/SANE capture lands in a future release".to_string(),

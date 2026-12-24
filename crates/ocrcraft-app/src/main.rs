@@ -247,6 +247,8 @@ impl OcrCraftApp {
             device_id: None,
             source: "default".to_string(),
             output_dir: None,
+            mode: "document".to_string(),
+            dpi: None,
         }) {
             Ok(CommandResult::ScanCapture(rep)) => {
                 for f in &rep.files {
@@ -706,16 +708,95 @@ impl eframe::App for OcrCraftApp {
                             {
                                 let txt = self.pages[self.active_page_idx].ocr_text.clone();
                                 match self.engine.dispatch(Command::WikiCraftPublish {
-                                    title: page_title,
+                                    title: page_title.clone(),
                                     ocr_text: txt,
                                     slug: None,
-                                    source_path: Some(page_path),
+                                    source_path: Some(page_path.clone()),
                                     tags: Vec::new(),
                                 }) {
                                     Ok(CommandResult::WikiPublish(rep)) => {
                                         self.last_status = format!(
                                             "WikiCraft [{}] ({}) -> {}",
                                             rep.slug, rep.delivered_via, rep.export_path
+                                        );
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.invert_negative"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::PhotoInvertNegative {
+                                    path: page_path.clone(),
+                                    color_mode: "c41".to_string(),
+                                    gamma: 1.0,
+                                }) {
+                                    Ok(CommandResult::PhotoProcess(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.last_status =
+                                            format!("Inverted negative -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui.button(self.catalog.tr("ui.action.split_bed")).clicked() {
+                                match self.engine.dispatch(Command::PhotoSplitBed {
+                                    path: page_path.clone(),
+                                    min_area_ratio: 0.03,
+                                    bg_tolerance: 24,
+                                }) {
+                                    Ok(CommandResult::BedSplit(rep)) => {
+                                        let count = rep.crops.len();
+                                        for crop in &rep.crops {
+                                            self.add_page_from_path(
+                                                &ctx,
+                                                PathBuf::from(&crop.output_path),
+                                            );
+                                        }
+                                        self.last_status =
+                                            format!("Split {count} photo(s) from flatbed");
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui.button(self.catalog.tr("ui.action.despeckle")).clicked() {
+                                match self.engine.dispatch(Command::PhotoDespeckle {
+                                    path: page_path.clone(),
+                                    radius: 1,
+                                }) {
+                                    Ok(CommandResult::PhotoProcess(rep)) => {
+                                        self.add_page_from_path(
+                                            &ctx,
+                                            PathBuf::from(&rep.output_path),
+                                        );
+                                        self.last_status =
+                                            format!("Despeckled -> {}", rep.output_path);
+                                    }
+                                    Err(err) => self.last_status = err.to_string(),
+                                    Ok(_) => {}
+                                }
+                            }
+                            if ui
+                                .button(self.catalog.tr("ui.action.send_photocraft"))
+                                .clicked()
+                            {
+                                match self.engine.dispatch(Command::PhotoCraftSend {
+                                    path: page_path,
+                                    label: Some(page_title),
+                                    dpi: None,
+                                    film_mode: None,
+                                }) {
+                                    Ok(CommandResult::PhotoCraftHandoff(rep)) => {
+                                        self.last_status = format!(
+                                            "PhotoCraft ({}) -> {}",
+                                            rep.delivered_via, rep.staged_image_path
                                         );
                                     }
                                     Err(err) => self.last_status = err.to_string(),
