@@ -388,6 +388,24 @@ pub struct OcrCraftEngine {
     corpus: CorpusStore,
 }
 
+fn resolve_auto_engine(
+    winrt_available: bool,
+    has_mistral: bool,
+    has_deepseek: bool,
+) -> Result<&'static str, CoreError> {
+    if winrt_available {
+        Ok("winrt")
+    } else if has_mistral {
+        Ok("mistral-ocr")
+    } else if has_deepseek {
+        Ok("deepseek-api")
+    } else {
+        Err(CoreError::NotImplemented(
+            "no real OCR engine is available for 'auto'; enable Windows WinRT OCR or configure MISTRAL_API_KEY / DEEPSEEK_API_KEY / ollama-vlm".to_string(),
+        ))
+    }
+}
+
 impl OcrCraftEngine {
     pub fn new() -> Result<Self, CoreError> {
         Ok(Self {
@@ -473,12 +491,15 @@ impl OcrCraftEngine {
                         "path must be non-empty and must not contain '..'".to_string(),
                     ));
                 }
+                if !Path::new(trimmed).is_file() {
+                    return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
+                }
                 let resolved = if engine == "auto" {
-                    if is_winrt_ocr_available() {
-                        "winrt"
-                    } else {
-                        "demo"
-                    }
+                    resolve_auto_engine(
+                        is_winrt_ocr_available(),
+                        has_mistral_key(),
+                        has_deepseek_key(),
+                    )?
                 } else {
                     engine.as_str()
                 };
@@ -754,21 +775,27 @@ mod tests {
         });
         assert!(matches!(bad, Err(CoreError::InvalidParameter(_))));
 
+        let tmp = std::env::temp_dir().join(format!("ocrcraft_unimpl_{}.png", std::process::id()));
+        let _ = std::fs::write(&tmp, b"stub");
         let unimpl = eng.dispatch(Command::OcrProcess {
-            path: "invoice.png".to_string(),
+            path: tmp.to_string_lossy().into_owned(),
             engine: "onnx-indra".to_string(),
         });
+        let _ = std::fs::remove_file(&tmp);
         assert!(matches!(unimpl, Err(CoreError::NotImplemented(_))));
         Ok(())
     }
 
     #[test]
     fn ocr_process_demo_oracle_is_deterministic() -> Result<(), CoreError> {
+        let tmp = std::env::temp_dir().join(format!("ocrcraft_demo_{}.png", std::process::id()));
+        let _ = std::fs::write(&tmp, b"stub");
         let mut eng = OcrCraftEngine::new()?;
         let res = eng.dispatch(Command::OcrProcess {
-            path: "scan_001.png".to_string(),
+            path: tmp.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
         })?;
+        let _ = std::fs::remove_file(&tmp);
         if let CommandResult::Ocr {
             text,
             deterministic_demo,
@@ -776,7 +803,7 @@ mod tests {
         } = res
         {
             assert!(deterministic_demo);
-            assert!(text.contains("scan_001.png"));
+            assert!(text.contains("ocrcraft_demo_"));
         }
         Ok(())
     }
@@ -870,6 +897,28 @@ mod tests {
             }),
             Err(CoreError::NotFound(_))
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn auto_engine_never_falls_back_to_demo() {
+        let err = resolve_auto_engine(false, false, false);
+        assert!(matches!(err, Err(CoreError::NotImplemented(_))));
+        assert_eq!(resolve_auto_engine(true, false, false).ok(), Some("winrt"));
+        assert_eq!(
+            resolve_auto_engine(false, true, false).ok(),
+            Some("mistral-ocr")
+        );
+    }
+
+    #[test]
+    fn ocr_process_rejects_missing_file_even_for_demo() -> Result<(), CoreError> {
+        let mut eng = OcrCraftEngine::new()?;
+        let res = eng.dispatch(Command::OcrProcess {
+            path: "definitely_does_not_exist_99999.png".to_string(),
+            engine: "demo".to_string(),
+        });
+        assert!(matches!(res, Err(CoreError::NotFound(_))));
         Ok(())
     }
 
