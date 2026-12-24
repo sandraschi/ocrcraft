@@ -1,13 +1,17 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::PathBuf;
 
 use image::GenericImageView;
 use lopdf::content::{Content, Operation};
-use lopdf::{dictionary, Document, Object, Stream};
+use lopdf::{dictionary, Document, Object, ObjectId, Stream, StringFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::ocr_winrt::OcrWordBox;
 use crate::CoreError;
+
+/// Fallback DPI when an image carries neither PNG pHYs nor JPEG JFIF density metadata.
+pub const DEFAULT_FALLBACK_DPI: f32 = 150.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfPageSummary {
@@ -59,16 +63,219 @@ fn check_safe_path(raw: &str) -> Result<PathBuf, CoreError> {
     Ok(PathBuf::from(trimmed))
 }
 
-fn pdf_escape_ascii(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| {
-            if c.is_ascii() && !c.is_ascii_control() {
-                c as u8
-            } else {
-                b' '
+fn read_image_dpi(raw: &[u8]) -> Option<(f32, f32)> {
+    // PNG signature + pHYs chunk (pixels per meter when unit == 1).
+    if raw.len() >= 8 && &raw[..8] == b"\x89PNG\r\n\x1a\n" {
+        let mut pos = 8usize;
+        while pos + 12 <= raw.len() {
+            let chunk_len =
+                u32::from_be_bytes([raw[pos], raw[pos + 1], raw[pos + 2], raw[pos + 3]]) as usize;
+            let chunk_type = &raw[pos + 4..pos + 8];
+            let data_start = pos + 8;
+            let data_end = data_start.saturating_add(chunk_len);
+            if data_end + 4 > raw.len() {
+                break;
             }
-        })
-        .collect()
+            if chunk_type == b"pHYs" && chunk_len == 9 {
+                let ppux = u32::from_be_bytes([
+                    raw[data_start],
+                    raw[data_start + 1],
+                    raw[data_start + 2],
+                    raw[data_start + 3],
+                ]);
+                let ppuy = u32::from_be_bytes([
+                    raw[data_start + 4],
+                    raw[data_start + 5],
+                    raw[data_start + 6],
+                    raw[data_start + 7],
+                ]);
+                let unit = raw[data_start + 8];
+                if unit == 1 && ppux > 0 && ppuy > 0 {
+                    let dpi_x = ppux as f32 * 0.0254;
+                    let dpi_y = ppuy as f32 * 0.0254;
+                    if (10.0..=2400.0).contains(&dpi_x) && (10.0..=2400.0).contains(&dpi_y) {
+                        return Some((dpi_x, dpi_y));
+                    }
+                }
+                break;
+            }
+            if chunk_type == b"IEND" {
+                break;
+            }
+            pos = data_end + 4;
+        }
+        return None;
+    }
+
+    // JPEG SOI + JFIF APP0 density header.
+    if raw.len() >= 4 && raw[0] == 0xFF && raw[1] == 0xD8 {
+        let mut pos = 2usize;
+        while pos + 4 <= raw.len() {
+            if raw[pos] != 0xFF {
+                break;
+            }
+            while pos < raw.len() && raw[pos] == 0xFF {
+                pos += 1;
+            }
+            if pos >= raw.len() {
+                break;
+            }
+            let marker = raw[pos];
+            pos += 1;
+            if marker == 0xD9 || marker == 0xDA {
+                break;
+            }
+            if pos + 2 > raw.len() {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([raw[pos], raw[pos + 1]]) as usize;
+            if seg_len < 2 || pos + seg_len > raw.len() {
+                break;
+            }
+            let seg = &raw[pos + 2..pos + seg_len];
+            if marker == 0xE0 && seg.len() >= 12 && &seg[..5] == b"JFIF\0" {
+                let units = seg[7];
+                let x_den = u16::from_be_bytes([seg[8], seg[9]]);
+                let y_den = u16::from_be_bytes([seg[10], seg[11]]);
+                if x_den > 0 && y_den > 0 {
+                    let dpi = match units {
+                        1 => Some((f32::from(x_den), f32::from(y_den))),
+                        2 => Some((f32::from(x_den) * 2.54, f32::from(y_den) * 2.54)),
+                        _ => None,
+                    };
+                    if let Some((dx, dy)) = dpi {
+                        if (10.0..=2400.0).contains(&dx) && (10.0..=2400.0).contains(&dy) {
+                            return Some((dx, dy));
+                        }
+                    }
+                }
+                break;
+            }
+            pos += seg_len;
+        }
+    }
+
+    None
+}
+
+fn encode_utf16be_hex(ch: char) -> String {
+    let mut buf = [0u16; 2];
+    let units = ch.encode_utf16(&mut buf);
+    let mut out = String::with_capacity(units.len() * 4);
+    for unit in units {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{unit:04X}");
+    }
+    out
+}
+
+fn build_unicode_type0_font(
+    doc: &mut Document,
+    chars: &BTreeSet<char>,
+) -> (ObjectId, BTreeMap<char, u16>) {
+    let mut char_map = BTreeMap::new();
+    let all_chars: Vec<char> = chars.iter().copied().collect();
+
+    if all_chars.is_empty() {
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        return (font_id, char_map);
+    }
+
+    let mut cmap_entries: Vec<(u16, String)> = Vec::with_capacity(all_chars.len());
+    for (idx, &ch) in all_chars.iter().take(65_534).enumerate() {
+        let code = (idx + 1) as u16;
+        char_map.insert(ch, code);
+        cmap_entries.push((code, encode_utf16be_hex(ch)));
+    }
+
+    let mut cmap = String::from(
+        "/CIDInit /ProcSet findresource begin\n\
+         12 dict begin\n\
+         begincmap\n\
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+         /CMapName /Adobe-Identity-UCS def\n\
+         /CMapType 2 def\n\
+         1 begincodespacerange\n\
+         <0000> <FFFF>\n\
+         endcodespacerange\n",
+    );
+    for block in cmap_entries.chunks(100) {
+        use std::fmt::Write as _;
+        let _ = writeln!(cmap, "{} beginbfchar", block.len());
+        for (code, hex) in block {
+            let _ = writeln!(cmap, "<{code:04X}> <{hex}>");
+        }
+        cmap.push_str("endbfchar\n");
+    }
+    cmap.push_str(
+        "endcmap\n\
+         CMapName currentdict /CMap defineresource pop\n\
+         end\n\
+         end\n",
+    );
+
+    let to_unicode_id = doc.add_object(Stream::new(dictionary! {}, cmap.into_bytes()));
+    let descriptor_id = doc.add_object(dictionary! {
+        "Type" => "FontDescriptor",
+        "FontName" => "OCRCraftInvisible",
+        "Flags" => 4,
+        "FontBBox" => vec![0.into(), (-200).into(), 1000.into(), 800.into()],
+        "ItalicAngle" => 0,
+        "Ascent" => 800,
+        "Descent" => -200,
+        "CapHeight" => 700,
+        "StemV" => 80,
+    });
+    let descendant_id = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "CIDFontType2",
+        "BaseFont" => "OCRCraftInvisible",
+        "CIDSystemInfo" => dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"),
+            "Supplement" => 0,
+        },
+        "FontDescriptor" => descriptor_id,
+        "DW" => 500,
+    });
+    let font_id = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type0",
+        "BaseFont" => "OCRCraftInvisible",
+        "Encoding" => "Identity-H",
+        "DescendantFonts" => vec![descendant_id.into()],
+        "ToUnicode" => to_unicode_id,
+    });
+
+    (font_id, char_map)
+}
+
+fn emit_unicode_text(
+    ops: &mut Vec<Operation>,
+    text: &str,
+    font_size: f32,
+    char_map: &BTreeMap<char, u16>,
+) {
+    let mut run_bytes: Vec<u8> = Vec::with_capacity(text.len() * 2);
+    for ch in text.chars() {
+        if let Some(&code) = char_map.get(&ch) {
+            run_bytes.extend_from_slice(&code.to_be_bytes());
+        }
+    }
+    if !run_bytes.is_empty() {
+        ops.push(Operation::new(
+            "Tf",
+            vec![Object::Name(b"F1".to_vec()), font_size.into()],
+        ));
+        ops.push(Operation::new(
+            "Tj",
+            vec![Object::String(run_bytes, StringFormat::Hexadecimal)],
+        ));
+    }
 }
 
 pub fn create_searchable_pdf(
@@ -91,8 +298,13 @@ pub fn create_searchable_pdf(
         }
     }
 
-    let img = image::open(&src)
-        .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
+    let raw_bytes = std::fs::read(&src)
+        .map_err(|e| CoreError::Processing(format!("failed to read image: {e}")))?;
+    let (dpi_x, dpi_y) =
+        read_image_dpi(&raw_bytes).unwrap_or((DEFAULT_FALLBACK_DPI, DEFAULT_FALLBACK_DPI));
+
+    let img = image::load_from_memory(&raw_bytes)
+        .map_err(|e| CoreError::Processing(format!("failed to decode image: {e}")))?;
     let (w, h) = img.dimensions();
     let rgb = img.to_rgb8();
 
@@ -105,11 +317,26 @@ pub fn create_searchable_pdf(
     let mut doc = Document::with_version("1.5");
     let pages_id = doc.new_object_id();
 
-    let font_id = doc.add_object(dictionary! {
-        "Type" => "Font",
-        "Subtype" => "Type1",
-        "BaseFont" => "Helvetica",
-    });
+    let mut distinct_chars: BTreeSet<char> = BTreeSet::new();
+    if !words.is_empty() {
+        distinct_chars.insert(' ');
+        for word in words {
+            for ch in word.text.chars() {
+                if !ch.is_control() {
+                    distinct_chars.insert(ch);
+                }
+            }
+        }
+    } else if !fallback_text.trim().is_empty() {
+        for ch in fallback_text.trim().chars() {
+            if !ch.is_control() || ch == ' ' {
+                distinct_chars.insert(ch);
+            }
+        }
+    }
+
+    let (font_id, char_map) = build_unicode_type0_font(&mut doc, &distinct_chars);
+    let font_dict = dictionary! { "F1" => font_id };
 
     let img_stream = Stream::new(
         dictionary! {
@@ -127,21 +354,24 @@ pub fn create_searchable_pdf(
     let img_id = doc.add_object(img_stream);
 
     let resources_id = doc.add_object(dictionary! {
-        "Font" => dictionary! { "F1" => font_id },
+        "Font" => font_dict,
         "XObject" => dictionary! { "Im0" => img_id },
     });
 
-    let w_f = w as f32;
-    let h_f = h as f32;
+    let scale_x = 72.0 / dpi_x;
+    let scale_y = 72.0 / dpi_y;
+    let page_w_pt = w as f32 * scale_x;
+    let page_h_pt = h as f32 * scale_y;
+
     let mut ops = vec![
         Operation::new("q", vec![]),
         Operation::new(
             "cm",
             vec![
-                w_f.into(),
+                page_w_pt.into(),
                 0.into(),
                 0.into(),
-                h_f.into(),
+                page_h_pt.into(),
                 0.into(),
                 0.into(),
             ],
@@ -151,17 +381,16 @@ pub fn create_searchable_pdf(
     ];
 
     let (alignment_mode, aligned_spans) = if !words.is_empty() {
+        ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("BT", vec![]));
         // 3 Tr = invisible selectable text layer
         ops.push(Operation::new("Tr", vec![3.into()]));
-        for word in words {
+        let total = words.len();
+        for (idx, word) in words.iter().enumerate() {
             let [x0, y0, _x1, y1] = word.bbox;
-            let box_h = (y1 - y0).clamp(6.0, 48.0);
-            let pdf_y = (h_f - y1).clamp(2.0, h_f);
-            ops.push(Operation::new(
-                "Tf",
-                vec![Object::Name(b"F1".to_vec()), (box_h * 0.85).into()],
-            ));
+            let box_h_pt = ((y1 - y0) * scale_y).clamp(4.0, 72.0);
+            let pdf_x = (x0 * scale_x).clamp(0.0, page_w_pt);
+            let pdf_y = (page_h_pt - y1 * scale_y).clamp(1.0, page_h_pt);
             ops.push(Operation::new(
                 "Tm",
                 vec![
@@ -169,35 +398,30 @@ pub fn create_searchable_pdf(
                     0.into(),
                     0.into(),
                     1.into(),
-                    x0.clamp(0.0, w_f).into(),
+                    pdf_x.into(),
                     pdf_y.into(),
                 ],
             ));
-            ops.push(Operation::new(
-                "Tj",
-                vec![Object::string_literal(pdf_escape_ascii(&word.text))],
-            ));
+            let mut span = word.text.clone();
+            if idx + 1 < total && !span.ends_with(' ') {
+                span.push(' ');
+            }
+            emit_unicode_text(&mut ops, &span, box_h_pt * 0.85, &char_map);
         }
         ops.push(Operation::new("ET", vec![]));
+        ops.push(Operation::new("Q", vec![]));
         ("bbox_aligned".to_string(), words.len())
     } else if !fallback_text.trim().is_empty() {
+        ops.push(Operation::new("q", vec![]));
         ops.push(Operation::new("BT", vec![]));
         ops.push(Operation::new("Tr", vec![3.into()]));
         ops.push(Operation::new(
-            "Tf",
-            vec![Object::Name(b"F1".to_vec()), 10.into()],
-        ));
-        ops.push(Operation::new(
             "Td",
-            vec![12.into(), (h_f - 20.0).max(10.0).into()],
+            vec![12.into(), (page_h_pt - 20.0).max(10.0).into()],
         ));
-        ops.push(Operation::new(
-            "Tj",
-            vec![Object::string_literal(pdf_escape_ascii(
-                fallback_text.trim(),
-            ))],
-        ));
+        emit_unicode_text(&mut ops, fallback_text.trim(), 10.0, &char_map);
         ops.push(Operation::new("ET", vec![]));
+        ops.push(Operation::new("Q", vec![]));
         ("page_fallback".to_string(), 1)
     } else {
         ("empty".to_string(), 0)
@@ -214,7 +438,7 @@ pub fn create_searchable_pdf(
         "Parent" => pages_id,
         "Contents" => content_id,
         "Resources" => resources_id,
-        "MediaBox" => vec![0.into(), 0.into(), w_f.into(), h_f.into()],
+        "MediaBox" => vec![0.into(), 0.into(), page_w_pt.into(), page_h_pt.into()],
     });
 
     doc.objects.insert(
@@ -244,8 +468,8 @@ pub fn create_searchable_pdf(
         output_path: out.to_string_lossy().into_owned(),
         aligned_spans,
         alignment_mode,
-        width_pt: w_f,
-        height_pt: h_f,
+        width_pt: page_w_pt,
+        height_pt: page_h_pt,
     })
 }
 
@@ -415,6 +639,128 @@ mod tests {
         assert_eq!(tr.output_pages, 1);
         let insp2 = inspect_pdf(&rot_p.to_string_lossy())?;
         assert_eq!(insp2.pages[0].rotation, 90);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn searchable_pdf_preserves_german_and_japanese_unicode_with_spaces() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_f3_unicode_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("de_ja.png");
+        let pdf_p = dir.join("de_ja.pdf");
+        assert!(RgbImage::from_pixel(600, 200, Rgb([255, 255, 255]))
+            .save(&img_p)
+            .is_ok());
+
+        let words = vec![
+            OcrWordBox {
+                text: "Gr\u{00FC}\u{00DF}e".to_string(),
+                bbox: [20.0, 40.0, 100.0, 70.0],
+            },
+            OcrWordBox {
+                text: "aus".to_string(),
+                bbox: [110.0, 40.0, 150.0, 70.0],
+            },
+            OcrWordBox {
+                text: "K\u{00F6}ln,".to_string(),
+                bbox: [160.0, 40.0, 220.0, 70.0],
+            },
+            OcrWordBox {
+                text: "\u{00C4}rztekammer".to_string(),
+                bbox: [230.0, 40.0, 380.0, 70.0],
+            },
+            OcrWordBox {
+                text: "f\u{00FC}r".to_string(),
+                bbox: [390.0, 40.0, 430.0, 70.0],
+            },
+            OcrWordBox {
+                text: "Wien".to_string(),
+                bbox: [440.0, 40.0, 500.0, 70.0],
+            },
+            OcrWordBox {
+                text: "\u{6771}\u{4EAC}".to_string(),
+                bbox: [20.0, 100.0, 100.0, 130.0],
+            },
+        ];
+
+        create_searchable_pdf(
+            &img_p.to_string_lossy(),
+            &pdf_p.to_string_lossy(),
+            &words,
+            "",
+        )?;
+
+        let doc = Document::load(&pdf_p)
+            .map_err(|e| CoreError::Processing(format!("load pdf failed: {e}")))?;
+        let extracted = doc
+            .extract_text(&[1])
+            .map_err(|e| CoreError::Processing(format!("extract_text failed: {e}")))?;
+
+        assert!(
+            extracted.contains("Gr\u{00FC}\u{00DF}e"),
+            "got: {extracted:?}"
+        );
+        assert!(extracted.contains("K\u{00F6}ln,"), "got: {extracted:?}");
+        assert!(
+            extracted.contains("\u{00C4}rztekammer"),
+            "got: {extracted:?}"
+        );
+        assert!(extracted.contains("f\u{00FC}r"), "got: {extracted:?}");
+        assert!(extracted.contains("\u{6771}\u{4EAC}"), "got: {extracted:?}");
+        assert!(
+            extracted.contains("Gr\u{00FC}\u{00DF}e aus K\u{00F6}ln,"),
+            "spaces lost: {extracted:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn searchable_pdf_respects_png_300_dpi_for_mediabox() -> Result<(), CoreError> {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_f4_dpi_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let img_p = dir.join("a4_300dpi.png");
+        let pdf_p = dir.join("a4_300dpi.pdf");
+
+        // Build a 300x300 px PNG and inject a valid 300 DPI pHYs chunk (11811 px/m)
+        let raw_p = dir.join("raw.png");
+        assert!(RgbImage::from_pixel(300, 300, Rgb([255, 255, 255]))
+            .save(&raw_p)
+            .is_ok());
+        let raw_bytes = std::fs::read(&raw_p).unwrap_or_default();
+        // Insert pHYs right after PNG signature (8) + IHDR chunk (25) = offset 33
+        let mut phys_data = Vec::new();
+        phys_data.extend_from_slice(&11811u32.to_be_bytes());
+        phys_data.extend_from_slice(&11811u32.to_be_bytes());
+        phys_data.push(1u8); // meters
+        let mut phys_chunk = Vec::new();
+        phys_chunk.extend_from_slice(&(phys_data.len() as u32).to_be_bytes());
+        phys_chunk.extend_from_slice(b"pHYs");
+        phys_chunk.extend_from_slice(&phys_data);
+        phys_chunk.extend_from_slice(&0u32.to_be_bytes()); // CRC ignored by header reader
+
+        let mut with_phys = Vec::new();
+        with_phys.extend_from_slice(&raw_bytes[..33]);
+        with_phys.extend_from_slice(&phys_chunk);
+        with_phys.extend_from_slice(&raw_bytes[33..]);
+        let _ = std::fs::write(&img_p, with_phys);
+
+        let rep = create_searchable_pdf(
+            &img_p.to_string_lossy(),
+            &pdf_p.to_string_lossy(),
+            &[],
+            "DPI test",
+        )?;
+        // 300 px at 300 DPI = 72.0 pt (not 300.0 pt!)
+        assert!(
+            (rep.width_pt - 72.0).abs() < 1.0 && (rep.height_pt - 72.0).abs() < 1.0,
+            "expected ~72x72 pt, got {}x{} pt",
+            rep.width_pt,
+            rep.height_pt
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
