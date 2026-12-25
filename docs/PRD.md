@@ -59,11 +59,12 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Shell & Craft UX** | 3-3-1 Welcome screen, standard Craft menus, background workers + busy spinner, cached hardware probe | **Shipped** |
 | **Shell & Craft UX** | 6 Craft themes (`Midnight Blue`, `Obsidian Slate`, `Forest Pine`, `Paper Light`, `Warm Ivory`, `High Contrast`), persisted `prefs.json` | **Shipped** |
 | **Shell & Craft UX** | Live i18n catalog (`en`, `de`, `en-XA`, `ar-XB`, `docs/i18n.md`), Activity Log tab + Open Scans Folder, Settings tab | **Shipped** |
-| **Shell & Craft UX** | Additional locales (`fr`, `es`, `ja`, `ko`, `zh`) | Planned |
+| **Shell & Craft UX** | Additional locales (`fr`, `es`, `ja`, `ko`, `zh`) | **Partial** (translated, not checked by native speakers) |
 | **Scan pages** | Doc Scan, Book Scan and Photo Scan (Prints, Slides & Negatives), each with its own page list and fixed scan settings | **Partial** (tested with files; no real scan through the new pages yet) |
 | **Scan pages** | Left rail with selectable, drag-and-drop reorderable page cards, multi-select, multi-page PDF drop, auto-OCR after scan | **Shipped** |
 | **Scan pages** | Built-in **LLM Document Chat** tab (Ollama `/api/tags` + `/api/chat` grounded on active page OCR text) | **Partial** (built, not run live) |
-| **Scan pages** | Interactive canvas region-crop OCR, bounding-box overlay, **Confidence Verify** (Tab-step low-confidence words) | Planned |
+| **Scan pages** | Text checking: word boxes on the scan, click to find a word, read one area, corrections kept in the searchable PDF | **Partial** (tested with made-up pages; word boxes only with `winrt`) |
+| **Scan pages** | **Confidence Verify** (Tab-step low-confidence words); needs an engine that reports confidence | Planned |
 | **Scanning** | Windows WinRT `ImageScanner` (flatbed verified on Canon LiDE 400; ADF feeder & duplex built) | **Partial** (flatbed verified; ADF/duplex unverified) |
 | **Scanning** | Cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with ADF/duplex loop) | **Partial** (mock-tested, no real AirScan run) |
 | **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Partial** (dry-run tested, no real print yet) |

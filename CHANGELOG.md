@@ -4,6 +4,10 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+- Added text checking to Doc Scan and Book Scan: boxes show the words found on the scan, a click on a word selects it in the text, and the scan can be enlarged.
+- Added reading only one area: drag over a part of the scan, then copy its text, add it or keep only it.
+- Fixed searchable PDFs from the app ignoring corrected text and reading every page again. They now contain the text shown in the app.
+- Exporting one page as a searchable PDF no longer freezes the window.
 - Added a PDF Studio page: open a PDF, change the page order, turn or remove pages and black out private parts with the mouse, then save a new PDF. The opened file is never changed.
 - Fixed `pdf.transform` keeping the content of dropped pages in the file when a bookmark or link still pointed at them.
 - Fixed `pdf.transform` losing page size, fonts and rotation that a PDF defines for a group of pages. Protected PDFs are now refused.

@@ -16,6 +16,13 @@
 - **Pages:** Each scan page keeps its own page list. Drag cards to reorder them and tick the boxes to select several.
 - **Run OCR:** Pick an engine (`auto`, `winrt`, `ollama-vlm`, `mistral-ocr`, `deepseek-api`, or `demo`) and click **Run OCR**.
 
+### Checking the text
+
+- Every word that was found has a box on the scan. Click a word to select it in the text; put the cursor on a word in the text to see it on the scan. **Zoom** enlarges the scan.
+- Correct the text as usual. Corrected words get a green box; a red box marks a word that is no longer in the text. Point at such a box to see what was read.
+- Drag over an area of the scan, such as an address or a table, to read only that part. If the page already has text, choose **Copy**, **Add to the text** or **Keep only this text**.
+- Word boxes need the `winrt` engine. Turning a page or cleaning its shadow removes them; run OCR again to get them back.
+
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
 - **Photo Scan, Prints:** Scans the glass at 600 DPI. **Split Photos** crops each print into its own lossless PNG.
@@ -30,7 +37,7 @@
 
 ## 4. Exporting, Archiving & Cross-Connections
 
-- **Searchable PDF:** Embeds an invisible Unicode Type0 (`Identity-H` + `ToUnicode` CMap) word-aligned text layer over the scan with DPI-scaled page dimensions.
+- **Searchable PDF:** Embeds an invisible Unicode Type0 (`Identity-H` + `ToUnicode` CMap) word-aligned text layer over the scan with DPI-scaled page dimensions. From the app it contains the text you see, with your corrections; only pages without any text are read during the export. If the places of the words are not known, Windows OCR is used to find them.
 - **Word & Rich Text (`Export DOCX` / `Export RTF`):** Powered by `storytold/craft-libs` (`craft-docx` + `craft-rtf`), preserving headings and bordered tables.
 - **Spreadsheets & Ebooks (`Export XLSX` / `Export EPUB`):** Multi-worksheet Excel export (one sheet per Markdown table) and EPUB 3 assembly across all page cards.
 - **Auto-Organize & Corpus Depot:** Classifies documents by whole-word rules (`tax`, `invoice`, `receipt`, `contract`, `book_page`, `form`, `letter`), extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/`, and indexes into SQLite FTS5.
