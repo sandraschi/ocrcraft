@@ -17,10 +17,12 @@ pub mod imaging;
 pub mod ocr_http;
 pub mod ocr_winrt;
 pub mod organizer;
+pub mod page_text;
 pub mod pdf;
 pub mod pdf_edit;
 pub mod photo;
 pub mod scanner;
+pub mod text_check;
 pub mod wikicraft_bridge;
 
 use std::path::Path;
@@ -47,9 +49,8 @@ use crate::organizer::{
     classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
 };
 use crate::pdf::{
-    create_multipage_searchable_pdf, inspect_pdf, rasterize_pdf_pages, redact_pdf, transform_pdf,
-    PdfInspectReport, PdfPageOp, PdfRedactReport, PdfRedactionBox, PdfTransformReport,
-    SearchablePageInput, SearchablePdfReport,
+    inspect_pdf, rasterize_pdf_pages, redact_pdf, transform_pdf, PdfInspectReport, PdfPageOp,
+    PdfRedactReport, PdfRedactionBox, PdfTransformReport, SearchablePdfReport,
 };
 use crate::photo::{
     despeckle_photo, invert_negative, ir_clean_photo, reduce_grain_photo, restore_fading_photo,
@@ -1142,65 +1143,18 @@ impl OcrCraftEngine {
                     ));
                 }
                 ensure_output_target_safe(&output_path, overwrite, None)?;
-                let temp_dir = std::env::temp_dir().join(format!(
-                    "ocrcraft_spdf_{}_{}",
-                    std::process::id(),
-                    chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-                ));
-                let mut page_inputs: Vec<SearchablePageInput> = Vec::new();
-                for (idx, raw_path) in image_paths.iter().enumerate() {
-                    let trimmed = raw_path.trim();
-                    if trimmed.is_empty() || trimmed.contains("..") {
-                        let _ = std::fs::remove_dir_all(&temp_dir);
-                        return Err(CoreError::InvalidParameter(
-                            "path must be non-empty and must not contain '..'".to_string(),
-                        ));
-                    }
-                    let p = Path::new(trimmed);
-                    if !p.is_file() {
-                        let _ = std::fs::remove_dir_all(&temp_dir);
-                        return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
-                    }
-                    let is_pdf = p
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-                    let expanded: Vec<std::path::PathBuf> = if is_pdf {
-                        let sub = temp_dir.join(format!("src_{idx}"));
-                        match rasterize_pdf_pages(trimmed, 150.0, &sub) {
-                            Ok(list) => list,
-                            Err(err) => {
-                                let _ = std::fs::remove_dir_all(&temp_dir);
-                                return Err(err);
-                            }
-                        }
-                    } else {
-                        vec![p.to_path_buf()]
-                    };
-                    for img_p in expanded {
-                        let ocr_res = self.dispatch(Command::OcrProcess {
-                            path: img_p.to_string_lossy().into_owned(),
-                            engine: engine.clone(),
-                        });
-                        match ocr_res {
-                            Ok(CommandResult::Ocr { words, text, .. }) => {
-                                page_inputs.push(SearchablePageInput {
-                                    image_path: img_p,
-                                    words,
-                                    fallback_text: text,
-                                });
-                            }
-                            Ok(_) => {}
-                            Err(err) => {
-                                let _ = std::fs::remove_dir_all(&temp_dir);
-                                return Err(err);
-                            }
-                        }
-                    }
-                }
-                let res = create_multipage_searchable_pdf(&page_inputs, &output_path);
-                let _ = std::fs::remove_dir_all(&temp_dir);
-                Ok(CommandResult::SearchablePdf(res?))
+                let pages: Vec<page_text::SourcePage> = image_paths
+                    .into_iter()
+                    .map(|path| page_text::SourcePage {
+                        path,
+                        checked: None,
+                    })
+                    .collect();
+                Ok(CommandResult::SearchablePdf(self.searchable_pdf(
+                    &pages,
+                    &output_path,
+                    &engine,
+                )?))
             }
             Command::PdfInspect { path } => Ok(CommandResult::PdfInspect(inspect_pdf(&path)?)),
             Command::PdfTransform {
