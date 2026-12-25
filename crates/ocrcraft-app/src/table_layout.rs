@@ -1,6 +1,6 @@
 //! Lines up the cells of table rows in the text field. The text itself is not changed: cells
 //! are separated by tabs, and only the space in front of a cell grows. Numbers stand with their
-//! decimal commas below each other.
+//! decimal commas below each other, and headings end where the numbers below them end.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -15,8 +15,20 @@ type Piece = (Range<usize>, f32);
 struct Cell {
     range: Range<usize>,
     size: f32,
+    /// Width without the tab.
+    content: f32,
+    has_digits: bool,
     /// Width up to the decimal comma, if the cell is a number.
     whole: Option<f32>,
+}
+
+/// Where the cells of a column stand.
+struct Column {
+    start: f32,
+    /// Distance from the start to the decimal comma.
+    whole: f32,
+    /// Distance from the start to the end of the widest number or heading.
+    right: f32,
 }
 
 fn style(ui: &egui::Ui) -> (egui::FontId, egui::Color32) {
@@ -94,47 +106,49 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
             continue;
         }
         let mut rows: Vec<Vec<Cell>> = Vec::new();
-        let mut starts: Vec<f32> = vec![0.0];
+        let mut first = 0.0_f32;
         while i < lines.len() {
             let more = lines[i + 1..].first().is_some_and(has_cells);
             let line = lines[i].clone();
             if !has_cells(&line) {
                 // A second line of a description does not end the table.
                 let content = text[line.clone()].trim_end();
-                let first = starts.get(1).copied().unwrap_or(0.0);
                 if !more || content.is_empty() || width(content) > first {
                     break;
                 }
                 rows.push(vec![Cell {
                     range: line,
                     size: 0.0,
+                    content: 0.0,
+                    has_digits: false,
                     whole: None,
                 }]);
                 i += 1;
                 continue;
             }
             let mut at = line.start;
-            let mut row = Vec::new();
+            let mut row: Vec<Cell> = Vec::new();
             for cell in text[line].split_inclusive('\t') {
                 row.push(Cell {
                     range: at..at + cell.len(),
                     size: width(cell.trim_end_matches('\n')),
+                    content: width(cell.trim_end()),
+                    has_digits: cell.contains(|c: char| c.is_ascii_digit()),
                     whole: decimal_place(cell).map(|end| width(&cell[..end])),
                 });
                 at += cell.len();
             }
-            starts.resize(starts.len().max(row.len() + 1), 0.0);
+            first = row.first().map_or(first, |cell| first.max(cell.size));
             rows.push(row);
-            widen(&mut starts, &rows);
             i += 1;
         }
-        widest = starts.iter().copied().fold(widest, f32::max);
-        let columns = 0..starts.len();
-        let wholes: Vec<f32> = columns.map(|column| widest_whole(&rows, column)).collect();
-        for row in rows {
+        let headings = heading_rows(&rows);
+        let (columns, end) = columns(&rows, headings);
+        widest = widest.max(end);
+        for (index, row) in rows.into_iter().enumerate() {
             let mut x = 0.0;
-            for (column, cell) in row.into_iter().enumerate() {
-                let start = starts[column] + cell.shift(wholes[column]);
+            for (cell, column) in row.into_iter().zip(&columns) {
+                let start = column.start + column.shift(&cell, index < headings);
                 out.push((cell.range, (start - x).max(0.0)));
                 x = start + cell.size;
             }
@@ -143,25 +157,56 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
     (out, widest)
 }
 
-/// Start every column behind the widest cell of the column before it.
-fn widen(starts: &mut [f32], rows: &[Vec<Cell>]) {
-    for column in 1..starts.len() {
-        let whole = widest_whole(rows, column - 1);
-        let cells = rows.iter().filter_map(|r| r.get(column - 1));
-        let widest = cells.map(|c| c.shift(whole) + c.size).fold(0.0, f32::max);
-        starts[column] = starts[column].max(starts[column - 1] + widest);
+/// How many rows at the top are headings: rows of words with a table of numbers below them.
+fn heading_rows(rows: &[Vec<Cell>]) -> usize {
+    let is_number = |cell: &&Cell| cell.whole.is_some();
+    if rows.iter().flatten().filter(is_number).count() < 2 {
+        return 0;
     }
+    let words = |row: &&Vec<Cell>| !row.iter().any(|cell| cell.has_digits);
+    rows.iter().take_while(words).count()
 }
 
-fn widest_whole(rows: &[Vec<Cell>], column: usize) -> f32 {
-    let cells = rows.iter().filter_map(|r| r.get(column));
-    cells.filter_map(|c| c.whole).fold(0.0, f32::max)
+/// The columns and where the last one ends. Each starts behind the widest cell before it.
+fn columns(rows: &[Vec<Cell>], headings: usize) -> (Vec<Column>, f32) {
+    let mut columns = Vec::new();
+    let mut start = 0.0;
+    for index in 0..rows.iter().map(Vec::len).max().unwrap_or(0) {
+        let cells = || rows.iter().filter_map(|row| row.get(index));
+        let whole = cells().filter_map(|c| c.whole).fold(0.0, f32::max);
+        let ends = cells().filter_map(|c| c.whole.map(|w| whole - w + c.content));
+        let mut column = Column {
+            start,
+            whole,
+            right: ends.fold(0.0, f32::max),
+        };
+        if column.right > 0.0 {
+            // A heading wider than the numbers moves them to the right.
+            let titles = rows[..headings].iter().filter_map(|row| row.get(index));
+            let words = titles.map(|c| c.content);
+            let wider = words.fold(column.right, f32::max) - column.right;
+            column.whole += wider;
+            column.right += wider;
+        }
+        let row_cells = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| Some((i, r.get(index)?)));
+        let sizes = row_cells.map(|(i, c)| column.shift(c, i < headings) + c.size);
+        start += sizes.fold(0.0, f32::max);
+        columns.push(column);
+    }
+    (columns, start)
 }
 
-impl Cell {
-    /// Space that brings the decimal comma to the place of the widest number.
-    fn shift(&self, widest: f32) -> f32 {
-        self.whole.map_or(0.0, |whole| widest - whole)
+impl Column {
+    /// Space in front of a cell that brings it to its place in the column.
+    fn shift(&self, cell: &Cell, heading: bool) -> f32 {
+        match cell.whole {
+            Some(whole) => self.whole - whole,
+            None if heading => (self.right - cell.content).max(0.0),
+            None => 0.0,
+        }
     }
 }
 
@@ -239,9 +284,9 @@ mod tests {
     fn cells_stand_below_each_other() {
         let text = "Hello, a long first line\nItem\tQty\tPrice\nChair, oak\t3\t35,00\nand a rug\nLamp\t\t5,00\n\t\tSum\nBye";
         let lines = starts(text);
-        for row in [1, 2, 5] {
-            assert_eq!(at(&lines[row]), [0.0, 12.0, 17.0], "{lines:?}");
-        }
+        assert_eq!(at(&lines[1]), [0.0, 12.0, 17.0], "{lines:?}");
+        assert_eq!(at(&lines[2]), [0.0, 14.0, 17.0], "end of the heading");
+        assert_eq!(at(&lines[5]), [0.0, 12.0, 17.0], "{lines:?}");
         assert_eq!(at(&lines[4]), [0.0, 12.0, 18.0], "one digit less");
         for row in [0, 3, 6] {
             assert_eq!(at(&lines[row]), [0.0]);
@@ -252,8 +297,33 @@ mod tests {
     fn numbers_stand_with_their_commas_below_each_other() {
         let lines = starts("A\tPrice\tB\nx\t1.234,50\ty\nx\t7\ty\nx\t-0,125\ty\nx\t03.03.2026\ty");
         let prices: Vec<f32> = lines.iter().map(|line| at(line)[1]).collect();
-        assert_eq!(prices, [3.0, 3.0, 7.0, 6.0, 3.0]);
+        assert_eq!(prices, [7.0, 3.0, 7.0, 6.0, 3.0]);
         assert!(lines.iter().all(|line| at(line)[2] == 15.0), "{lines:?}");
+    }
+
+    #[test]
+    fn headings_end_where_their_numbers_end() {
+        let ends = |line: &[(String, f32)]| -> Vec<f32> {
+            line.iter().map(|c| c.1 + c.0.len() as f32).collect()
+        };
+        let lines = starts("Item\tNet\tAmount\nx\t1.234,50\t5,00\ny\t7,00\t12,50\n\tTotal\t17,50");
+        for row in [0, 1, 2] {
+            assert_eq!(ends(&lines[row])[1..], [14.0, 22.0], "{lines:?}");
+        }
+        assert_eq!(at(&lines[0])[0], 0.0, "words below: stays on the left");
+        assert_eq!(at(&lines[3])[1], 6.0, "not a heading: stays on the left");
+    }
+
+    #[test]
+    fn a_heading_row_may_have_fewer_cells() {
+        let lines = starts("Item\tQty\nx\t1\ta long remark\ny\t2\t5,00");
+        assert_eq!(at(&lines[1])[2], at(&lines[2])[2], "{lines:?}");
+    }
+
+    #[test]
+    fn words_above_a_single_number_are_no_headings() {
+        let lines = starts("Firm\tContact\tTheo\nStreet\tCustomer\t1234567");
+        assert_eq!(at(&lines[0]), at(&lines[1]));
     }
 
     #[test]
