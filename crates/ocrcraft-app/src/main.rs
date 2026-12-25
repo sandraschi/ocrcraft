@@ -8,10 +8,12 @@
     clippy::unreachable
 )]
 
+mod help;
 mod i18n;
 mod llm_chat;
 mod prefs;
 mod theme;
+mod welcome;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -21,10 +23,12 @@ use ocrcraft_core::corpus::CorpusDocument;
 use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
+use crate::help::{HelpState, HelpTab};
 use crate::i18n::{Catalog, Locale};
 use crate::llm_chat::{list_ollama_models, query_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
-use crate::theme::ThemeId;
+use crate::theme::{skin_card, status_led, NavLayout, ThemeId};
+use crate::welcome::{draw_ocrcraft_emblem, draw_welcome_screen, WelcomeAction, WelcomeReadiness};
 
 struct LogEntry {
     time: String,
@@ -108,6 +112,8 @@ struct OcrCraftApp {
     bg_tx: Sender<BgResult>,
     bg_rx: Receiver<BgResult>,
     busy_label: Option<String>,
+    probe_done: bool,
+    help: HelpState,
     ollama_models: Vec<String>,
     chat_input: String,
     chat_history: Vec<ChatMessage>,
@@ -179,6 +185,8 @@ impl OcrCraftApp {
             bg_tx,
             bg_rx,
             busy_label: None,
+            probe_done: false,
+            help: HelpState::default(),
             ollama_models: Vec::new(),
             chat_input: String::new(),
             chat_history: Vec::new(),
@@ -264,6 +272,7 @@ impl OcrCraftApp {
                     self.cached_avail_engines = avail_engines;
                     self.scanner_count = scanner_count;
                     self.cached_corpus_count = corpus_count;
+                    self.probe_done = true;
                 }
                 BgResult::OcrDone { page_id, res } => {
                     self.busy_label = None;
@@ -670,109 +679,452 @@ impl OcrCraftApp {
         }
     }
 
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
+            self.help.open_tab(HelpTab::Quickstart);
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::B)) {
+            self.prefs.nav_layout = self.prefs.nav_layout.toggle();
+            self.persist_prefs();
+        }
+        if ctx.input_mut(|i| {
+            i.consume_key(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::T,
+            )
+        }) {
+            self.prefs.theme = self.prefs.theme.toggle_light_dark();
+            self.persist_prefs();
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
+            if let Some(p) = rfd::FileDialog::new()
+                .add_filter(
+                    "Documents & Images",
+                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
+                )
+                .pick_file()
+            {
+                self.add_page_from_path(ctx, p);
+                self.show_welcome = false;
+                self.active_view = ActiveView::Workspace;
+            }
+        }
+        if ctx.input_mut(|i| {
+            i.consume_key(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::S,
+            )
+        }) {
+            self.trigger_hardware_scan();
+        }
+    }
+
     fn render_menu_bar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        egui::Panel::top("menu_bar").show(ui, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button(self.catalog.tr("menu.file"), |ui| {
-                    if ui.button(self.catalog.tr("menu.file.welcome")).clicked() {
-                        self.show_welcome = true;
-                        ui.close();
-                    }
-                    if ui.button(self.catalog.tr("menu.file.quit")).clicked() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                });
-                ui.menu_button(self.catalog.tr("menu.edit"), |ui| {
-                    if ui.button(self.catalog.tr("ui.action.clear_text")).clicked() {
-                        if self.active_page_idx < self.pages.len() {
-                            self.pages[self.active_page_idx].ocr_text.clear();
-                        }
-                        ui.close();
-                    }
-                    if ui
-                        .button(self.catalog.tr("ui.action.remove_selected"))
-                        .clicked()
-                    {
-                        self.pages.retain(|p| !p.selected);
-                        if self.active_page_idx >= self.pages.len() {
-                            self.active_page_idx = self.pages.len().saturating_sub(1);
-                        }
-                        ui.close();
-                    }
-                });
-                let menu_view = self.catalog.tr("menu.view").to_string();
-                let zoom_lbl = self.catalog.tr("menu.view.zoom_reset").to_string();
-                let theme_lbl = self.catalog.tr("menu.view.theme").to_string();
-                ui.menu_button(menu_view, |ui| {
-                    if ui.button(&zoom_lbl).clicked() {
-                        ctx.set_zoom_factor(1.0);
-                        ui.close();
-                    }
-                    if ui.button(&theme_lbl).clicked() {
-                        self.prefs.theme = self.prefs.theme.toggle_light_dark();
-                        self.persist_prefs();
-                        ui.close();
-                    }
-                });
-                let menu_scan = self.catalog.tr("menu.scan").to_string();
-                let scan_btn = self.catalog.tr("ui.action.scan_page").to_string();
-                let copy_btn = self.catalog.tr("ui.action.photocopy").to_string();
-                ui.menu_button(menu_scan, |ui| {
-                    if ui.button(&scan_btn).clicked() {
-                        self.trigger_hardware_scan();
-                        ui.close();
-                    }
-                    if ui.button(&copy_btn).clicked() {
-                        self.trigger_photocopy();
-                        ui.close();
-                    }
-                });
-                let menu_doc = self.catalog.tr("menu.document").to_string();
-                let run_ocr_lbl = self.catalog.tr("ui.action.run_ocr").to_string();
-                ui.menu_button(menu_doc, |ui| {
-                    if ui.button(&run_ocr_lbl).clicked() {
-                        self.spawn_ocr_active_page();
-                        ui.close();
-                    }
-                });
-                let menu_exp = self.catalog.tr("menu.export").to_string();
-                let multi_pdf_lbl = self.catalog.tr("ui.action.export_multi_pdf").to_string();
-                ui.menu_button(menu_exp, |ui| {
-                    if ui.button(&multi_pdf_lbl).clicked() {
-                        self.spawn_multi_searchable_pdf();
-                        ui.close();
-                    }
-                });
-                ui.menu_button(self.catalog.tr("menu.window"), |ui| {
-                    for (view, key) in [
-                        (ActiveView::Workspace, "ui.nav.workspace"),
-                        (ActiveView::BookScan, "ui.nav.book_scan"),
-                        (ActiveView::Compare, "ui.nav.compare"),
-                        (ActiveView::Corpus, "ui.nav.corpus"),
-                        (ActiveView::Chat, "ui.nav.chat"),
-                        (ActiveView::Log, "ui.nav.log"),
-                        (ActiveView::Settings, "ui.nav.settings"),
-                    ] {
-                        if ui.button(self.catalog.tr(key)).clicked() {
-                            self.active_view = view;
+        let palette = self.prefs.theme.palette();
+        egui::Panel::top("menu_bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.sidebar_bg)
+                    .stroke(egui::Stroke::new(0.8, palette.card_border))
+                    .inner_margin(egui::Margin::symmetric(10, 5)),
+            )
+            .show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| {
+                    let menu_file = self.catalog.tr("menu.file").to_string();
+                    let browse_lbl = self.catalog.tr("ui.action.browse_file").to_string();
+                    let welcome_lbl = self.catalog.tr("menu.file.welcome").to_string();
+                    let quit_lbl = self.catalog.tr("menu.file.quit").to_string();
+                    ui.menu_button(menu_file, |ui| {
+                        if ui.button(&browse_lbl).clicked() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .add_filter(
+                                    "Documents & Images",
+                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
+                                )
+                                .pick_file()
+                            {
+                                self.add_page_from_path(&ctx, p);
+                                self.show_welcome = false;
+                                self.active_view = ActiveView::Workspace;
+                            }
                             ui.close();
                         }
+                        if ui.button(&welcome_lbl).clicked() {
+                            self.show_welcome = true;
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.button(&quit_lbl).clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                    ui.menu_button(self.catalog.tr("menu.edit"), |ui| {
+                        if ui.button(self.catalog.tr("ui.action.clear_text")).clicked() {
+                            if self.active_page_idx < self.pages.len() {
+                                self.pages[self.active_page_idx].ocr_text.clear();
+                            }
+                            ui.close();
+                        }
+                        if ui
+                            .button(self.catalog.tr("ui.action.remove_selected"))
+                            .clicked()
+                        {
+                            self.pages.retain(|p| !p.selected);
+                            if self.active_page_idx >= self.pages.len() {
+                                self.active_page_idx = self.pages.len().saturating_sub(1);
+                            }
+                            ui.close();
+                        }
+                    });
+                    let menu_view = self.catalog.tr("menu.view").to_string();
+                    let nav_lbl = self.catalog.tr("menu.view.nav_layout").to_string();
+                    let zoom_lbl = self.catalog.tr("menu.view.zoom_reset").to_string();
+                    let theme_lbl = self.catalog.tr("menu.view.theme").to_string();
+                    let skin_sub_lbl = self.catalog.tr("ui.settings.theme").to_string();
+                    ui.menu_button(menu_view, |ui| {
+                        if ui.button(&nav_lbl).clicked() {
+                            self.prefs.nav_layout = self.prefs.nav_layout.toggle();
+                            self.persist_prefs();
+                            ui.close();
+                        }
+                        if ui.button(&theme_lbl).clicked() {
+                            self.prefs.theme = self.prefs.theme.toggle_light_dark();
+                            self.persist_prefs();
+                            ui.close();
+                        }
+                        ui.menu_button(&skin_sub_lbl, |ui| {
+                            for theme in ThemeId::ALL {
+                                if ui
+                                    .selectable_value(&mut self.prefs.theme, theme, theme.label())
+                                    .changed()
+                                {
+                                    self.persist_prefs();
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.separator();
+                        if ui.button(&zoom_lbl).clicked() {
+                            ctx.set_zoom_factor(1.0);
+                            ui.close();
+                        }
+                    });
+                    let menu_scan = self.catalog.tr("menu.scan").to_string();
+                    let scan_btn = self.catalog.tr("ui.action.scan_page").to_string();
+                    let copy_btn = self.catalog.tr("ui.action.photocopy").to_string();
+                    ui.menu_button(menu_scan, |ui| {
+                        if ui.button(&scan_btn).clicked() {
+                            self.trigger_hardware_scan();
+                            ui.close();
+                        }
+                        if ui.button(&copy_btn).clicked() {
+                            self.trigger_photocopy();
+                            ui.close();
+                        }
+                    });
+                    let menu_doc = self.catalog.tr("menu.document").to_string();
+                    let run_ocr_lbl = self.catalog.tr("ui.action.run_ocr").to_string();
+                    ui.menu_button(menu_doc, |ui| {
+                        if ui.button(&run_ocr_lbl).clicked() {
+                            self.spawn_ocr_active_page();
+                            ui.close();
+                        }
+                    });
+                    let menu_exp = self.catalog.tr("menu.export").to_string();
+                    let multi_pdf_lbl = self.catalog.tr("ui.action.export_multi_pdf").to_string();
+                    ui.menu_button(menu_exp, |ui| {
+                        if ui.button(&multi_pdf_lbl).clicked() {
+                            self.spawn_multi_searchable_pdf();
+                            ui.close();
+                        }
+                    });
+                    ui.menu_button(self.catalog.tr("menu.window"), |ui| {
+                        for (view, key) in [
+                            (ActiveView::Workspace, "ui.nav.workspace"),
+                            (ActiveView::BookScan, "ui.nav.book_scan"),
+                            (ActiveView::Compare, "ui.nav.compare"),
+                            (ActiveView::Corpus, "ui.nav.corpus"),
+                            (ActiveView::Chat, "ui.nav.chat"),
+                            (ActiveView::Log, "ui.nav.log"),
+                            (ActiveView::Settings, "ui.nav.settings"),
+                        ] {
+                            if ui.button(self.catalog.tr(key)).clicked() {
+                                self.active_view = view;
+                                ui.close();
+                            }
+                        }
+                    });
+                    let help_center_lbl = self.catalog.tr("menu.help.center").to_string();
+                    let help_keys_lbl = self.catalog.tr("menu.help.shortcuts").to_string();
+                    let help_cmds_lbl = self.catalog.tr("menu.help.commands").to_string();
+                    let help_welcome_lbl = self.catalog.tr("menu.file.welcome").to_string();
+                    let help_about_lbl = self.catalog.tr("menu.help.about").to_string();
+                    ui.menu_button(self.catalog.tr("menu.help"), |ui| {
+                        if ui.button(&help_center_lbl).clicked() {
+                            self.help.open_tab(HelpTab::Quickstart);
+                            ui.close();
+                        }
+                        if ui.button(&help_keys_lbl).clicked() {
+                            self.help.open_tab(HelpTab::Shortcuts);
+                            ui.close();
+                        }
+                        if ui.button(&help_cmds_lbl).clicked() {
+                            self.help.open_tab(HelpTab::Commands);
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.button(&help_welcome_lbl).clicked() {
+                            self.show_welcome = true;
+                            ui.close();
+                        }
+                        if ui.button(&help_about_lbl).clicked() {
+                            self.help.open_tab(HelpTab::About);
+                            ui.close();
+                        }
+                    });
+                    if let Some(busy) = &self.busy_label {
+                        ui.separator();
+                        ui.spinner();
+                        ui.small(busy);
                     }
+
+                    // Right-aligned quick controls: Help, Locale, Light/Dark, Sidebar/Topbar
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .small_button("?")
+                            .on_hover_text(self.catalog.tr("menu.help.center"))
+                            .clicked()
+                        {
+                            self.help.open_tab(HelpTab::Quickstart);
+                        }
+                        let mut cur_loc = self.locale;
+                        egui::ComboBox::from_id_salt("topbar_locale")
+                            .width(56.0)
+                            .selected_text(cur_loc.short_code())
+                            .show_ui(ui, |ui| {
+                                for loc in Locale::ALL {
+                                    if ui
+                                        .selectable_value(&mut cur_loc, loc, loc.display_name())
+                                        .changed()
+                                    {
+                                        self.set_locale(cur_loc);
+                                    }
+                                }
+                            });
+                        let theme_tag = if self.prefs.theme.is_dark() {
+                            "Light"
+                        } else {
+                            "Dark"
+                        };
+                        if ui
+                            .small_button(theme_tag)
+                            .on_hover_text(self.catalog.tr("menu.view.theme"))
+                            .clicked()
+                        {
+                            self.prefs.theme = self.prefs.theme.toggle_light_dark();
+                            self.persist_prefs();
+                        }
+                        let nav_tag = match self.prefs.nav_layout {
+                            NavLayout::Sidebar => "Topbar",
+                            NavLayout::Topbar => "Sidebar",
+                        };
+                        if ui
+                            .small_button(nav_tag)
+                            .on_hover_text(self.catalog.tr("menu.view.nav_layout"))
+                            .clicked()
+                        {
+                            self.prefs.nav_layout = self.prefs.nav_layout.toggle();
+                            self.persist_prefs();
+                        }
+                    });
                 });
-                ui.menu_button(self.catalog.tr("menu.help"), |ui| {
-                    if ui.button(self.catalog.tr("menu.help.about")).clicked() {
-                        self.show_welcome = true;
-                        ui.close();
-                    }
-                });
-                if let Some(busy) = &self.busy_label {
-                    ui.separator();
-                    ui.spinner();
-                    ui.small(busy);
-                }
             });
-        });
+    }
+
+    fn render_nav(&mut self, ui: &mut egui::Ui) {
+        let palette = self.prefs.theme.palette();
+        let nav_items: [(ActiveView, &str, &str); 7] = [
+            (ActiveView::Workspace, "WS", "ui.nav.workspace"),
+            (ActiveView::BookScan, "BK", "ui.nav.book_scan"),
+            (ActiveView::Compare, "DF", "ui.nav.compare"),
+            (ActiveView::Corpus, "DB", "ui.nav.corpus"),
+            (ActiveView::Chat, "AI", "ui.nav.chat"),
+            (ActiveView::Log, "LG", "ui.nav.log"),
+            (ActiveView::Settings, "ST", "ui.nav.settings"),
+        ];
+
+        match self.prefs.nav_layout {
+            NavLayout::Sidebar => {
+                egui::Panel::left("nav_sidebar")
+                    .resizable(false)
+                    .exact_size(176.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(palette.sidebar_bg)
+                            .stroke(egui::Stroke::new(0.8, palette.card_border))
+                            .inner_margin(egui::Margin::same(10)),
+                    )
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            draw_ocrcraft_emblem(ui, &palette, egui::vec2(28.0, 28.0));
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new("OCRCraft")
+                                        .size(15.0)
+                                        .strong()
+                                        .color(palette.text_primary),
+                                );
+                                ui.label(
+                                    egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                                        .size(10.5)
+                                        .color(palette.text_secondary),
+                                );
+                            });
+                        });
+                        ui.add_space(10.0);
+                        ui.separator();
+                        ui.add_space(8.0);
+
+                        for (view, badge, key) in nav_items {
+                            let active = self.active_view == view;
+                            let label = self.catalog.tr(key).to_string();
+                            let fill = if active {
+                                palette.card_fill
+                            } else {
+                                egui::Color32::TRANSPARENT
+                            };
+                            let stroke = if active {
+                                egui::Stroke::new(1.0, palette.accent_a)
+                            } else {
+                                egui::Stroke::NONE
+                            };
+                            let resp = egui::Frame::new()
+                                .fill(fill)
+                                .stroke(stroke)
+                                .corner_radius(egui::CornerRadius::same(6))
+                                .inner_margin(egui::Margin::symmetric(8, 6))
+                                .show(ui, |ui| {
+                                    ui.set_min_width(140.0);
+                                    ui.horizontal(|ui| {
+                                        if active {
+                                            let (bar, _) = ui.allocate_exact_size(
+                                                egui::vec2(3.0, 14.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().rect_filled(bar, 1.5, palette.accent_a);
+                                        }
+                                        ui.label(
+                                            egui::RichText::new(badge)
+                                                .monospace()
+                                                .size(11.0)
+                                                .color(if active {
+                                                    palette.accent_a
+                                                } else {
+                                                    palette.text_secondary
+                                                }),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(&label).size(13.0).strong().color(
+                                                if active {
+                                                    palette.text_primary
+                                                } else {
+                                                    palette.text_secondary
+                                                },
+                                            ),
+                                        );
+                                    });
+                                })
+                                .response
+                                .interact(egui::Sense::click());
+                            if resp.clicked() {
+                                self.active_view = view;
+                            }
+                            ui.add_space(3.0);
+                        }
+
+                        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                            if ui.button(self.catalog.tr("menu.help.center")).clicked() {
+                                self.help.open_tab(HelpTab::Quickstart);
+                            }
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                status_led(
+                                    ui,
+                                    if self.scanner_count > 0 {
+                                        palette.accent_ok
+                                    } else {
+                                        palette.accent_warn
+                                    },
+                                );
+                                ui.small(format!(
+                                    "{}: {}",
+                                    self.catalog.tr("ui.status.scanner"),
+                                    self.scanner_count
+                                ));
+                            });
+                            ui.horizontal(|ui| {
+                                status_led(
+                                    ui,
+                                    if self.cached_avail_engines > 0 {
+                                        palette.accent_ok
+                                    } else {
+                                        palette.accent_warn
+                                    },
+                                );
+                                ui.small(format!(
+                                    "{}: {}",
+                                    self.catalog.tr("ui.status.engines"),
+                                    self.cached_avail_engines
+                                ));
+                            });
+                            ui.separator();
+                        });
+                    });
+            }
+            NavLayout::Topbar => {
+                egui::Panel::top("nav_topbar")
+                    .frame(
+                        egui::Frame::new()
+                            .fill(palette.sidebar_bg)
+                            .stroke(egui::Stroke::new(0.8, palette.card_border))
+                            .inner_margin(egui::Margin::symmetric(12, 6)),
+                    )
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            draw_ocrcraft_emblem(ui, &palette, egui::vec2(22.0, 22.0));
+                            ui.add_space(4.0);
+                            for (view, _badge, key) in nav_items {
+                                let active = self.active_view == view;
+                                let label = self.catalog.tr(key).to_string();
+                                let btn = egui::Button::new(
+                                    egui::RichText::new(&label).size(13.0).strong().color(
+                                        if active {
+                                            if palette.is_light {
+                                                egui::Color32::WHITE
+                                            } else {
+                                                palette.text_primary
+                                            }
+                                        } else {
+                                            palette.text_secondary
+                                        },
+                                    ),
+                                )
+                                .fill(if active {
+                                    palette.accent_a
+                                } else {
+                                    palette.card_fill
+                                })
+                                .corner_radius(egui::CornerRadius::same(6));
+                                if ui.add(btn).clicked() {
+                                    self.active_view = view;
+                                }
+                            }
+                        });
+                    });
+            }
+        }
     }
 
     fn trigger_hardware_scan(&mut self) {
@@ -900,70 +1252,53 @@ impl OcrCraftApp {
         if !self.show_welcome {
             return;
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.show_welcome = false;
-            return;
+        let palette = self.prefs.theme.palette();
+        let ready = WelcomeReadiness {
+            available_engines: self.cached_avail_engines,
+            scanner_count: self.scanner_count,
+            corpus_count: self.cached_corpus_count,
+            probe_done: self.probe_done,
+        };
+        let mut startup_changed = false;
+        let action = draw_welcome_screen(
+            ctx,
+            &palette,
+            &self.catalog,
+            &ready,
+            &mut self.prefs.show_welcome_on_startup,
+            &mut startup_changed,
+        );
+        if startup_changed {
+            self.persist_prefs();
         }
-        let avail_engines = self.cached_avail_engines;
-        let corpus_count = self.cached_corpus_count;
-
-        egui::Window::new(self.catalog.tr("ui.welcome.title"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.label(self.catalog.tr("product.tagline"));
-                ui.add_space(6.0);
-                // 3 live readiness pills
-                ui.horizontal(|ui| {
-                    ui.small(format!(
-                        "{}: {}",
-                        self.catalog.tr("ui.status.engines"),
-                        avail_engines
-                    ));
-                    ui.separator();
-                    ui.small(format!(
-                        "{}: {}",
-                        self.catalog.tr("ui.status.scanner"),
-                        self.scanner_count
-                    ));
-                    ui.separator();
-                    ui.small(format!(
-                        "{}: {}",
-                        self.catalog.tr("ui.status.corpus"),
-                        corpus_count
-                    ));
-                });
-                ui.add_space(8.0);
-                // 3 one-click starter cards
-                ui.horizontal(|ui| {
-                    if ui.button(self.catalog.tr("ui.welcome.card_ocr")).clicked() {
-                        self.active_view = ActiveView::Workspace;
-                        self.show_welcome = false;
-                    }
-                    if ui.button(self.catalog.tr("ui.welcome.card_book")).clicked() {
-                        self.active_view = ActiveView::BookScan;
-                        self.show_welcome = false;
-                    }
-                    if ui.button(self.catalog.tr("ui.welcome.card_diff")).clicked() {
-                        self.active_view = ActiveView::Compare;
-                        self.show_welcome = false;
-                    }
-                });
-                ui.add_space(8.0);
-                if ui
-                    .checkbox(
-                        &mut self.prefs.show_welcome_on_startup,
-                        self.catalog.tr("ui.welcome.show_on_startup"),
+        match action {
+            WelcomeAction::None => {}
+            WelcomeAction::ScanNow => {
+                self.show_welcome = false;
+                self.active_view = ActiveView::Workspace;
+                self.trigger_hardware_scan();
+            }
+            WelcomeAction::OpenFile => {
+                self.show_welcome = false;
+                self.active_view = ActiveView::Workspace;
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter(
+                        "Documents & Images",
+                        &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
                     )
-                    .changed()
+                    .pick_file()
                 {
-                    self.persist_prefs();
+                    self.add_page_from_path(ctx, p);
                 }
-                if ui.button(self.catalog.tr("ui.action.close")).clicked() {
-                    self.show_welcome = false;
-                }
-            });
+            }
+            WelcomeAction::OpenHelp => {
+                self.show_welcome = false;
+                self.help.open_tab(HelpTab::Quickstart);
+            }
+            WelcomeAction::EnterWorkspace => {
+                self.show_welcome = false;
+            }
+        }
     }
 }
 
@@ -973,9 +1308,18 @@ impl eframe::App for OcrCraftApp {
         self.poll_background(&ctx);
         self.apply_theme(&ctx);
         Self::handle_zoom(&ctx);
+        self.handle_shortcuts(&ctx);
         self.render_menu_bar(ui);
-        self.render_page_rail(ui);
+        self.render_nav(ui);
+        if matches!(
+            self.active_view,
+            ActiveView::Workspace | ActiveView::BookScan
+        ) {
+            self.render_page_rail(ui);
+        }
+        let palette = self.prefs.theme.palette();
         self.render_welcome(&ctx);
+        self.help.draw(&ctx, &palette, &self.catalog);
 
         // Support OS file drop straight into the page rail
         let dropped: Vec<PathBuf> = ctx.input(|i| {
@@ -989,27 +1333,46 @@ impl eframe::App for OcrCraftApp {
             self.add_page_from_path(&ctx, path);
         }
 
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (view, key) in [
-                    (ActiveView::Workspace, "ui.nav.workspace"),
-                    (ActiveView::BookScan, "ui.nav.book_scan"),
-                    (ActiveView::Compare, "ui.nav.compare"),
-                    (ActiveView::Corpus, "ui.nav.corpus"),
-                    (ActiveView::Chat, "ui.nav.chat"),
-                    (ActiveView::Log, "ui.nav.log"),
-                    (ActiveView::Settings, "ui.nav.settings"),
-                ] {
-                    if ui
-                        .selectable_label(self.active_view == view, self.catalog.tr(key))
-                        .clicked()
-                    {
-                        self.active_view = view;
-                    }
-                }
+        egui::Panel::bottom("status_bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.sidebar_bg)
+                    .stroke(egui::Stroke::new(0.8, palette.card_border))
+                    .inner_margin(egui::Margin::symmetric(12, 4)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    status_led(
+                        ui,
+                        if self.busy_label.is_some() {
+                            palette.accent_warn
+                        } else {
+                            palette.accent_ok
+                        },
+                    );
+                    let status_txt = if let Some(b) = &self.busy_label {
+                        b.as_str()
+                    } else if self.last_status.is_empty() {
+                        "Ready"
+                    } else {
+                        self.last_status.as_str()
+                    };
+                    ui.small(status_txt);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.small(
+                            egui::RichText::new(format!(
+                                "{}  |  {}  |  {}",
+                                self.prefs.theme.label(),
+                                self.prefs.nav_layout.label(),
+                                self.locale.short_code()
+                            ))
+                            .color(palette.text_secondary),
+                        );
+                    });
+                });
             });
-            ui.separator();
 
+        egui::CentralPanel::default().show(ui, |ui| {
             match self.active_view {
                 ActiveView::BookScan => {
                     let total_pages = self.pages.len();
@@ -1914,10 +2277,19 @@ impl eframe::App for OcrCraftApp {
                         .id_salt("log_scroll")
                         .show(ui, |ui| {
                             for entry in self.logs.iter().rev() {
-                                ui.monospace(format!(
-                                    "[{}] [{}] {}",
-                                    entry.time, entry.level, entry.message
-                                ));
+                                let col = match entry.level {
+                                    "ERR" => palette.accent_err,
+                                    "WARN" => palette.accent_warn,
+                                    _ => palette.text_primary,
+                                };
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "[{}] [{}] {}",
+                                        entry.time, entry.level, entry.message
+                                    ))
+                                    .monospace()
+                                    .color(col),
+                                );
                             }
                         });
                 }
@@ -1943,25 +2315,76 @@ impl eframe::App for OcrCraftApp {
                     ui.heading(&title_lbl);
                     ui.separator();
 
-                    ui.horizontal(|ui| {
-                        ui.label(&theme_lbl);
-                        egui::ComboBox::from_id_salt("settings_theme")
-                            .selected_text(self.prefs.theme.label())
-                            .show_ui(ui, |ui| {
-                                for theme in ThemeId::ALL {
-                                    if ui
-                                        .selectable_value(
-                                            &mut self.prefs.theme,
-                                            theme,
-                                            theme.label(),
-                                        )
-                                        .changed()
-                                    {
-                                        self.persist_prefs();
-                                    }
+                    let nav_layout_lbl = self.catalog.tr("ui.settings.nav_layout").to_string();
+                    skin_card(ui, &palette, |ui| {
+                        ui.label(
+                            egui::RichText::new(&theme_lbl)
+                                .strong()
+                                .color(palette.text_primary),
+                        );
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for theme in ThemeId::ALL {
+                                let tp = theme.palette();
+                                let selected = self.prefs.theme == theme;
+                                let resp = egui::Frame::new()
+                                    .fill(tp.card_fill)
+                                    .stroke(egui::Stroke::new(
+                                        if selected { 2.0 } else { 1.0 },
+                                        if selected {
+                                            tp.accent_a
+                                        } else {
+                                            tp.card_border
+                                        },
+                                    ))
+                                    .corner_radius(egui::CornerRadius::same(8))
+                                    .inner_margin(egui::Margin::symmetric(10, 8))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            status_led(ui, tp.accent_a);
+                                            status_led(ui, tp.accent_ok);
+                                            ui.label(
+                                                egui::RichText::new(theme.label())
+                                                    .size(12.5)
+                                                    .strong()
+                                                    .color(tp.text_primary),
+                                            );
+                                        });
+                                    })
+                                    .response
+                                    .interact(egui::Sense::click());
+                                if resp.clicked() {
+                                    self.prefs.theme = theme;
+                                    self.persist_prefs();
                                 }
-                            });
+                            }
+                        });
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.label(&nav_layout_lbl);
+                            if ui
+                                .selectable_value(
+                                    &mut self.prefs.nav_layout,
+                                    NavLayout::Sidebar,
+                                    "Sidebar",
+                                )
+                                .changed()
+                            {
+                                self.persist_prefs();
+                            }
+                            if ui
+                                .selectable_value(
+                                    &mut self.prefs.nav_layout,
+                                    NavLayout::Topbar,
+                                    "Topbar",
+                                )
+                                .changed()
+                            {
+                                self.persist_prefs();
+                            }
+                        });
                     });
+                    ui.add_space(8.0);
 
                     ui.horizontal(|ui| {
                         ui.label(&lang_lbl);
@@ -2118,21 +2541,51 @@ impl eframe::App for OcrCraftApp {
                     }
                 }
             }
-
-            if !self.last_status.is_empty() {
-                ui.separator();
-                ui.small(&self.last_status);
-            }
         });
     }
 }
 
+#[cfg(target_os = "windows")]
+fn install_system_fallback_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let candidates = [
+        ("win_cjk_zh", r"C:\Windows\Fonts\msyh.ttc"),
+        ("win_cjk_ja", r"C:\Windows\Fonts\meiryo.ttc"),
+        ("win_cjk_ko", r"C:\Windows\Fonts\malgun.ttf"),
+    ];
+    let mut added = Vec::new();
+    for (name, path) in candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts
+                .font_data
+                .insert(name.to_owned(), egui::FontData::from_owned(bytes).into());
+            added.push(name.to_owned());
+        }
+    }
+    if !added.is_empty() {
+        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+            fam.extend(added.clone());
+        }
+        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+            fam.extend(added);
+        }
+        ctx.set_fonts(fonts);
+    }
+}
+
 fn main() -> eframe::Result<()> {
-    let options = eframe::NativeOptions::default();
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1360.0, 860.0])
+            .with_min_inner_size([960.0, 620.0]),
+        ..Default::default()
+    };
     eframe::run_native(
         "OCRCraft",
         options,
-        Box::new(|_cc| {
+        Box::new(|cc| {
+            #[cfg(target_os = "windows")]
+            install_system_fallback_fonts(&cc.egui_ctx);
             OcrCraftApp::new()
                 .map(|app| Box::new(app) as Box<dyn eframe::App>)
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)
