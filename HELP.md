@@ -55,7 +55,7 @@
 - **Searchable PDF:** Embeds an invisible Unicode Type0 (`Identity-H` + `ToUnicode` CMap) word-aligned text layer over the scan with DPI-scaled page dimensions. From the app it contains the text you see, with your corrections; only pages without any text are read during the export. If the places of the words are not known, Windows OCR is used to find them.
 - **Word & Rich Text (`Export DOCX` / `Export RTF`):** Powered by `storytold/craft-libs` (`craft-docx` + `craft-rtf`), preserving headings and bordered tables.
 - **Spreadsheets & Ebooks (`Export XLSX` / `Export EPUB`):** Multi-worksheet Excel export (one sheet per Markdown table) and EPUB 3 assembly across all page cards.
-- **Auto-Organize & Corpus Depot:** Classifies documents by whole-word rules (`tax`, `invoice`, `receipt`, `contract`, `book_page`, `form`, `letter`), extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/`, and indexes into SQLite FTS5.
+- **Auto-Organize & Corpus Depot:** Sorts documents by what they are called (`invoice`, `receipt`, `contract`, `book_page`, `form`, `tax`); if several names appear, the one nearest to the top wins, and without a name typical words decide (also `letter`). English and German only, extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/`, and indexes into SQLite FTS5.
 - **Send to WikiCraft:** Generates YAML frontmatter + `[[ocr/<tag>]]` wiki-links and writes to the WikiCraft export inbox (or pushes directly via `wikicraft-mcp` when on `PATH`).
 
 ### PDF Studio

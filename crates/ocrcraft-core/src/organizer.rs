@@ -96,139 +96,179 @@ fn detect_amount(text: &str) -> Option<String> {
     None
 }
 
-fn contains_keyword_boundary(haystack: &str, keyword: &str) -> bool {
-    let kw = keyword.trim();
-    if kw.is_empty() {
-        return false;
-    }
-    let mut start = 0usize;
-    while let Some(rel) = haystack[start..].find(kw) {
-        let idx = start + rel;
-        let end = idx + kw.len();
-        let before_ok = haystack[..idx]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_alphanumeric());
-        let after_ok = haystack[end..]
-            .chars()
-            .next()
-            .is_none_or(|c| !c.is_alphanumeric());
-        if before_ok && after_ok {
-            return true;
-        }
-        start = idx + kw.chars().next().map_or(1, char::len_utf8);
-    }
-    false
+/// Where a word or phrase first stands on its own.
+fn find_phrase(text: &str, phrase: &str) -> Option<usize> {
+    let mut found = text.match_indices(phrase).map(|(at, _)| at);
+    found.find(|&at| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + phrase.len()..].chars().next();
+        ![before, after]
+            .iter()
+            .flatten()
+            .any(|c| c.is_alphanumeric())
+    })
 }
 
-fn contains_compound_stem(haystack: &str, stem: &str, exclusions: &[&str]) -> bool {
-    for tok in haystack.split(|c: char| !c.is_alphanumeric()) {
-        if tok.is_empty() || !tok.contains(stem) {
-            continue;
+/// Where the first word is that passes the test.
+fn find_word(text: &str, test: impl Fn(&str) -> bool) -> Option<usize> {
+    let mut at = 0;
+    for word in text.split(|c: char| !c.is_alphanumeric()) {
+        if !word.is_empty() && test(word) {
+            return Some(at);
         }
-        if exclusions.iter().any(|ex| tok.contains(ex)) {
-            continue;
-        }
-        return true;
+        // The separator is one character, but may be several bytes long.
+        at += word.len();
+        at += text[at..].chars().next().map_or(0, char::len_utf8);
     }
-    false
+    None
 }
 
+struct ClassifyRule {
+    cat: &'static str,
+    /// Phrases that name the document.
+    names: &'static [&'static str],
+    /// German words that name the document at the end of a compound: a "Mietvertrag" is a
+    /// contract, a "Vertragsnummer" is not.
+    heads: &'static [&'static str],
+    /// Parts of German words that name the document anywhere in a compound.
+    parts: &'static [&'static str],
+    /// Phrases that often appear in such documents, but in others as well.
+    hints: &'static [&'static str],
+    hint_parts: &'static [&'static str],
+    /// Words with these parts never count for heads and hint_parts.
+    exclusions: &'static [&'static str],
+}
+
+/// For documents without a name, the first rule with a hint wins. Tax comes late, as invoices
+/// and receipts mention it too.
+const RULES: &[ClassifyRule] = &[
+    ClassifyRule {
+        cat: "invoice",
+        names: &["invoice", "amount due"],
+        heads: &["rechnung", "honorarnote"],
+        parts: &["rechnungsn", "rechnungsdatum", "rechnungsbetrag"],
+        hints: &["iban", "billing", "zahlbar"],
+        hint_parts: &["rechnung"],
+        exclusions: &["berechnung", "hochrechnung", "umrechnung", "fehlrechnung"],
+    },
+    ClassifyRule {
+        cat: "receipt",
+        names: &["receipt", "cashier"],
+        heads: &["quittung"],
+        parts: &["kassenbon", "kassabon"],
+        hints: &["beleg", "subtotal", "mwst"],
+        hint_parts: &["quittung"],
+        exclusions: &[],
+    },
+    ClassifyRule {
+        cat: "contract",
+        names: &["agreement", "contract"],
+        heads: &["vertrag"],
+        parts: &[],
+        hints: &["hereinafter", "signature", "party"],
+        hint_parts: &["vertrag"],
+        exclusions: &["vertragen", "vertraeglich", "vertr\u{e4}glich"],
+    },
+    ClassifyRule {
+        cat: "book_page",
+        names: &["chapter", "table of contents"],
+        heads: &["kapitel"],
+        parts: &[],
+        hints: &["isbn"],
+        hint_parts: &["kapitel"],
+        exclusions: &[],
+    },
+    ClassifyRule {
+        cat: "form",
+        names: &["application form"],
+        heads: &["antrag"],
+        parts: &[],
+        hints: &["checkbox", "signature of applicant"],
+        hint_parts: &["antrag"],
+        exclusions: &["beantragt", "beantragen", "beantragung"],
+    },
+    ClassifyRule {
+        cat: "tax",
+        names: &["tax return", "tax assessment", "income tax", "w-2"],
+        heads: &[],
+        parts: &[
+            "finanzamt",
+            "steuerbescheid",
+            "steuererkl",
+            "steuervoranmeldung",
+            "einkommensteuer",
+            "grundsteuer",
+        ],
+        hints: &["tax", "vat", "ust-id", "1099"],
+        hint_parts: &["steuer"],
+        exclusions: &[
+            "steuerung",
+            "steuergeraet",
+            "steuerger\u{e4}t",
+            "steuerbord",
+            "steuerrad",
+            "steuerhebel",
+            "steuerkabel",
+            "steuerleitung",
+            "steuersignal",
+            "steuermodul",
+        ],
+    },
+    ClassifyRule {
+        cat: "letter",
+        names: &[],
+        heads: &[],
+        parts: &[],
+        hints: &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
+        hint_parts: &[],
+        exclusions: &[],
+    },
+];
+
+impl ClassifyRule {
+    /// Where the document is first called by a name of this category.
+    fn name_place(&self, text: &str) -> Option<usize> {
+        let is_name = |word: &str| {
+            let is_head = |head: &&str| {
+                let ending = word.rfind(*head).map(|at| &word[at + head.len()..]);
+                ending.is_some_and(|e| ["", "e", "en", "s", "es"].contains(&e))
+            };
+            self.parts.iter().any(|part| word.contains(part))
+                || (self.heads.iter().any(is_head) && !self.excludes(word))
+        };
+        let phrases = self.names.iter().filter_map(|name| find_phrase(text, name));
+        phrases.chain(find_word(text, is_name)).min()
+    }
+
+    fn has_hint(&self, text: &str) -> bool {
+        let is_hint = |word: &str| {
+            self.hint_parts.iter().any(|part| word.contains(part)) && !self.excludes(word)
+        };
+        let mut phrases = self.hints.iter();
+        phrases.any(|hint| find_phrase(text, hint).is_some()) || find_word(text, is_hint).is_some()
+    }
+
+    fn excludes(&self, word: &str) -> bool {
+        self.exclusions.iter().any(|part| word.contains(part))
+    }
+}
+
+/// Sort a document by what it is called; the name nearest to the top wins, as a contract may
+/// well mention an invoice. Only documents without a name are sorted by the words in them.
 pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
     let combined = format!("{title}\n{text}").to_lowercase();
 
-    // Each rule specifies (category, whole_word_keywords, german_compound_stems, stem_exclusions).
-    // Short/ambiguous tokens ("vat", "tax", "dear") require word boundaries; German compound stems
-    // match inside real compounds ("Einkommensteuerbescheid", "Stromrechnung", "Mietvertrag")
-    // while excluding non-financial/technical false positives ("Steuerung", "Steuergeraet",
-    // "Berechnung", "Beantragt").
-    struct ClassifyRule {
-        cat: &'static str,
-        whole_words: &'static [&'static str],
-        compound_stems: &'static [&'static str],
-        exclusions: &'static [&'static str],
-    }
-
-    let rules: &[ClassifyRule] = &[
-        ClassifyRule {
-            cat: "tax",
-            whole_words: &["tax", "vat", "ust-id", "w-2", "1099"],
-            compound_stems: &["finanzamt", "steuer"],
-            exclusions: &[
-                "steuerung",
-                "steuergeraet",
-                "steuergerät",
-                "steuerbord",
-                "steuerrad",
-                "steuerhebel",
-                "steuerkabel",
-                "steuerleitung",
-                "steuersignal",
-                "steuermodul",
-            ],
-        },
-        ClassifyRule {
-            cat: "invoice",
-            whole_words: &["invoice", "iban", "amount due", "billing", "zahlbar"],
-            compound_stems: &["rechnung"],
-            exclusions: &["berechnung", "hochrechnung", "umrechnung", "fehlrechnung"],
-        },
-        ClassifyRule {
-            cat: "receipt",
-            whole_words: &["receipt", "beleg", "subtotal", "cashier", "mwst"],
-            compound_stems: &["kassenbon", "quittung"],
-            exclusions: &[],
-        },
-        ClassifyRule {
-            cat: "contract",
-            whole_words: &["agreement", "contract", "hereinafter", "signature", "party"],
-            compound_stems: &["vertrag"],
-            exclusions: &["vertragen", "vertraeglich", "verträglich"],
-        },
-        ClassifyRule {
-            cat: "book_page",
-            whole_words: &["chapter", "table of contents", "isbn"],
-            compound_stems: &["kapitel"],
-            exclusions: &[],
-        },
-        ClassifyRule {
-            cat: "form",
-            whole_words: &["application form", "checkbox", "signature of applicant"],
-            compound_stems: &["antrag"],
-            exclusions: &["beantragt", "beantragen", "beantragung"],
-        },
-        ClassifyRule {
-            cat: "letter",
-            whole_words: &["dear", "sehr geehrte", "sincerely", "mit freundlichen"],
-            compound_stems: &[],
-            exclusions: &[],
-        },
-    ];
-
-    let mut category = "general".to_string();
-    let mut tags = Vec::new();
-
-    for rule in rules {
-        let matched = rule
-            .whole_words
-            .iter()
-            .any(|kw| contains_keyword_boundary(&combined, kw))
-            || rule
-                .compound_stems
-                .iter()
-                .any(|stem| contains_compound_stem(&combined, stem, rule.exclusions));
-        if matched {
-            if category == "general" {
-                category = rule.cat.to_string();
-            }
-            if !tags.iter().any(|t| t == rule.cat) {
-                tags.push(rule.cat.to_string());
-            }
-        }
-    }
+    let mut named: Vec<(usize, &str)> = RULES
+        .iter()
+        .filter_map(|rule| Some((rule.name_place(&combined)?, rule.cat)))
+        .collect();
+    named.sort_unstable();
+    let mut tags: Vec<String> = named.iter().map(|(_, cat)| cat.to_string()).collect();
     if tags.is_empty() {
-        tags.push("general".to_string());
+        let hinted = RULES.iter().find(|rule| rule.has_hint(&combined));
+        tags.push(hinted.map_or("general", |rule| rule.cat).to_string());
     }
+    let category = tags[0].clone();
 
     let detected_date = detect_date(text);
     let detected_amount = detect_amount(text);
@@ -369,11 +409,76 @@ mod tests {
             "Vienna Energy Bill",
             "Rechnung 14.11.2026\nFinanzamt Steuer Nr 123\nTotal EUR 148.90",
         );
-        assert_eq!(rep.category, "tax");
+        assert_eq!(rep.category, "invoice");
         assert_eq!(rep.detected_date.as_deref(), Some("2026-11-14"));
         assert_eq!(rep.detected_amount.as_deref(), Some("EUR 148.90"));
-        assert!(rep.suggested_tags.iter().any(|t| t == "invoice"));
-        assert!(rep.suggested_slug.starts_with("ocr/tax/2026-11-14-"));
+        assert_eq!(rep.suggested_tags, ["invoice", "tax"]);
+        assert!(rep.suggested_slug.starts_with("ocr/invoice/2026-11-14-"));
+    }
+
+    #[test]
+    fn documents_are_sorted_by_what_they_are_called() {
+        for (category, text) in [
+            (
+                "invoice",
+                "Muster Ltd Invoice No. 2026-0417 Net total 315,33 VAT 20 % 63,07",
+            ),
+            (
+                "invoice",
+                "Rechnung Nr. 12 Steuernummer 123/456 zzgl. Umsatzsteuer 19 %",
+            ),
+            (
+                "invoice",
+                "Honorarnote. Einkommensteuererkl\u{e4}rung 2025 erstellt. UID ATU123",
+            ),
+            (
+                "invoice",
+                "Wien Energie Vertragskonto 77 Ihre Stromrechnung, Rechnungsbetrag",
+            ),
+            (
+                "invoice",
+                "RECHNUNG\nLieferung laut Kaufvertrag, zahlbar in 14 Tagen",
+            ),
+            (
+                "tax",
+                "Finanzamt \u{d6}sterreich Einkommensteuerbescheid 2025 Rechnung laut Beilage",
+            ),
+            ("tax", "Umsatzsteuervoranmeldung 03/2026"),
+            ("tax", "Income Tax Return 2025"),
+            ("receipt", "Bakery receipt subtotal 4.20 VAT 10%"),
+            ("receipt", "Kassenbon Summe 12,30 inkl. MwSt"),
+            ("receipt", "Subtotal 4.20 VAT 10% total 4.62"),
+            (
+                "contract",
+                "Mietvertrag. Die Miete ist auf das in der Rechnung genannte Konto zahlbar.",
+            ),
+            (
+                "book_page",
+                "Kapitel 3. Der Kaufmann schrieb eine Rechnung.",
+            ),
+            ("form", "Antrag auf Parkpickerl Steuernummer"),
+            (
+                "letter",
+                "Sehr geehrte Frau Muster, danke f\u{fc}r Ihren Besuch.",
+            ),
+            ("general", "Rose bush, red 12,90"),
+        ] {
+            assert_eq!(
+                classify_document("scan_0001", text).category,
+                category,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn words_in_passing_give_no_tag() {
+        let rep = classify_document("scan", "Invoice 7 VAT 20 % IBAN AT12 signature");
+        assert_eq!(rep.suggested_tags, ["invoice"]);
+        assert_eq!(
+            classify_document("scan", "VAT 20 %").suggested_tags,
+            ["tax"]
+        );
     }
 
     #[test]
