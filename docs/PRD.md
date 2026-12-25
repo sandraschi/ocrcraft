@@ -85,7 +85,8 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Exports** | `.docx` (`craft-docx`), `.rtf` (`craft-rtf`), multi-sheet `.xlsx`, `.epub`, `.md`/`.txt`/`.json` | **Shipped** |
 | **Compare & Archive** | Side-by-side line diff, document classifier & category/year filer, SQLite FTS5 Corpus Depot, WikiCraft bridge | **Shipped** |
 | **Automation** | Free Hot Folders (`batch.process_folder`) with collision-safe output stems | **Shipped** |
-| **Automation** | Continuous background watched-folder daemon | Planned |
+| **Automation** | Watched folder on Doc Scan while the app is open (`winrt` only) | Implemented, tested with made-up scans only |
+| **Automation** | Watching a folder while the app is closed | Planned |
 | **MCP** | Pure stdio JSON-RPC MCP server (`craft-mcp-server`) exposing all 39 commands with strict JSON schemas | **Shipped** |
 
 ---

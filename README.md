@@ -123,7 +123,7 @@ Key items still open (full dated tracker in [docs/gaps.md](./docs/gaps.md)):
 - Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass ([plan](./docs/OPTICFILM_PLAN.md))
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe
 - Linux/macOS SANE/eSCL scanner capture
-- A folder that is watched all the time; Hot Folder runs are started by hand today
+- Watching a folder while the app is closed; the watched folder on Doc Scan works while the app is open
 - Additional human-reviewed locales beyond `en`, `en-XA`, and `ar-XB`
 
 ## Slides and negatives

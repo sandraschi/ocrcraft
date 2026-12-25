@@ -22,6 +22,15 @@
 - An address printed beside the invoice number and date is read together with them, line by line. Drag over the address to read it alone.
 - Tables without any numbers are still read in the order Windows OCR gives.
 
+### Watching a folder
+
+- On **Doc Scan**, switch on **Watch a folder** and choose the folder your scanner saves to. New pictures and PDFs are read by themselves while OCRCraft is open. Scans that arrive while it is closed are read the next time you open it.
+- Files that are already in the folder when you switch it on are left alone. For those, use **Run Hot Folder...**, which reads everything once and moves the originals to a subfolder `done`.
+- The scans stay where they are. Searchable PDFs and sorted copies go to the subfolder `processed`, and the texts go into the Corpus Depot.
+- Reading always uses Windows OCR on this computer, whichever engine is selected, so nothing is sent to a web service.
+- Subfolders are not included. The same file under another name is read only once.
+- If a scan cannot be read, **Not read** appears. Point at it to see the names, or choose **Try Again**.
+
 ### Checking the text
 
 - Every word that was found has a box on the scan. Click a word to select it in the text; put the cursor on a word in the text to see it on the scan. **Zoom** enlarges the scan.
@@ -75,7 +84,7 @@
 - Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass.
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe.
 - Linux/macOS SANE/eSCL scanner capture.
-- A folder that is watched all the time (today you start each Hot Folder run yourself).
+- Watching a folder while the app is closed.
 
 ## 8. Project Files & Docs
 

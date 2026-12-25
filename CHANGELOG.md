@@ -4,6 +4,7 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+- Added a watched folder to Doc Scan: while the app is open, new scans in a folder are read by themselves with Windows OCR, get a searchable PDF and go into the Corpus Depot. The scans stay where they are, and files that were already there are left alone.
 - Fixed tables being pulled apart by Windows OCR: invoices and price lists are now read row by row, with a tab between the cells. Text printed in columns stays as it was. The text field lines the cells up in columns, numbers at the decimal comma and headings above their numbers.
 - Excel export puts the cells of such rows into columns of their own.
 - Added text checking to Doc Scan and Book Scan: boxes show the words found on the scan, a click on a word selects it in the text, and the scan can be enlarged.
