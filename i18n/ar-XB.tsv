@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	[RTL Put a letter, form or receipt in the scanner and click Scan Page, or open files you already have. Scans are read automatically; for opened files, click Run OCR.]
 @id	ui.scan.book_hint	[RTL Lay the open book face down on the glass and click Scan Double Page. Turn the page and scan again. At the end, export an ebook or a PDF.]
 @id	ui.scan.prints_hint	[RTL Lay one or more photos on the glass, with a small gap between them, and click Scan Photos. Then use Split Photos to get one picture each.]
-@id	ui.scan.film_hint	[RTL Slides and negatives need light shining through them, and OCRCraft cannot switch on a scanner's film light yet. Scan them with your slide scanner's own program, then open the files here.]
+@id	ui.scan.film_hint	[RTL Slides and negatives need light shining through them, and OCRCraft does not control a scanner's film light. Scan them with VueScan or your slide scanner's own program, then open the files here.]
 @id	ui.scan.film_open_hint	[RTL Open slide or negative scans to turn negatives into pictures, remove dust and refresh faded colours.]
 @id	ui.action.invert_bw	[RTL Invert B&W Negative]

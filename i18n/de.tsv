@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	Brief, Formular oder Beleg in den Scanner legen und auf Seite scannen klicken, oder vorhandene Dateien oeffnen. Scans werden automatisch gelesen; bei geoeffneten Dateien auf OCR starten klicken.
 @id	ui.scan.book_hint	Das offene Buch mit den Seiten nach unten auf das Glas legen und auf Doppelseite scannen klicken. Umblaettern und wieder scannen. Am Ende als E-Book oder PDF exportieren.
 @id	ui.scan.prints_hint	Ein oder mehrere Fotos mit etwas Abstand auf das Glas legen und auf Fotos scannen klicken. Mit Fotos trennen wird jedes Foto ein eigenes Bild.
-@id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden, und OCRCraft kann das Filmlicht eines Scanners noch nicht einschalten. Bitte mit dem Programm des Diascanners scannen und die Dateien hier oeffnen.
+@id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden, und OCRCraft steuert das Filmlicht eines Scanners nicht. Bitte mit VueScan oder dem Programm des Diascanners scannen und die Dateien hier oeffnen.
 @id	ui.scan.film_open_hint	Dia- oder Negativscans oeffnen, um Negative umzuwandeln, Staub zu entfernen und verblasste Farben aufzufrischen.
 @id	ui.action.invert_bw	SW-Negativ umkehren

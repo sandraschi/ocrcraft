@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	[!! Puut aa leetteer, foorm oor reeceeiipt iin thee scaanneer aand cliick Scaan Paagee, oor oopeen fiilees yoouu aalreeaady haavee. Scaans aaree reeaad aauutoomaatiicaally; foor oopeeneed fiilees, cliick Ruun OOCR. !!]
 @id	ui.scan.book_hint	[!! Laay thee oopeen booook faacee doown oon thee glaass aand cliick Scaan Doouublee Paagee. Tuurn thee paagee aand scaan aagaaiin. AAt thee eend, eexpoort aan eebooook oor aa PDF. !!]
 @id	ui.scan.prints_hint	[!! Laay oonee oor mooree phootoos oon thee glaass, wiith aa smaall gaap beetweeeen theem, aand cliick Scaan Phootoos. Theen uusee Spliit Phootoos too geet oonee piictuuree eeaach. !!]
-@id	ui.scan.film_hint	[!! Sliidees aand neegaatiivees neeeed liight shiiniing throouugh theem, aand OOCRCraaft caannoot swiitch oon aa scaanneer's fiilm liight yeet. Scaan theem wiith yoouur sliidee scaanneer's oown proograam, theen oopeen thee fiilees heeree. !!]
+@id	ui.scan.film_hint	[!! Sliidees aand neegaatiivees neeeed liight shiiniing throouugh theem, aand OOCRCraaft dooees noot coontrool aa scaanneer's fiilm liight. Scaan theem wiith VuueeScaan oor yoouur sliidee scaanneer's oown proograam, theen oopeen thee fiilees heeree. !!]
 @id	ui.scan.film_open_hint	[!! OOpeen sliidee oor neegaatiivee scaans too tuurn neegaatiivees iintoo piictuurees, reemoovee duust aand reefreesh faadeed cooloouurs. !!]
 @id	ui.action.invert_bw	[!! IInveert B&W Neegaatiivee !!]

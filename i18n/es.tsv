@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	Coloque una carta, un formulario o un recibo en el escáner e inicie el escaneo, o abra archivos existentes. Los escaneos se leen automáticamente; para archivos abiertos, inicie el OCR.
 @id	ui.scan.book_hint	Coloque el libro abierto boca abajo sobre el cristal y escanee la doble página. Pase la página y repita. Al final, exporte un ebook o un PDF.
 @id	ui.scan.prints_hint	Coloque una o varias fotos sobre el cristal, con algo de separación, y escanéelas. Después sepárelas para obtener una imagen por foto.
-@id	ui.scan.film_hint	Las diapositivas y los negativos necesitan luz a través de ellos, y OCRCraft aún no puede encender la luz de película de un escáner. Escanéelos con el programa de su escáner de diapositivas y abra los archivos aquí.
+@id	ui.scan.film_hint	Las diapositivas y los negativos necesitan luz a través de ellos, y OCRCraft no controla la luz de película de un escáner. Escanéelos con VueScan o con el programa de su escáner de diapositivas y abra los archivos aquí.
 @id	ui.scan.film_open_hint	Abra escaneos de diapositivas o negativos para convertirlos, quitar el polvo y recuperar los colores.
 @id	ui.action.invert_bw	Invertir negativo B/N

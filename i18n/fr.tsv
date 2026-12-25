@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	Placez une lettre, un formulaire ou un reçu dans le scanner et lancez le scan, ou ouvrez des fichiers existants. Les scans sont lus automatiquement ; pour les fichiers ouverts, lancez l'OCR.
 @id	ui.scan.book_hint	Posez le livre ouvert face contre la vitre et scannez la double page. Tournez la page et recommencez. À la fin, exportez un ebook ou un PDF.
 @id	ui.scan.prints_hint	Posez une ou plusieurs photos sur la vitre, légèrement espacées, et lancez le scan. Séparez-les ensuite pour obtenir une image par photo.
-@id	ui.scan.film_hint	Les diapositives et négatifs doivent être éclairés par transparence, et OCRCraft ne peut pas encore allumer la lampe film d'un scanner. Scannez-les avec le logiciel de votre scanner de diapositives, puis ouvrez les fichiers ici.
+@id	ui.scan.film_hint	Les diapositives et négatifs doivent être éclairés par transparence, et OCRCraft ne commande pas la lampe film d'un scanner. Scannez-les avec VueScan ou le logiciel de votre scanner de diapositives, puis ouvrez les fichiers ici.
 @id	ui.scan.film_open_hint	Ouvrez des scans de diapositives ou de négatifs pour les convertir, retirer la poussière et raviver les couleurs.
 @id	ui.action.invert_bw	Inverser négatif N&B

@@ -244,6 +244,6 @@
 @id	ui.scan.doc_hint	将信件、表格或收据放入扫描仪并开始扫描，或打开已有文件。扫描件会自动识别；打开的文件请运行 OCR。
 @id	ui.scan.book_hint	将打开的书面朝下放在玻璃板上并扫描跨页。翻页后重复扫描，最后导出电子书或 PDF。
 @id	ui.scan.prints_hint	将一张或多张照片稍微隔开放在玻璃板上并扫描，然后使用拆分照片得到单张图片。
-@id	ui.scan.film_hint	幻灯片和底片需要透射光，而 OCRCraft 目前还无法打开扫描仪的胶片灯。请用幻灯片扫描仪自带的软件扫描，然后在此打开文件。
+@id	ui.scan.film_hint	幻灯片和底片需要透射光，而 OCRCraft 不控制扫描仪的胶片灯。请用 VueScan 或幻灯片扫描仪自带的软件扫描，然后在此打开文件。
 @id	ui.scan.film_open_hint	打开幻灯片或底片扫描件，可反转负片、去除灰尘并恢复褪色。
 @id	ui.action.invert_bw	反转黑白负片
