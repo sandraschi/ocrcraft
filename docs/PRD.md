@@ -1,7 +1,7 @@
 # OCRCraft - Product Requirements Document (PRD)
 
 - **Product:** OCRCraft (`ocrcraft`)
-- **Version:** `0.1.1` (pre-release; target `v0.4.0` FineReader + VueScan parity -> `v1.0.0` StoryTold Community Release)
+- **Version:** `0.1.1` (pre-release; target `v0.4.0` FineReader parity -> `v1.0.0` StoryTold Community Release)
 - **Owner:** Sandra Schipal
 - **Status:** Active
 - **Last reviewed:** 2026-12-25
@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-OCRCraft is a free, open-source, offline-first, pure-Rust desktop application, CLI, and MCP server built to replace commercial "eternal tax" OCR and scanning suites (ABBYY FineReader PDF, Adobe Acrobat Pro, VueScan, SilverFast) for everyday document digitization, book scanning, photo/slide restoration, PDF organization, redaction, and archival.
+OCRCraft is a free, open-source, offline-first, pure-Rust desktop application, CLI, and MCP server built to replace commercial "eternal tax" OCR and scanning suites (ABBYY FineReader PDF, Adobe Acrobat Pro, SilverFast) for everyday document digitization, book scanning, photo/slide restoration, PDF organization, redaction, and archival. It does not duplicate VueScan's support for hundreds of scanners: VueScan scans film, OCRCraft works on the resulting files.
 
 OCRCraft compiles to standalone native binaries (`ocrcraft-app.exe` and `ocrcraft-mcp.exe`) with zero Python/Node/Electron runtime overhead, GPU-rendered `egui 0.37` UI, full offline privacy, and first-class MCP automation.
 
@@ -18,11 +18,11 @@ OCRCraft compiles to standalone native binaries (`ocrcraft-app.exe` and `ocrcraf
 
 ## 2. Problem Statement & Positioning
 
-1. **Commercial "eternal tax" suites** (ABBYY FineReader PDF, Adobe Acrobat Pro, VueScan Pro) lock basic desktop capabilities -- Hot Folders, Document Compare, film/IR restoration, PDF redaction -- behind recurring subscriptions or per-version upgrades.
+1. **Commercial "eternal tax" suites** (ABBYY FineReader PDF, Adobe Acrobat Pro) lock basic desktop capabilities -- Hot Folders, Document Compare, film/IR restoration, PDF redaction -- behind recurring subscriptions or per-version upgrades.
 2. **Existing FOSS tools** (`tesseract`, `ocrmypdf`) are CLI-only, lack a visual page-card workspace, cannot split book spreads or restore faded slides visually, and do not expose an AI-native MCP surface.
 3. **Python/Webapp prototypes** (like `ocr-mcp`) require large venvs, localhost ports, and WebView2 wrappers, making them heavy for everyday desktop use.
 
-OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, VueScan-class film/slide tools, PDF studio, and local LLM document chat in one fast native Rust workspace.
+OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, film/slide restoration tools, PDF studio, and local LLM document chat in one fast native Rust workspace.
 
 ---
 
@@ -30,7 +30,7 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 
 1. **Home / Freelance Archivist ("Paperless Office")**: Scans receipts, Austrian/German tax forms, and contracts on USB flatbed/ADF or Wi-Fi AirScan scanners; wants 1-click Photocopy, searchable PDFs, auto-classification/filing, and instant offline full-text search.
 2. **Book & Academic Digitizer**: Places open paperbacks on a flatbed or feeds stacks through a duplex ADF; needs selectable/draggable page cards, automatic 2-page spread splitting (including RTL order), gutter-shadow cleanup, blank-page filtering, and EPUB 3 / DOCX / RTF export.
-3. **Photo & Film Archivist**: Scans prints, C-41 negatives, and E-6 slides (including dedicated scanners like Plustek OpticFilm); needs flatbed multi-frame auto-crop, negative inversion, infrared dust/scratch cleaning, fade restoration, grain reduction, and 1-click lossless handoff to StoryTold PhotoCraft or LightCraft.
+3. **Photo & Film Archivist**: Scans prints on a flatbed, and opens C-41 negatives and E-6 slides scanned with VueScan (for example on a Plustek OpticFilm); needs flatbed multi-frame auto-crop, negative inversion, infrared dust/scratch cleaning, fade restoration, grain reduction, and 1-click lossless handoff to StoryTold PhotoCraft or LightCraft.
 4. **Legal / Compliance Reviewer**: Compares two document revisions (scanned or digital), reorders/rotates/drops PDF pages, and applies irreversible pixel-burned PDF redactions.
 5. **AI / Agent Power User**: Drives all 39 commands over stdio MCP (`ocrcraft-mcp`) or chats locally about scanned documents via Ollama inside the desktop app.
 
@@ -67,12 +67,13 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Scanning** | Windows WinRT `ImageScanner` (flatbed verified on Canon LiDE 400; ADF feeder & duplex built) | **Partial** (flatbed verified; ADF/duplex unverified) |
 | **Scanning** | Cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with ADF/duplex loop) | **Partial** (mock-tested, no real AirScan run) |
 | **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Partial** (dry-run tested, no real print yet) |
-| **Scanning** | Native TWAIN DSM (`twaindsm.dll`) for OpticFilm hardware RGBI + transparency backlight; Linux/macOS SANE | Planned |
+| **Scanning** | Linux/macOS SANE | Planned |
+| **Scanning** | Direct control of film scanners such as OpticFilm (TWAIN, film light, hardware RGBI) | **Not planned** (use VueScan, then open the files) |
 | **OCR Engines** | Windows WinRT OCR (`winrt`), Ollama VLM (`ollama-vlm`), Mistral (`mistral-ocr`), DeepSeek (`deepseek-api`), `demo` | **Shipped** (`winrt`/`demo` verified; HTTP engines partial) |
 | **OCR Engines** | Local ONNX Runtime (`ort` Indra-OCR 1M) & engines reporting real per-word confidence | Planned |
 | **Book Scan** | Book Scan page, paperback auto-split on scan + RTL order toggle, gutter-shadow cleanup, blank-page check, EPUB 3 | **Shipped** |
 | **Photo & Slide** | High-DPI photo/slide/negative modes, C-41/B&W negative inversion, flatbed multi-frame auto-crop, median despeckle | **Shipped** |
-| **Photo & Slide** | VueScan-inspired IR dust/scratch cleaning (`photo.ir_clean`), fade restoration (`photo.restore_fading`), grain reduction (`photo.reduce_grain`) | **Partial** (synthetic tests; no real film scan yet) |
+| **Photo & Slide** | IR dust/scratch cleaning (`photo.ir_clean`), fade restoration (`photo.restore_fading`), grain reduction (`photo.reduce_grain`) | **Partial** (synthetic tests; no real film scan yet) |
 | **Photo & Slide** | 1-click lossless handoff to **PhotoCraft** (`photocraft.send`) & **LightCraft** (`lightcraft.send`) | **Shipped** |
 | **Photo & Slide** | Optional AI B&W photo colorization (ComfyUI/DDColor or PhotoCraft/LightCraft pipeline) | Planned |
 | **PDF Studio** | Word-aligned Unicode searchable PDF (single & multi-page batch, DPI-accurate MediaBox), `pdf.inspect`, `pdf.transform`, irreversible `pdf.redact` | **Shipped** |

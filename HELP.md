@@ -19,8 +19,8 @@
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
 - **Photo Scan, Prints:** Scans the glass at 600 DPI. **Split Photos** crops each print into its own lossless PNG.
-- **Photo Scan, Slides & Negatives:** Has no scan button, because OCRCraft cannot switch on a film light. Scan with the slide scanner's own program and open the files here.
-- **Capture Modes (CLI and MCP `scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; requires native TWAIN).
+- **Photo Scan, Slides & Negatives:** Has no scan button, because OCRCraft cannot switch on a film light. Scan with VueScan or the slide scanner's own program and open the files here.
+- **Capture Modes (CLI and MCP `scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; use VueScan for film).
 - **Invert Negative:** Removes the C-41 orange film base mask via per-channel black/white normalization and converts negatives into positive images.
 - **Despeckle:** Runs a median filter to reduce isolated dust and scratch spots on archival scans.
 - **Open in PhotoCraft:** Click **Open in PhotoCraft** to stage a lossless copy + `.photocraft.json` metadata sidecar in `%LOCALAPPDATA%\ocrcraft\photocraft-handoff\` and launch StoryTold PhotoCraft automatically if `photocraft` is on `PATH` or `PHOTOCRAFT_BIN` is set.
@@ -48,7 +48,7 @@
 ## 7. Planned Extensions
 
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe.
-- Native TWAIN DSM (`twaindsm.dll`) and Linux/macOS SANE/eSCL scanner capture.
+- Linux/macOS SANE/eSCL scanner capture.
 - Irreversible PDF redaction (pixel burn-in + text-stream removal) and free Hot Folders.
 
 ## 8. Project Files & Docs

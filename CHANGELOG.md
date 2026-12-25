@@ -4,6 +4,7 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+- Dropped direct film scanner control (TWAIN, OpticFilm) from the plan. The docs and the Slides & Negatives section now recommend VueScan for scanning film.
 - Replaced Workspace with three scan pages, each with its own page list: Doc Scan, Book Scan and Photo Scan (Prints, Slides & Negatives).
 - Fixed the book auto-split setting also splitting ordinary document scans. It now applies to Book Scan only and is on by default for new installs.
 - Fixed Book Scan using whatever scan mode was last picked elsewhere. Each page now has fixed settings; books and photos always use the glass.
