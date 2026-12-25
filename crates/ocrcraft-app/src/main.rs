@@ -8,6 +8,7 @@
     clippy::unreachable
 )]
 
+mod chat_dock;
 mod help;
 mod i18n;
 mod llm_chat;
@@ -16,6 +17,7 @@ mod theme;
 mod welcome;
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
@@ -23,9 +25,10 @@ use ocrcraft_core::corpus::CorpusDocument;
 use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
+use crate::chat_dock::{ChatDockAction, ChatDockState};
 use crate::help::{HelpState, HelpTab};
 use crate::i18n::{Catalog, Locale};
-use crate::llm_chat::{list_ollama_models, query_ollama_chat, ChatMessage};
+use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
 use crate::theme::{skin_card, status_led, NavLayout, ThemeId};
 use crate::welcome::{draw_ocrcraft_emblem, draw_welcome_screen, WelcomeAction, WelcomeReadiness};
@@ -55,7 +58,8 @@ enum BgResult {
     },
     MultiPdfDone(Result<CommandResult, String>),
     OllamaModels(Result<Vec<String>, String>),
-    ChatReply(Result<String, String>),
+    ChatChunk(String),
+    ChatDone(Result<(), String>),
 }
 
 fn open_worker_engine() -> Result<OcrCraftEngine, String> {
@@ -114,9 +118,8 @@ struct OcrCraftApp {
     busy_label: Option<String>,
     probe_done: bool,
     help: HelpState,
+    chat_dock: ChatDockState,
     ollama_models: Vec<String>,
-    chat_input: String,
-    chat_history: Vec<ChatMessage>,
     logs: Vec<LogEntry>,
     left_diff: String,
     right_diff: String,
@@ -138,6 +141,7 @@ impl OcrCraftApp {
         let show_welcome = prefs.show_welcome_on_startup;
         let selected_engine = prefs.default_engine.clone();
         let selected_scan_mode = prefs.default_scan_mode.clone();
+        let chat_dock = ChatDockState::new(prefs.chat_dock_open, &prefs.chat_personality);
         let (bg_tx, bg_rx) = mpsc::channel();
 
         // A2: probe engines, scanners, and corpus count ONCE in background (zero per-frame stalls)
@@ -187,9 +191,8 @@ impl OcrCraftApp {
             busy_label: None,
             probe_done: false,
             help: HelpState::default(),
+            chat_dock,
             ollama_models: Vec::new(),
-            chat_input: String::new(),
-            chat_history: Vec::new(),
             logs: Vec::new(),
             left_diff: String::new(),
             right_diff: String::new(),
@@ -225,9 +228,9 @@ impl OcrCraftApp {
         self.persist_prefs();
     }
 
-    fn spawn_chat_message(&mut self, prompt: String) {
+    fn spawn_chat_message(&mut self, ctx: &egui::Context, prompt: String) {
         let trimmed = prompt.trim().to_string();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || self.chat_dock.streaming {
             return;
         }
         let doc_context = if self.active_page_idx < self.pages.len() {
@@ -235,19 +238,43 @@ impl OcrCraftApp {
         } else {
             String::new()
         };
-        let history = self.chat_history.clone();
-        self.chat_history.push(ChatMessage {
+        let history = self.chat_dock.messages.clone();
+        self.chat_dock.messages.push(ChatMessage {
             role: "user".to_string(),
             content: trimmed.clone(),
+            timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
         });
+        self.chat_dock.streaming = true;
+        self.chat_dock.streaming_buf.clear();
+        self.chat_dock.last_error = None;
+        self.chat_dock.cancel.store(false, Ordering::Relaxed);
+
         let host = self.prefs.ollama_host.clone();
         let model = self.prefs.ollama_model.clone();
-        self.busy_label = Some(format!("Asking {model}..."));
-        self.push_log("INFO", format!("Chat -> {model}: {trimmed}"));
+        let personality = self.chat_dock.personality;
+        let cancel = self.chat_dock.cancel.clone();
+        self.push_log(
+            "INFO",
+            format!("Chat ({}) -> {model}: {trimmed}", personality.label()),
+        );
         let tx = self.bg_tx.clone();
+        let repaint_ctx = ctx.clone();
         std::thread::spawn(move || {
-            let res = query_ollama_chat(&host, &model, &doc_context, &history, &trimmed);
-            let _ = tx.send(BgResult::ChatReply(res));
+            let res = stream_ollama_chat(
+                &host,
+                &model,
+                personality,
+                &doc_context,
+                &history,
+                &trimmed,
+                cancel,
+                |chunk| {
+                    let _ = tx.send(BgResult::ChatChunk(chunk.to_string()));
+                    repaint_ctx.request_repaint();
+                },
+            );
+            let _ = tx.send(BgResult::ChatDone(res));
+            repaint_ctx.request_repaint();
         });
     }
 
@@ -483,22 +510,22 @@ impl OcrCraftApp {
                         Err(err) => self.push_log("ERR", err),
                     }
                 }
-                BgResult::ChatReply(res) => {
-                    self.busy_label = None;
-                    match res {
-                        Ok(reply) => {
-                            self.chat_history.push(ChatMessage {
-                                role: "assistant".to_string(),
-                                content: reply,
-                            });
-                            self.push_log("INFO", "AI Chat reply received");
-                        }
-                        Err(err) => self.push_log("ERR", err),
-                    }
+                BgResult::ChatChunk(chunk) => {
+                    self.chat_dock.push_stream_chunk(&chunk);
                 }
+                BgResult::ChatDone(res) => match res {
+                    Ok(()) => {
+                        self.chat_dock.finish_stream(None);
+                        self.push_log("INFO", "AI Chat stream finished");
+                    }
+                    Err(err) => {
+                        self.chat_dock.finish_stream(Some(err.clone()));
+                        self.push_log("ERR", err);
+                    }
+                },
             }
         }
-        if self.busy_label.is_some() {
+        if self.busy_label.is_some() || self.chat_dock.streaming {
             ctx.request_repaint();
         }
     }
@@ -685,6 +712,11 @@ impl OcrCraftApp {
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::B)) {
             self.prefs.nav_layout = self.prefs.nav_layout.toggle();
+            self.persist_prefs();
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::J)) {
+            self.chat_dock.open = !self.chat_dock.open;
+            self.prefs.chat_dock_open = self.chat_dock.open;
             self.persist_prefs();
         }
         if ctx.input_mut(|i| {
@@ -889,7 +921,7 @@ impl OcrCraftApp {
                         ui.small(busy);
                     }
 
-                    // Right-aligned quick controls: Help, Locale, Light/Dark, Sidebar/Topbar
+                    // Right-aligned quick controls: Help, Locale, Light/Dark, Sidebar/Topbar, AI Chat Dock
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .small_button("?")
@@ -897,6 +929,20 @@ impl OcrCraftApp {
                             .clicked()
                         {
                             self.help.open_tab(HelpTab::Quickstart);
+                        }
+                        let chat_tag = if self.chat_dock.open {
+                            "Chat *"
+                        } else {
+                            "Chat"
+                        };
+                        if ui
+                            .small_button(chat_tag)
+                            .on_hover_text("Toggle AI Chat Dock (Ctrl+J)")
+                            .clicked()
+                        {
+                            self.chat_dock.open = !self.chat_dock.open;
+                            self.prefs.chat_dock_open = self.chat_dock.open;
+                            self.persist_prefs();
                         }
                         let mut cur_loc = self.locale;
                         egui::ComboBox::from_id_salt("topbar_locale")
@@ -1318,6 +1364,45 @@ impl eframe::App for OcrCraftApp {
             self.render_page_rail(ui);
         }
         let palette = self.prefs.theme.palette();
+        let doc_chars = if self.active_page_idx < self.pages.len() {
+            self.pages[self.active_page_idx].ocr_text.chars().count()
+        } else {
+            0
+        };
+        let has_active_page = self.active_page_idx < self.pages.len();
+        let dock_action = self.chat_dock.draw(
+            ui,
+            &palette,
+            &self.catalog,
+            &self.prefs.ollama_host,
+            &mut self.prefs.ollama_model,
+            &self.ollama_models,
+            doc_chars,
+            has_active_page,
+        );
+        match dock_action {
+            ChatDockAction::None => {}
+            ChatDockAction::SendPrompt(prompt) => self.spawn_chat_message(&ctx, prompt),
+            ChatDockAction::StopStream => {
+                self.push_log("INFO", "AI Chat stream cancelled");
+            }
+            ChatDockAction::RefreshModels => self.spawn_test_ollama(),
+            ChatDockAction::ApplyToOcr(text) => {
+                if self.active_page_idx < self.pages.len() {
+                    self.pages[self.active_page_idx].ocr_text = text;
+                    self.push_log("INFO", "Applied AI reply to active page OCR text");
+                }
+            }
+            ChatDockAction::ExportSaved(path) => {
+                self.push_log("INFO", format!("Exported AI Chat -> {path}"));
+            }
+            ChatDockAction::ExportError(err) => self.push_log("ERR", err),
+            ChatDockAction::PrefsChanged => {
+                self.prefs.chat_dock_open = self.chat_dock.open;
+                self.prefs.chat_personality = self.chat_dock.personality.id().to_string();
+                self.persist_prefs();
+            }
+        }
         self.render_welcome(&ctx);
         self.help.draw(&ctx, &palette, &self.catalog);
 
@@ -2200,55 +2285,20 @@ impl eframe::App for OcrCraftApp {
                     });
                 }
                 ActiveView::Chat => {
-                    let sum_lbl = self.catalog.tr("ui.chat.summarize").to_string();
-                    let proof_lbl = self.catalog.tr("ui.chat.proofread").to_string();
-                    let clear_lbl = self.catalog.tr("ui.chat.clear").to_string();
-                    let send_lbl = self.catalog.tr("ui.chat.send").to_string();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.small(format!(
-                            "{}: {} @ {}",
-                            self.catalog.tr("ui.settings.ollama_model"),
-                            self.prefs.ollama_model,
-                            self.prefs.ollama_host
-                        ));
-                        if ui.button(&sum_lbl).clicked() {
-                            self.spawn_chat_message(
-                                "Summarize this scanned document in 5 concise bullet points."
-                                    .to_string(),
-                            );
-                        }
-                        if ui.button(&proof_lbl).clicked() {
-                            self.spawn_chat_message(
-                                "Fix obvious OCR typos in this document and return the cleaned text."
-                                    .to_string(),
-                            );
-                        }
-                        if ui.button(&clear_lbl).clicked() {
-                            self.chat_history.clear();
-                        }
-                    });
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt("chat_scroll")
-                        .max_height(360.0)
-                        .show(ui, |ui| {
-                            for msg in &self.chat_history {
-                                ui.group(|ui| {
-                                    ui.strong(&msg.role);
-                                    ui.label(&msg.content);
-                                });
-                            }
-                        });
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        let resp = ui.text_edit_singleline(&mut self.chat_input);
-                        let enter =
-                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if (enter || ui.button(&send_lbl).clicked())
-                            && !self.chat_input.trim().is_empty()
-                        {
-                            let prompt = std::mem::take(&mut self.chat_input);
-                            self.spawn_chat_message(prompt);
+                    if !self.chat_dock.open {
+                        self.chat_dock.open = true;
+                        self.prefs.chat_dock_open = true;
+                        self.persist_prefs();
+                    }
+                    let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
+                    let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
+                    skin_card(ui, &palette, |ui| {
+                        ui.heading(&dock_title);
+                        ui.add_space(6.0);
+                        ui.label("Keep the AI Chat Dock open while working in Workspace, Book Scan, Compare, or Corpus Depot. Press Ctrl+J anytime to toggle it.");
+                        ui.add_space(8.0);
+                        if ui.button(&ret_ws).clicked() {
+                            self.active_view = ActiveView::Workspace;
                         }
                     });
                 }

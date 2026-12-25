@@ -20,6 +20,8 @@ pub struct AppPrefs {
     pub auto_ocr_after_scan: bool,
     pub ollama_host: String,
     pub ollama_model: String,
+    pub chat_dock_open: bool,
+    pub chat_personality: String,
     pub escl_scanner_url: String,
 }
 
@@ -41,6 +43,8 @@ impl Default for AppPrefs {
                 .unwrap_or_else(|_| "http://127.0.0.1:11434".to_string()),
             ollama_model: std::env::var("OCRCRAFT_OLLAMA_MODEL")
                 .unwrap_or_else(|_| "qwen2.5vl:7b".to_string()),
+            chat_dock_open: false,
+            chat_personality: "archivist".to_string(),
             escl_scanner_url: String::new(),
         }
     }
@@ -96,6 +100,8 @@ mod tests {
             auto_ocr_after_scan: false,
             ollama_host: "http://127.0.0.1:11434".to_string(),
             ollama_model: "llama3.2-vision".to_string(),
+            chat_dock_open: true,
+            chat_personality: "legal_hawk".to_string(),
             escl_scanner_url: "http://192.168.1.50:8080".to_string(),
         };
         save_prefs(Some(&p), &prefs);
@@ -107,6 +113,8 @@ mod tests {
         assert_eq!(loaded.default_scan_mode, "photo");
         assert!(!loaded.auto_ocr_after_scan);
         assert_eq!(loaded.ollama_model, "llama3.2-vision");
+        assert!(loaded.chat_dock_open);
+        assert_eq!(loaded.chat_personality, "legal_hawk");
         assert_eq!(loaded.escl_scanner_url, "http://192.168.1.50:8080");
 
         let _ = std::fs::remove_dir_all(&dir);

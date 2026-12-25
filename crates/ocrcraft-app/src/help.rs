@@ -221,6 +221,7 @@ fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette) {
                     ("Ctrl + O", "Open Image or PDF file"),
                     ("Ctrl + Shift + S", "Scan Page from active scanner"),
                     ("Ctrl + B", "Toggle Sidebar / Topbar navigation layout"),
+                    ("Ctrl + J", "Toggle AI Chat Dock (right sidebar)"),
                     ("Ctrl + Shift + T", "Toggle Light / Dark theme"),
                     ("Escape", "Close Welcome Screen or Help Center"),
                 ] {
