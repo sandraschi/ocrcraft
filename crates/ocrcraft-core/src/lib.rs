@@ -22,6 +22,7 @@ pub mod pdf;
 pub mod pdf_edit;
 pub mod photo;
 pub mod scanner;
+pub mod table_order;
 pub mod text_check;
 pub mod wikicraft_bridge;
 

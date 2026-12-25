@@ -29,6 +29,7 @@ pub fn is_winrt_ocr_available() -> bool {
 pub fn run_winrt_ocr(image_path: &str) -> Result<WinRtOcrOutput, CoreError> {
     use std::path::Path;
 
+    use crate::table_order::{arrange, ReadLine};
     use windows::core::HSTRING;
     use windows::Graphics::Imaging::BitmapDecoder;
     use windows::Media::Ocr::OcrEngine;
@@ -74,15 +75,13 @@ pub fn run_winrt_ocr(image_path: &str) -> Result<WinRtOcrOutput, CoreError> {
         .and_then(|op| op.get())
         .map_err(|e| CoreError::Processing(format!("WinRT RecognizeAsync failed: {e}")))?;
 
-    let mut lines_out = Vec::new();
-    let mut words_out = Vec::new();
+    let mut lines_out: Vec<ReadLine> = Vec::new();
     if let Ok(lines) = result.Lines() {
         let line_count = lines.Size().unwrap_or(0);
         for i in 0..line_count {
             if let Ok(line) = lines.GetAt(i) {
-                if let Ok(line_text) = line.Text() {
-                    lines_out.push(line_text.to_string_lossy());
-                }
+                let text = line.Text().map(|s| s.to_string_lossy());
+                let mut words_out = Vec::new();
                 if let Ok(words) = line.Words() {
                     let word_count = words.Size().unwrap_or(0);
                     for j in 0..word_count {
@@ -103,13 +102,18 @@ pub fn run_winrt_ocr(image_path: &str) -> Result<WinRtOcrOutput, CoreError> {
                         }
                     }
                 }
+                lines_out.push(ReadLine {
+                    text: text.unwrap_or_default(),
+                    words: words_out,
+                });
             }
         }
     }
 
+    let (text, words) = arrange(&lines_out);
     Ok(WinRtOcrOutput {
-        text: lines_out.join("\n"),
-        words: words_out,
+        text,
+        words,
         language,
     })
 }

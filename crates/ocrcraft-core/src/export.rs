@@ -224,7 +224,8 @@ fn build_word_document(text: &str, title: Option<&str>) -> (WordDocument, usize)
         } else if let Some(h) = s.strip_prefix("# ") {
             push_para(&mut doc, h.trim(), Some(14.0), true);
         } else {
-            push_para(&mut doc, s, Some(11.0), false);
+            let line = lines[i].trim_end().trim_start_matches(' ');
+            push_para(&mut doc, line, Some(11.0), false);
         }
         i += 1;
     }
@@ -298,7 +299,13 @@ pub fn export_xlsx(text: &str, output_path: &str) -> Result<ExportReport, CoreEr
     } else {
         let mut r = vec![vec!["Line".to_string(), "Content".to_string()]];
         for (idx, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
-            r.push(vec![(idx + 1).to_string(), line.trim().to_string()]);
+            // Cells of a table row are separated by tabs; an empty first cell keeps its place.
+            let cells = line.trim_end().split('\t').map(|c| c.trim().to_string());
+            r.push(
+                std::iter::once((idx + 1).to_string())
+                    .chain(cells)
+                    .collect(),
+            );
         }
         vec![("OCR Data".to_string(), r)]
     };
@@ -556,6 +563,23 @@ mod tests {
         let mut archive = zip::ZipArchive::new(Cursor::new(xlsx_bytes))
             .map_err(|e| CoreError::Processing(e.to_string()))?;
         assert!(archive.by_name("xl/worksheets/sheet2.xml").is_ok());
+
+        let rows_p = dir.join("rows.xlsx").to_string_lossy().into_owned();
+        export_xlsx("Chair\t3\t105,00\n\tTotal\t105,00", &rows_p)?;
+        let rows = std::fs::File::open(&rows_p)
+            .map_err(zip::result::ZipError::Io)
+            .and_then(zip::ZipArchive::new)
+            .and_then(|mut z| {
+                Ok(std::io::read_to_string(
+                    z.by_name("xl/worksheets/sheet1.xml")?,
+                )?)
+            })
+            .map_err(|e| CoreError::Processing(e.to_string()))?;
+        for cell in ["B2|Chair", "D2|105,00", "C3|Total", "D3|105,00"] {
+            let (place, text) = cell.split_once('|').unwrap_or_default();
+            let want = format!("<c r=\"{place}\" t=\"inlineStr\"><is><t>{text}</t>");
+            assert!(rows.contains(&want), "{want} in {rows}");
+        }
 
         let epub_p = dir.join("book.epub");
         let ep = export_epub(
