@@ -16,6 +16,12 @@
 - **Pages:** Each scan page keeps its own page list. Drag cards to reorder them and tick the boxes to select several.
 - **Run OCR:** Pick an engine (`auto`, `winrt`, `ollama-vlm`, `mistral-ocr`, `deepseek-api`, or `demo`) and click **Run OCR**.
 
+### Invoices and price lists
+
+- With the `winrt` engine, rows that contain numbers are read from left to right, with a tab between the cells. The Excel export puts each cell into its own column. Numbers are exported as text, so change them to numbers in Excel before you add them up.
+- An address printed beside the invoice number and date is read together with them, line by line. Drag over the address to read it alone.
+- Tables without any numbers are still read in the order Windows OCR gives.
+
 ### Checking the text
 
 - Every word that was found has a box on the scan. Click a word to select it in the text; put the cursor on a word in the text to see it on the scan. **Zoom** enlarges the scan.
