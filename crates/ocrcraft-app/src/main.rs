@@ -22,6 +22,7 @@ mod scan_desk;
 mod scan_ui;
 mod table_layout;
 mod theme;
+mod watch_ui;
 mod welcome;
 
 use std::path::PathBuf;
@@ -74,6 +75,8 @@ enum BgResult {
     FolderProgress(usize, usize, String),
     FolderDone(Result<photo_repair::RepairReport, String>),
     BatchDone(Result<CommandResult, String>),
+    /// Watched folder: number of the watch and what happened.
+    Watch(u64, watch_ui::WatchMsg),
     PdfRasterized {
         desk: ScanDesk,
         stem: String,
@@ -136,6 +139,7 @@ struct OcrCraftApp {
     photo: photo_ui::PhotoState,
     pdf: pdf_ui::PdfStudio,
     check: check_ui::TextCheck,
+    watch: watch_ui::WatchState,
     piles: [PagePile; 3],
     scanning: bool,
     ocr_pending: usize,
@@ -214,6 +218,7 @@ impl OcrCraftApp {
             photo: photo_ui::PhotoState::default(),
             pdf: pdf_ui::PdfStudio::default(),
             check: check_ui::TextCheck::default(),
+            watch: watch_ui::WatchState::default(),
             piles: Default::default(),
             scanning: false,
             ocr_pending: 0,
@@ -521,6 +526,7 @@ impl OcrCraftApp {
                     }
                 }
                 BgResult::Check(msg) => self.finish_check(msg),
+                BgResult::Watch(run, msg) => self.watch_message(run, msg),
                 BgResult::MultiPdfDone(res) => {
                     self.busy_label = None;
                     match res {
@@ -1318,8 +1324,13 @@ impl OcrCraftApp {
 }
 
 impl eframe::App for OcrCraftApp {
+    fn on_exit(&mut self) {
+        self.finish_watch();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.resume_watch(&ctx);
         self.poll_background(&ctx);
         self.apply_theme(&ctx);
         Self::handle_zoom(&ctx);
@@ -2102,7 +2113,8 @@ mod tests {
             include_str!("photo_ui.rs"),
             include_str!("scan_desk.rs"),
             include_str!("scan_ui.rs"),
-            include_str!("table_layout.rs")
+            include_str!("table_layout.rs"),
+            include_str!("watch_ui.rs")
         );
         for ch in src.chars() {
             assert!(

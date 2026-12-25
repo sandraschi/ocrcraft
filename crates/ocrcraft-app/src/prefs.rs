@@ -21,6 +21,8 @@ pub struct AppPrefs {
     pub chat_dock_open: bool,
     pub chat_personality: String,
     pub escl_scanner_url: String,
+    pub watch_on: bool,
+    pub watch_folder: String,
 }
 
 impl Default for AppPrefs {
@@ -42,6 +44,8 @@ impl Default for AppPrefs {
             chat_dock_open: false,
             chat_personality: "archivist".to_string(),
             escl_scanner_url: String::new(),
+            watch_on: false,
+            watch_folder: String::new(),
         }
     }
 }
@@ -97,6 +101,8 @@ mod tests {
             chat_dock_open: true,
             chat_personality: "legal_hawk".to_string(),
             escl_scanner_url: "http://192.168.1.50:8080".to_string(),
+            watch_on: true,
+            watch_folder: "D:/Scans".to_string(),
         };
         save_prefs(Some(&p), &prefs);
         let loaded = load_prefs(Some(&p));
@@ -108,6 +114,8 @@ mod tests {
         assert!(loaded.chat_dock_open);
         assert_eq!(loaded.chat_personality, "legal_hawk");
         assert_eq!(loaded.escl_scanner_url, "http://192.168.1.50:8080");
+        assert!(loaded.watch_on);
+        assert_eq!(loaded.watch_folder, "D:/Scans");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

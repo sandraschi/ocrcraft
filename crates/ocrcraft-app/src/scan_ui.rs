@@ -120,6 +120,10 @@ impl OcrCraftApp {
                     });
             }
         });
+        if self.desk == ScanDesk::Doc {
+            ui.add_space(4.0);
+            self.draw_watch(ui);
+        }
         if self.desk == ScanDesk::Book {
             ui.horizontal_wrapped(|ui| {
                 let split_lbl = self.catalog.tr("ui.settings.auto_split_spread");
