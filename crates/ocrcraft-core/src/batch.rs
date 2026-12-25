@@ -63,7 +63,7 @@ pub struct BatchReport {
     pub items: Vec<BatchItemResult>,
 }
 
-fn is_supported_extension(path: &Path) -> bool {
+pub(crate) fn is_supported_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|ext| {
@@ -92,6 +92,15 @@ fn allocate_unique_file(dir: &Path, file_name: &str) -> PathBuf {
         }
         counter = counter.saturating_add(1);
     }
+}
+
+/// What to do with each file of a batch.
+pub struct BatchOptions<'a> {
+    pub ocr_engine: &'a str,
+    pub make_searchable_pdf: bool,
+    pub organize: bool,
+    /// Finished files are moved here; without it they stay where they are.
+    pub done_dir: Option<PathBuf>,
 }
 
 pub fn process_hot_folder(
@@ -127,12 +136,6 @@ pub fn process_hot_folder(
         }
         None => inbox.join("processed"),
     };
-    std::fs::create_dir_all(&out_root)
-        .map_err(|e| CoreError::Processing(format!("failed creating batch output dir: {e}")))?;
-
-    let manifest_path = out_root.join(".ocrcraft_processed_hashes.txt");
-    let mut processed_hashes = load_processed_hashes(&manifest_path);
-
     let mut entries: Vec<PathBuf> = std::fs::read_dir(&inbox)
         .map_err(|e| CoreError::Processing(format!("failed reading inbox dir: {e}")))?
         .filter_map(Result::ok)
@@ -140,20 +143,45 @@ pub fn process_hot_folder(
         .collect();
     entries.sort();
 
+    let options = BatchOptions {
+        ocr_engine,
+        make_searchable_pdf,
+        organize,
+        done_dir: move_processed.then(|| inbox.join("done")),
+    };
+    let mut report = process_files(engine, &entries, &out_root, &options)?;
+    report.inbox_dir = inbox.to_string_lossy().into_owned();
+    Ok(report)
+}
+
+/// Read the given files. Files whose content was read into `out_root` before are skipped.
+pub fn process_files(
+    engine: &mut OcrCraftEngine,
+    files: &[PathBuf],
+    out_root: &Path,
+    options: &BatchOptions,
+) -> Result<BatchReport, CoreError> {
+    let ocr_engine = options.ocr_engine;
+    std::fs::create_dir_all(out_root)
+        .map_err(|e| CoreError::Processing(format!("failed creating batch output dir: {e}")))?;
+
+    let manifest_path = out_root.join(".ocrcraft_processed_hashes.txt");
+    let mut processed_hashes = load_processed_hashes(&manifest_path);
+
     let mut items = Vec::new();
     let mut processed_count = 0usize;
     let mut failed_count = 0usize;
     let mut skipped_count = 0usize;
 
-    for path in entries {
+    for path in files {
         if !path.is_file() {
             continue;
         }
-        if !is_supported_extension(&path) {
+        if !is_supported_extension(path) {
             skipped_count += 1;
             continue;
         }
-        let fp = content_fingerprint(&path).ok();
+        let fp = content_fingerprint(path).ok();
         if let Some(ref f) = fp {
             if processed_hashes.contains(f) {
                 skipped_count += 1;
@@ -191,7 +219,7 @@ pub fn process_hot_folder(
 
                 let mut warnings = Vec::new();
                 let mut searchable_pdf = None;
-                if make_searchable_pdf {
+                if options.make_searchable_pdf {
                     let pdf_dir = out_root.join("pdf");
                     if let Err(err) = std::fs::create_dir_all(&pdf_dir) {
                         warnings.push(format!("failed creating pdf dir: {err}"));
@@ -227,7 +255,7 @@ pub fn process_hot_folder(
                 }
 
                 let mut organized_markdown = None;
-                if organize {
+                if options.organize {
                     let archive_dir = out_root.join("archive");
                     match organize_and_file(
                         &stem,
@@ -255,12 +283,11 @@ pub fn process_hot_folder(
                 }
 
                 let mut moved_to = None;
-                if move_processed {
-                    let done_dir = inbox.join("done");
-                    match std::fs::create_dir_all(&done_dir) {
+                if let Some(done_dir) = &options.done_dir {
+                    match std::fs::create_dir_all(done_dir) {
                         Ok(()) => {
-                            let target = allocate_unique_file(&done_dir, &file_name);
-                            match std::fs::rename(&path, &target) {
+                            let target = allocate_unique_file(done_dir, &file_name);
+                            match std::fs::rename(path, &target) {
                                 Ok(()) => moved_to = Some(target.to_string_lossy().into_owned()),
                                 Err(err) => warnings.push(format!("move to done failed: {err}")),
                             }
@@ -305,7 +332,7 @@ pub fn process_hot_folder(
     }
 
     Ok(BatchReport {
-        inbox_dir: inbox.to_string_lossy().into_owned(),
+        inbox_dir: String::new(),
         output_dir: out_root.to_string_lossy().into_owned(),
         processed_count,
         failed_count,

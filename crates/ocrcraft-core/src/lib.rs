@@ -13,6 +13,7 @@ pub mod corpus;
 pub mod diff;
 pub mod escl;
 pub mod export;
+pub mod folder_watch;
 pub mod imaging;
 pub mod ocr_http;
 pub mod ocr_winrt;
