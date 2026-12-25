@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	[RTL Shortcuts]
 @id	ui.help.tab.commands	[RTL Commands (39)]
 @id	ui.help.tab.about	[RTL About]
+@id	ui.chat.apply_ocr	[RTL Apply to OCR]
+@id	ui.chat.dock_open_title	[RTL AI Chat Dock is Open in the Right Sidebar]
+@id	ui.chat.return_workspace	[RTL Return to Workspace]

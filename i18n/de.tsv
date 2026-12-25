@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	Tastenkuerzel
 @id	ui.help.tab.commands	Befehle (39)
 @id	ui.help.tab.about	Ueber
+@id	ui.chat.apply_ocr	In OCR uebernehmen
+@id	ui.chat.dock_open_title	KI-Chat ist in der rechten Seitenleiste geoeffnet
+@id	ui.chat.return_workspace	Zurueck zum Arbeitsbereich

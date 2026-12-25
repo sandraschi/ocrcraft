@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	Raccourcis
 @id	ui.help.tab.commands	Commandes (39)
 @id	ui.help.tab.about	A propos
+@id	ui.chat.apply_ocr	Appliquer a l'OCR
+@id	ui.chat.dock_open_title	Le chat IA est ouvert dans la barre laterale droite
+@id	ui.chat.return_workspace	Retour a l'espace

@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	Shortcuts
 @id	ui.help.tab.commands	Commands (39)
 @id	ui.help.tab.about	About
+@id	ui.chat.apply_ocr	Apply to OCR
+@id	ui.chat.dock_open_title	AI Chat Dock is Open in the Right Sidebar
+@id	ui.chat.return_workspace	Return to Workspace

@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	快捷键
 @id	ui.help.tab.commands	命令 (39)
 @id	ui.help.tab.about	关于
+@id	ui.chat.apply_ocr	应用到 OCR
+@id	ui.chat.dock_open_title	AI 对话栏已在右侧边栏打开
+@id	ui.chat.return_workspace	返回工作区

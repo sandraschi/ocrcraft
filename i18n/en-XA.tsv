@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	[!! Shoortcuuts !!]
 @id	ui.help.tab.commands	[!! Coommaands (39) !!]
 @id	ui.help.tab.about	[!! AAboouut !!]
+@id	ui.chat.apply_ocr	[!! AApply too OOCR !!]
+@id	ui.chat.dock_open_title	[!! AAII Chaat Doock iis OOpeen iin thee Riight Siideebaar !!]
+@id	ui.chat.return_workspace	[!! Reetuurn too Woorkspaacee !!]

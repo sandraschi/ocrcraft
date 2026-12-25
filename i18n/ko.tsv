@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	단축키
 @id	ui.help.tab.commands	명령어 (39)
 @id	ui.help.tab.about	정보
+@id	ui.chat.apply_ocr	OCR에 적용
+@id	ui.chat.dock_open_title	AI 채팅이 오른쪽 사이드바에 열려 있습니다
+@id	ui.chat.return_workspace	작업 공간으로 돌아가기

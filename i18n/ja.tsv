@@ -151,3 +151,6 @@
 @id	ui.help.tab.shortcuts	ショートカット
 @id	ui.help.tab.commands	コマンド (39)
 @id	ui.help.tab.about	バージョン情報
+@id	ui.chat.apply_ocr	OCRに適用
+@id	ui.chat.dock_open_title	AIチャットは右サイドバーで開いています
+@id	ui.chat.return_workspace	ワークスペースへ戻る
