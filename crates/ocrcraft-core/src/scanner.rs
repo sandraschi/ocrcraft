@@ -1,10 +1,51 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+#[cfg(any(target_os = "windows", test))]
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use crate::CoreError;
+
+/// One look at a running scan job.
+#[cfg(any(target_os = "windows", test))]
+enum ScanPoll<T> {
+    NotStarted,
+    Running,
+    Finished(T),
+}
+
+/// Wait for a scan job. Windows can hand the job over before it has started, so
+/// `NotStarted` means "ask again" until `start_limit`, not failure.
+#[cfg(any(target_os = "windows", test))]
+fn wait_for_scan<T>(
+    mut poll: impl FnMut() -> Result<ScanPoll<T>, String>,
+    start_limit: Duration,
+    total_limit: Duration,
+    interval: Duration,
+) -> Result<T, String> {
+    let begun = Instant::now();
+    loop {
+        let waited = begun.elapsed();
+        match poll()? {
+            ScanPoll::Finished(value) => return Ok(value),
+            ScanPoll::NotStarted if waited >= start_limit => {
+                return Err(format!(
+                    "scan did not start within {} s",
+                    start_limit.as_secs()
+                ));
+            }
+            _ if waited >= total_limit => {
+                return Err(format!(
+                    "scan did not finish within {} s",
+                    total_limit.as_secs()
+                ));
+            }
+            _ => std::thread::sleep(interval),
+        }
+    }
+}
 
 fn snapshot_dir_files(dir: &Path) -> HashMap<PathBuf, Option<SystemTime>> {
     let mut map = HashMap::new();
@@ -219,7 +260,11 @@ pub fn capture_scan(
 
     use windows::core::HSTRING;
     use windows::Devices::Scanners::{ImageScanner, ImageScannerScanSource};
+    use windows::Foundation::AsyncStatus;
     use windows::Storage::StorageFolder;
+
+    const E_ASYNC_OPERATION_NOT_STARTED: windows::core::HRESULT =
+        windows::core::HRESULT(0x8000_0019_u32 as i32);
 
     let chosen_id = match device_id.map(str::trim).filter(|s| !s.is_empty()) {
         Some(id) => id.to_string(),
@@ -400,7 +445,36 @@ pub fn capture_scan(
     let before_files = snapshot_dir_files(&abs_dir);
     let scan_attempt = scanner
         .ScanFilesToFolderAsync(scan_source, &folder)
-        .and_then(|op| op.get());
+        .map_err(|e| e.to_string())
+        .and_then(|op| {
+            // Status() and GetResults() both report E_ASYNC_OPERATION_NOT_STARTED while
+            // the driver is still preparing the job, so op.get() would give up too early.
+            let res = wait_for_scan(
+                || {
+                    let state = op.Status().and_then(|status| {
+                        if status == AsyncStatus::Started {
+                            Ok(ScanPoll::Running)
+                        } else {
+                            op.GetResults().map(ScanPoll::Finished)
+                        }
+                    });
+                    match state {
+                        Err(e) if e.code() == E_ASYNC_OPERATION_NOT_STARTED => {
+                            Ok(ScanPoll::NotStarted)
+                        }
+                        other => other.map_err(|e| e.to_string()),
+                    }
+                },
+                Duration::from_secs(60),
+                Duration::from_secs(30 * 60),
+                Duration::from_millis(200),
+            );
+            if res.is_err() {
+                // Best effort: stop a job we no longer wait for; the error is reported below.
+                let _ = op.Cancel();
+            }
+            res
+        });
 
     let mut raw_files: Vec<String> = Vec::new();
     match scan_attempt {
@@ -552,6 +626,45 @@ pub fn list_scanners() -> Result<ScannerInventory, CoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TICK: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn wait_for_scan_keeps_waiting_when_job_is_not_started_yet() {
+        let mut polls = 0;
+        let res = wait_for_scan(
+            || {
+                polls += 1;
+                Ok(match polls {
+                    1..=3 => ScanPoll::NotStarted,
+                    4..=6 => ScanPoll::Running,
+                    _ => ScanPoll::Finished("page.bmp"),
+                })
+            },
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+            TICK,
+        );
+        assert_eq!(res, Ok("page.bmp"));
+        assert_eq!(polls, 7);
+    }
+
+    #[test]
+    fn wait_for_scan_times_out_and_passes_real_errors_through() {
+        let short = Duration::from_millis(20);
+        let long = Duration::from_secs(5);
+        let never_started: Result<(), String> =
+            wait_for_scan(|| Ok(ScanPoll::NotStarted), short, long, TICK);
+        assert!(never_started.is_err_and(|e| e.contains("did not start")));
+
+        let never_done: Result<(), String> =
+            wait_for_scan(|| Ok(ScanPoll::Running), long, short, TICK);
+        assert!(never_done.is_err_and(|e| e.contains("did not finish")));
+
+        let failed: Result<(), String> =
+            wait_for_scan(|| Err("paper jam".to_string()), long, long, TICK);
+        assert_eq!(failed, Err("paper jam".to_string()));
+    }
 
     #[test]
     fn detect_new_scan_files_finds_added_bmp_scan() -> Result<(), CoreError> {
