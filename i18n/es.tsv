@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
 @id	ui.welcome.card_diff	Document Compare
 @id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
-@id	ui.nav.workspace	Espacio
 @id	ui.nav.book_scan	Escaner Libro
 @id	ui.nav.compare	Comparar
 @id	ui.nav.corpus	Archivo Corpus
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	Tema / Piel
 @id	ui.settings.language	Idioma
 @id	ui.settings.default_engine	Motor OCR predeterminado
-@id	ui.settings.default_scan_mode	Modo de escaneo
 @id	ui.settings.scan_source	Fuente del escaner
 @id	ui.settings.duplex	Doble cara (ADF Duplex)
 @id	ui.settings.auto_split_spread	Dividir paginas dobles automaticamente
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	Arrastra para reordenar
 @id	ui.action.run_ocr	Ejecutar OCR
 @id	ui.action.scan_page	Escanear
-@id	ui.action.load_file	Cargar archivo
 @id	ui.action.browse_file	Examinar...
 @id	ui.action.hot_folder	Carpeta activa...
 @id	ui.action.rotate	Rotar 90
@@ -73,7 +70,7 @@
 @id	ui.action.export_epub	Exportar EPUB
 @id	ui.action.auto_organize	Auto-organizar
 @id	ui.action.send_wikicraft	Enviar a WikiCraft
-@id	ui.action.invert_negative	Invertir negativo
+@id	ui.action.invert_negative	Invertir negativo color
 @id	ui.action.split_bed	Separar fotos
 @id	ui.action.despeckle	Quitar polvo
 @id	ui.action.ir_clean	Limpieza IR
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	Explore el estudio de libros, limpieza IR de pelicula, atajos y las 39 herramientas MCP.
 @id	ui.welcome.card3.btn	Abrir centro de ayuda
 @id	ui.welcome.shortcuts_hint	Ctrl+O Abrir  |  Ctrl+Shift+S Escanear  |  Ctrl+B Navegacion  |  F1 Ayuda
-@id	ui.welcome.enter	Entrar al espacio ->
+@id	ui.welcome.enter	Empezar ->
 @id	ui.help.title	Centro de ayuda de OCRCraft
 @id	ui.help.tab.quickstart	Inicio rapido
 @id	ui.help.tab.book	Libro y Duplex
@@ -153,10 +150,10 @@
 @id	ui.help.tab.about	Acerca de
 @id	ui.chat.apply_ocr	Aplicar a OCR
 @id	ui.chat.dock_open_title	El chat IA esta abierto en la barra lateral derecha
-@id	ui.chat.return_workspace	Volver al espacio
+@id	ui.chat.return_workspace	Volver a la página de escaneo
 @id	ui.help.qs.heading	Guia de inicio rapido
 @id	ui.help.qs.s1_title	1. Capturar o soltar cualquier documento
-@id	ui.help.qs.s1_body	Arrastre archivos PNG, JPEG, TIFF, BMP o PDF multipagina a la ventana, o haga clic en Escanear / Fotocopiar en el panel izquierdo.
+@id	ui.help.qs.s1_body	Elija a la izquierda el escaneo de documentos, libros o fotos y escanee o abra archivos. También puede soltar archivos PNG, JPEG, TIFF, BMP o PDF en la ventana. Cada página de escaneo guarda sus propias páginas.
 @id	ui.help.qs.s2_title	2. Ejecutar OCR sin conexion y editar
 @id	ui.help.qs.s2_body	Windows WinRT OCR funciona 100% sin conexion por defecto (auto nunca sube a la nube). Cambie de motor en la barra para usar Ollama Vision local o Mistral/DeepSeek.
 @id	ui.help.qs.s3_title	3. Exportar, archivar o chatear
@@ -165,7 +162,7 @@
 @id	ui.help.book.s1_title	Paginas dobles de libros en escaner plano
 @id	ui.help.book.s1_body	Active la division automatica de paginas dobles en Ajustes o Escaner Libro. Coloque el libro abierto sobre el cristal: OCRCraft detecta el lomo, separa izquierda/derecha y soporta orden RTL.
 @id	ui.help.book.s2_title	Alimentadores de documentos y Duplex
-@id	ui.help.book.s2_body	Elija Fuente = Alimentador (feeder) y active Duplex para captura ADF a doble cara (WinRT y AirScan/eSCL). Para alimentadores simples, scan.interleave_duplex intercala paginas impares y pares.
+@id	ui.help.book.s2_body	Para hojas sueltas, elija Source = Feeder y Duplex en los ajustes y use el escaneo de documentos (WinRT y AirScan/eSCL). Los escaneos de libros y fotos usan siempre el cristal. Con alimentadores de una cara, combine las pilas pares e impares con scan.interleave_duplex.
 @id	ui.help.photo.heading	Restauracion de Fotos y Diapositivas + PhotoCraft / LightCraft
 @id	ui.help.photo.s1_title	Flujo de Pelicula y Diapositivas
 @id	ui.help.photo.s1_body	Invertir negativo elimina la mascara naranja C-41 o invierte negativos B/N. Separar fotos recorta varias copias o diapositivas de 35mm. Limpieza IR elimina polvo en peliculas C-41/E-6. Restaurar color y Reducir grano recuperan diapositivas antiguas.
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	Sin texto OCR adjunto
 @id	ui.chat.empty_hint	Elija una habilidad OCR arriba o haga una pregunta sobre la pagina escaneada activa.
 @id	ui.chat.input_hint	Pregunta sobre este escaneo... (Enter enviar, Shift+Enter linea)
-@id	ui.chat.dock_open_hint	Mantenga el Chat IA abierto mientras trabaja en Espacio, Escaner Libro, Comparar o Corpus. Pulse Ctrl+J para alternar.
+@id	ui.chat.dock_open_hint	El panel de chat IA permanece abierto en todas las páginas. Pulse Ctrl+J para alternarlo.
 @id	ui.chat.persona.archivist	Archivista (Defecto)
 @id	ui.chat.persona.concise_peer	Colega Conciso
 @id	ui.chat.persona.proofreader	Corrector OCR
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	Todos
 @id	ui.corpus.empty	Ningun documento coincide con el filtro. Guarde un escaneo en el Corpus o limpie la busqueda.
 @id	ui.corpus.reveal	Mostrar
-@id	ui.corpus.open_ws	Abrir en espacio
+@id	ui.corpus.open_ws	Abrir en Escanear documento
 @id	ui.corpus.ask_ai	Preguntar a IA
 @id	ui.corpus.cmp_left	Comparar Izq.
 @id	ui.corpus.cmp_right	Comparar Der.
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	Siguiente
 @id	ui.corpus.page_of	Página {page} de {pages}
 @id	ui.corpus.per_page	{count} por página
+@id	ui.nav.doc_scan	Escanear documento
+@id	ui.nav.photo_scan	Escanear foto
+@id	ui.scan.open_files	Abrir archivos...
+@id	ui.scan.scan_book	Escanear doble página
+@id	ui.scan.scan_photos	Escanear fotos
+@id	ui.scan.prints	Fotos en papel
+@id	ui.scan.film	Diapositivas y negativos
+@id	ui.scan.doc_hint	Coloque una carta, un formulario o un recibo en el escáner e inicie el escaneo, o abra archivos existentes. Los escaneos se leen automáticamente; para archivos abiertos, inicie el OCR.
+@id	ui.scan.book_hint	Coloque el libro abierto boca abajo sobre el cristal y escanee la doble página. Pase la página y repita. Al final, exporte un ebook o un PDF.
+@id	ui.scan.prints_hint	Coloque una o varias fotos sobre el cristal, con algo de separación, y escanéelas. Después sepárelas para obtener una imagen por foto.
+@id	ui.scan.film_hint	Las diapositivas y los negativos necesitan luz a través de ellos, y OCRCraft aún no puede encender la luz de película de un escáner. Escanéelos con el programa de su escáner de diapositivas y abra los archivos aquí.
+@id	ui.scan.film_open_hint	Abra escaneos de diapositivas o negativos para convertirlos, quitar el polvo y recuperar los colores.
+@id	ui.action.invert_bw	Invertir negativo B/N

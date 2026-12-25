@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Seitenkarten sortieren, Doppelseiten trennen und EPUB erstellen.
 @id	ui.welcome.card_diff	Dokumentenvergleich
 @id	ui.welcome.card_diff_desc	Zwei Vertrags- oder Scan-Versionen vergleichen.
-@id	ui.nav.workspace	Arbeitsbereich
 @id	ui.nav.book_scan	Buch-Scan
 @id	ui.nav.compare	Vergleichen
 @id	ui.nav.corpus	Archiv-Depot
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	Design / Skin
 @id	ui.settings.language	Sprache
 @id	ui.settings.default_engine	Standard OCR-Engine
-@id	ui.settings.default_scan_mode	Standard Scan-Modus
 @id	ui.settings.scan_source	Scanner-Quelle
 @id	ui.settings.duplex	Beidseitig (Duplex-Einzug)
 @id	ui.settings.auto_split_spread	Taschenbuch-Doppelseiten beim Scannen automatisch teilen
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	Karten ziehen zum Sortieren
 @id	ui.action.run_ocr	OCR starten
 @id	ui.action.scan_page	Seite scannen
-@id	ui.action.load_file	Datei laden
 @id	ui.action.browse_file	Durchsuchen...
 @id	ui.action.hot_folder	Hot Folder...
 @id	ui.action.rotate	90 drehen
@@ -73,8 +70,8 @@
 @id	ui.action.export_epub	EPUB exportieren
 @id	ui.action.auto_organize	Auto-Ablage
 @id	ui.action.send_wikicraft	An WikiCraft senden
-@id	ui.action.invert_negative	Negativ invertieren
-@id	ui.action.split_bed	Fotos aufteilen
+@id	ui.action.invert_negative	Farbnegativ umkehren
+@id	ui.action.split_bed	Fotos trennen
 @id	ui.action.despeckle	Entstauben
 @id	ui.action.ir_clean	IR-Reinigung
 @id	ui.action.restore_fading	Farben auffrischen
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	Anleitungen fuer Buchscan, Foto/Film-IR-Reinigung, Kuerzel und alle 39 MCP-Befehle.
 @id	ui.welcome.card3.btn	Hilfe-Center oeffnen
 @id	ui.welcome.shortcuts_hint	Ctrl+O Oeffnen  |  Ctrl+Shift+S Scannen  |  Ctrl+B Navigation  |  F1 Hilfe
-@id	ui.welcome.enter	Arbeitsbereich oeffnen ->
+@id	ui.welcome.enter	Starten ->
 @id	ui.help.title	OCRCraft Hilfe-Center
 @id	ui.help.tab.quickstart	Schnellstart
 @id	ui.help.tab.book	Buch & Duplex
@@ -153,19 +150,19 @@
 @id	ui.help.tab.about	Ueber
 @id	ui.chat.apply_ocr	In OCR uebernehmen
 @id	ui.chat.dock_open_title	KI-Chat ist in der rechten Seitenleiste geoeffnet
-@id	ui.chat.return_workspace	Zurueck zum Arbeitsbereich
+@id	ui.chat.return_workspace	Zurueck zur Scanseite
 @id	ui.help.qs.heading	Schnellstart-Anleitung
 @id	ui.help.qs.s1_title	1. Dokument scannen oder hineinziehen
-@id	ui.help.qs.s1_body	Ziehen Sie PNG-, JPEG-, TIFF-, BMP- oder mehrseitige PDF-Dateien ins Fenster oder klicken Sie links auf Seite scannen / Fotokopie.
+@id	ui.help.qs.s1_body	Links Dokumentscan, Buchscan oder Fotoscan waehlen, dann scannen oder Dateien oeffnen. PNG-, JPEG-, TIFF-, BMP- und PDF-Dateien lassen sich auch ins Fenster ziehen. Jede Scanseite hat ihre eigenen Seiten.
 @id	ui.help.qs.s2_title	2. Offline-OCR ausfuehren & bearbeiten
-@id	ui.help.qs.s2_body	Windows WinRT OCR laeuft standardmaessig 100% offline (auto laedt nie in die Cloud hoch). In der Werkzeugleiste koennen Sie auf lokales Ollama Vision oder BYOK Mistral/DeepSeek wechseln.
+@id	ui.help.qs.s2_body	Windows WinRT OCR laeuft standardmaessig zu 100% offline (auto laedt nie in die Cloud hoch). Im Dokumentscan und Buchscan kann auf lokales Ollama Vision oder BYOK Mistral/DeepSeek umgeschaltet werden.
 @id	ui.help.qs.s3_title	3. Exportieren, archivieren oder chatten
 @id	ui.help.qs.s3_body	Exportieren Sie als durchsuchbares PDF, DOCX, RTF, XLSX oder EPUB 3. Archivieren Sie im lokalen SQLite-FTS5-Depot, senden Sie an WikiCraft oder nutzen Sie den KI-Chat rechts (Ctrl+J).
 @id	ui.help.book.heading	Buchscan-Studio & Duplex-Einzug (ADF)
 @id	ui.help.book.s1_title	Taschenbuch-Doppelseiten am Flachbett
 @id	ui.help.book.s1_body	Aktivieren Sie Buch-Doppelseiten automatisch teilen in den Einstellungen oder im Buchscan. Legen Sie das Buch offen auf das Glas: OCRCraft erkennt den Bundschatten, trennt links/rechts sauber und unterstuetzt RTL-Reihenfolge.
 @id	ui.help.book.s2_title	Dokumenteneinzug (ADF) & Duplex
-@id	ui.help.book.s2_body	Waehlen Sie Quelle = Einzug (Feeder) und aktivieren Sie Duplex fuer automatischen beidseitigen ADF-Scan (WinRT und AirScan/eSCL). Bei Simplex-Einzuegen fuegt scan.interleave_duplex ungerade und gerade Stapel zusammen.
+@id	ui.help.book.s2_body	Fuer lose Blaetter in den Einstellungen Quelle = Feeder und Duplex waehlen und im Dokumentscan beidseitig einziehen (WinRT und AirScan/eSCL). Buchscan und Fotoscan verwenden immer das Glas. Bei einseitigem Einzug gerade und ungerade Stapel mit scan.interleave_duplex zusammenfuehren.
 @id	ui.help.photo.heading	Foto- & Dia-Restaurierung + PhotoCraft / LightCraft
 @id	ui.help.photo.s1_title	Film- & Dia-Pipeline
 @id	ui.help.photo.s1_body	Negativ invertieren entfernt die C-41-Orangemaske oder invertiert S/W-Negative. Fotos aufteilen schneidet mehrere Abzuege oder 35mm-Dias automatisch aus. IR-Reinigung entfernt Staub auf C-41/E-6-Farbfilmen per IR-Kanal. Farben auffrischen und Korn reduzieren restaurieren gealterte Dias.
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	Noch kein OCR-Text vorhanden
 @id	ui.chat.empty_hint	Waehlen Sie oben einen 1-Klick-OCR-Skill oder stellen Sie eine Frage zur aktuellen Seite.
 @id	ui.chat.input_hint	Frage zu diesem Scan... (Enter senden, Shift+Enter Zeilenumbruch)
-@id	ui.chat.dock_open_hint	Lassen Sie den KI-Chat geoeffnet, waehrend Sie im Arbeitsbereich, Buchscan, Vergleich oder Depot arbeiten. Mit Ctrl+J jederzeit umschalten.
+@id	ui.chat.dock_open_hint	Der KI-Chat bleibt auf jeder Seite geoeffnet. Mit Ctrl+J jederzeit umschalten.
 @id	ui.chat.persona.archivist	Archivar (Standard)
 @id	ui.chat.persona.concise_peer	Kompakt & Direkt
 @id	ui.chat.persona.proofreader	OCR-Korrektor
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	Alle
 @id	ui.corpus.empty	Keine Dokumente fuer diesen Filter. Speichern Sie einen Scan im Depot oder leeren Sie die Suche.
 @id	ui.corpus.reveal	Im Ordner
-@id	ui.corpus.open_ws	Im Arbeitsbereich
+@id	ui.corpus.open_ws	In Dokumentscan oeffnen
 @id	ui.corpus.ask_ai	KI fragen
 @id	ui.corpus.cmp_left	Vergleich Links
 @id	ui.corpus.cmp_right	Vergleich Rechts
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	Weiter
 @id	ui.corpus.page_of	Seite {page} von {pages}
 @id	ui.corpus.per_page	{count} pro Seite
+@id	ui.nav.doc_scan	Dokumentscan
+@id	ui.nav.photo_scan	Fotoscan
+@id	ui.scan.open_files	Dateien oeffnen...
+@id	ui.scan.scan_book	Doppelseite scannen
+@id	ui.scan.scan_photos	Fotos scannen
+@id	ui.scan.prints	Papierfotos
+@id	ui.scan.film	Dias & Negative
+@id	ui.scan.doc_hint	Brief, Formular oder Beleg in den Scanner legen und auf Seite scannen klicken, oder vorhandene Dateien oeffnen. Scans werden automatisch gelesen; bei geoeffneten Dateien auf OCR starten klicken.
+@id	ui.scan.book_hint	Das offene Buch mit den Seiten nach unten auf das Glas legen und auf Doppelseite scannen klicken. Umblaettern und wieder scannen. Am Ende als E-Book oder PDF exportieren.
+@id	ui.scan.prints_hint	Ein oder mehrere Fotos mit etwas Abstand auf das Glas legen und auf Fotos scannen klicken. Mit Fotos trennen wird jedes Foto ein eigenes Bild.
+@id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden, und OCRCraft kann das Filmlicht eines Scanners noch nicht einschalten. Bitte mit dem Programm des Diascanners scannen und die Dateien hier oeffnen.
+@id	ui.scan.film_open_hint	Dia- oder Negativscans oeffnen, um Negative umzuwandeln, Staub zu entfernen und verblasste Farben aufzufrischen.
+@id	ui.action.invert_bw	SW-Negativ umkehren

@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
 @id	ui.welcome.card_diff	Document Compare
 @id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
-@id	ui.nav.workspace	작업 공간
 @id	ui.nav.book_scan	도서 스캔
 @id	ui.nav.compare	비교
 @id	ui.nav.corpus	문서 보관함
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	테마 / 스킨
 @id	ui.settings.language	언어
 @id	ui.settings.default_engine	기본 OCR 엔진
-@id	ui.settings.default_scan_mode	기본 스캔 모드
 @id	ui.settings.scan_source	스캐너 소스
 @id	ui.settings.duplex	양면 스캔 (ADF)
 @id	ui.settings.auto_split_spread	스캔 시 펼침면 자동 분할
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	드래그하여 순서 변경
 @id	ui.action.run_ocr	OCR 실행
 @id	ui.action.scan_page	스캔
-@id	ui.action.load_file	파일 불러오기
 @id	ui.action.browse_file	찾아보기...
 @id	ui.action.hot_folder	핫 폴더...
 @id	ui.action.rotate	90도 회전
@@ -73,8 +70,8 @@
 @id	ui.action.export_epub	EPUB 내보내기
 @id	ui.action.auto_organize	자동 분류
 @id	ui.action.send_wikicraft	WikiCraft로 전송
-@id	ui.action.invert_negative	네거티브 반전
-@id	ui.action.split_bed	사진 자동 분할
+@id	ui.action.invert_negative	컬러 네거티브 반전
+@id	ui.action.split_bed	사진 나누기
 @id	ui.action.despeckle	먼지 제거
 @id	ui.action.ir_clean	IR 먼지 제거
 @id	ui.action.restore_fading	색바램 복원
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	도서 스캔, 필름 IR 먼지 제거, 단축키 및 39개 MCP 도구 안내.
 @id	ui.welcome.card3.btn	도움말 열기
 @id	ui.welcome.shortcuts_hint	Ctrl+O 열기  |  Ctrl+Shift+S 스캔  |  Ctrl+B 탐색 전환  |  F1 도움말
-@id	ui.welcome.enter	작업 공간으로 ->
+@id	ui.welcome.enter	시작하기 ->
 @id	ui.help.title	OCRCraft 도움말 센터
 @id	ui.help.tab.quickstart	빠른 시작
 @id	ui.help.tab.book	도서 및 양면
@@ -153,10 +150,10 @@
 @id	ui.help.tab.about	정보
 @id	ui.chat.apply_ocr	OCR에 적용
 @id	ui.chat.dock_open_title	AI 채팅이 오른쪽 사이드바에 열려 있습니다
-@id	ui.chat.return_workspace	작업 공간으로 돌아가기
+@id	ui.chat.return_workspace	스캔 화면으로 돌아가기
 @id	ui.help.qs.heading	빠른 시작 가이드
 @id	ui.help.qs.s1_title	1. 문서 스캔 또는 드롭
-@id	ui.help.qs.s1_body	PNG, JPEG, TIFF, BMP 또는 다중 페이지 PDF 파일을 창에 드롭하거나 왼쪽의 스캔 / 복사를 클릭하세요.
+@id	ui.help.qs.s1_body	왼쪽에서 문서, 도서 또는 사진 스캔을 선택한 뒤 스캔하거나 파일을 여세요. PNG, JPEG, TIFF, BMP, PDF 파일을 창에 놓을 수도 있습니다. 각 스캔 화면은 자체 페이지를 따로 보관합니다.
 @id	ui.help.qs.s2_title	2. 오프라인 OCR 실행 및 편집
 @id	ui.help.qs.s2_body	Windows WinRT OCR은 기본적으로 100% 오프라인으로 실행됩니다(auto는 클라우드로 업로드하지 않음). 도구 모음에서 로컬 Ollama Vision 또는 Mistral/DeepSeek로 전환할 수 있습니다.
 @id	ui.help.qs.s3_title	3. 내보내기, 보관 또는 채팅
@@ -165,7 +162,7 @@
 @id	ui.help.book.s1_title	평판 스캐너 펼침면 도서 스캔
 @id	ui.help.book.s1_body	설정 또는 도서 스캔 화면에서 펼침면 자동 분할을 켜세요. 책을 펼쳐 스캔하면 중앙 제본선을 감지해 좌우 페이지를 깔끔하게 분할하며 RTL 순서도 지원합니다.
 @id	ui.help.book.s2_title	문서 급지기(ADF) 및 양면 스캔
-@id	ui.help.book.s2_body	소스를 Feeder로 선택하고 양면(Duplex)을 켜면 자동 양면 ADF 스캔이 가능합니다(WinRT 및 AirScan/eSCL). 단면 급지기는 scan.interleave_duplex로 홀수/짝수 묶음을 합칠 수 있습니다.
+@id	ui.help.book.s2_body	낱장은 설정에서 소스를 Feeder로 선택하고 양면(Duplex)을 켠 뒤 문서 스캔을 사용하세요(WinRT 및 AirScan/eSCL). 도서와 사진 스캔은 항상 유리판을 사용합니다. 단면 급지기는 scan.interleave_duplex로 홀수/짝수 묶음을 합칠 수 있습니다.
 @id	ui.help.photo.heading	사진 및 슬라이드 복원 + PhotoCraft / LightCraft 연동
 @id	ui.help.photo.s1_title	필름 및 슬라이드 처리 파이프라인
 @id	ui.help.photo.s1_body	네거티브 반전은 C-41 오렌지 마스크 제거 또는 흑백 반전을 수행합니다. 사진 자동 분할은 여러 인화물이나 35mm 슬라이드를 자동 크롭합니다. IR 먼지 제거는 C-41/E-6 필름의 먼지를 제거하며 색바램 복원과 입자 감소로 오래된 슬라이드를 보정합니다.
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	첨부된 OCR 텍스트 없음
 @id	ui.chat.empty_hint	위의 원클릭 OCR 스킬을 선택하거나 현재 스캔된 페이지에 대해 질문하세요.
 @id	ui.chat.input_hint	이 스캔에 대해 질문... (Enter 전송, Shift+Enter 줄바꿈)
-@id	ui.chat.dock_open_hint	작업 공간, 도서 스캔, 비교, 보관함 작업 중에도 오른쪽 AI 채팅을 열어 둘 수 있습니다. 언제든 Ctrl+J로 전환하세요.
+@id	ui.chat.dock_open_hint	AI 채팅은 모든 화면에서 열려 있습니다. Ctrl+J로 전환하세요.
 @id	ui.chat.persona.archivist	아키비스트 (기본)
 @id	ui.chat.persona.concise_peer	간결한 전문가
 @id	ui.chat.persona.proofreader	OCR 교정가
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	전체
 @id	ui.corpus.empty	일치하는 문서가 없습니다. 스캔을 보관함에 저장하거나 검색어를 지우세요.
 @id	ui.corpus.reveal	폴더에서 보기
-@id	ui.corpus.open_ws	작업 공간에서 열기
+@id	ui.corpus.open_ws	문서 스캔에서 열기
 @id	ui.corpus.ask_ai	AI에게 질문
 @id	ui.corpus.cmp_left	비교 (왼쪽)
 @id	ui.corpus.cmp_right	비교 (오른쪽)
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	다음
 @id	ui.corpus.page_of	{page} / {pages} 페이지
 @id	ui.corpus.per_page	{count}개씩
+@id	ui.nav.doc_scan	문서 스캔
+@id	ui.nav.photo_scan	사진 스캔
+@id	ui.scan.open_files	파일 열기...
+@id	ui.scan.scan_book	펼침면 스캔
+@id	ui.scan.scan_photos	사진 스캔하기
+@id	ui.scan.prints	인화 사진
+@id	ui.scan.film	슬라이드 및 네거티브
+@id	ui.scan.doc_hint	편지, 양식 또는 영수증을 스캐너에 놓고 스캔하거나 기존 파일을 여세요. 스캔한 텍스트는 자동으로 인식되며, 연 파일은 OCR을 실행하세요.
+@id	ui.scan.book_hint	펼친 책을 유리판에 엎어 놓고 펼침면을 스캔하세요. 페이지를 넘기며 반복한 뒤 전자책이나 PDF로 내보내세요.
+@id	ui.scan.prints_hint	사진을 조금 띄워 유리판에 놓고 스캔하세요. 그런 다음 사진 나누기로 한 장씩 분리하세요.
+@id	ui.scan.film_hint	슬라이드와 네거티브는 빛을 투과시켜야 하지만 OCRCraft는 아직 스캐너의 필름 조명을 켤 수 없습니다. 슬라이드 스캐너의 전용 프로그램으로 스캔한 뒤 여기에서 파일을 여세요.
+@id	ui.scan.film_open_hint	슬라이드나 네거티브 스캔을 열어 네거티브를 반전하고 먼지를 제거하고 바랜 색을 복원하세요.
+@id	ui.action.invert_bw	흑백 네거티브 반전

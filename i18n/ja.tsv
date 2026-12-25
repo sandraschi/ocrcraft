@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
 @id	ui.welcome.card_diff	Document Compare
 @id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
-@id	ui.nav.workspace	ワークスペース
 @id	ui.nav.book_scan	書籍スキャン
 @id	ui.nav.compare	比較
 @id	ui.nav.corpus	コーパス保管庫
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	テーマ / スキン
 @id	ui.settings.language	言語
 @id	ui.settings.default_engine	既定のOCRエンジン
-@id	ui.settings.default_scan_mode	既定のスキャンモード
 @id	ui.settings.scan_source	スキャナー給紙元
 @id	ui.settings.duplex	両面スキャン (ADF)
 @id	ui.settings.auto_split_spread	スキャン時に見開きを自動分割
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	ドラッグで並べ替え
 @id	ui.action.run_ocr	OCR実行
 @id	ui.action.scan_page	スキャン
-@id	ui.action.load_file	ファイル読込
 @id	ui.action.browse_file	参照...
 @id	ui.action.hot_folder	ホットフォルダ...
 @id	ui.action.rotate	90度回転
@@ -73,8 +70,8 @@
 @id	ui.action.export_epub	EPUB出力
 @id	ui.action.auto_organize	自動分類
 @id	ui.action.send_wikicraft	WikiCraftへ送信
-@id	ui.action.invert_negative	ネガ反転
-@id	ui.action.split_bed	写真自動切抜き
+@id	ui.action.invert_negative	カラーネガを反転
+@id	ui.action.split_bed	写真を分割
 @id	ui.action.despeckle	ゴミ除去
 @id	ui.action.ir_clean	IRゴミ除去
 @id	ui.action.restore_fading	退色復元
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	書籍スキャン、フィルムIRゴミ除去、ショートカット、全39個のMCPツールを確認。
 @id	ui.welcome.card3.btn	ヘルプを開く
 @id	ui.welcome.shortcuts_hint	Ctrl+O 開く  |  Ctrl+Shift+S スキャン  |  Ctrl+B ナビ切替  |  F1 ヘルプ
-@id	ui.welcome.enter	ワークスペースへ ->
+@id	ui.welcome.enter	はじめる ->
 @id	ui.help.title	OCRCraft ヘルプセンター
 @id	ui.help.tab.quickstart	クイックスタート
 @id	ui.help.tab.book	書籍・両面
@@ -153,10 +150,10 @@
 @id	ui.help.tab.about	バージョン情報
 @id	ui.chat.apply_ocr	OCRに適用
 @id	ui.chat.dock_open_title	AIチャットは右サイドバーで開いています
-@id	ui.chat.return_workspace	ワークスペースへ戻る
+@id	ui.chat.return_workspace	スキャン画面へ戻る
 @id	ui.help.qs.heading	クイックスタートガイド
 @id	ui.help.qs.s1_title	1. ドキュメントをスキャンまたはドロップ
-@id	ui.help.qs.s1_body	PNG、JPEG、TIFF、BMP、または複数ページPDFをウィンドウにドロップするか、左側のスキャン / コピーをクリックします。
+@id	ui.help.qs.s1_body	左側で書類、書籍、写真のスキャンを選び、スキャンするかファイルを開きます。PNG、JPEG、TIFF、BMP、PDFをウィンドウにドロップすることもできます。ページは画面ごとに別々に保持されます。
 @id	ui.help.qs.s2_title	2. オフラインOCR実行と編集
 @id	ui.help.qs.s2_body	Windows WinRT OCRは既定で100%オフライン動作します(autoはクラウド送信しません)。ツールバーからローカルOllama VisionやMistral/DeepSeekに切替可能です。
 @id	ui.help.qs.s3_title	3. 出力・アーカイブ・AIチャット
@@ -165,7 +162,7 @@
 @id	ui.help.book.s1_title	フラットベッドでの見開き書籍スキャン
 @id	ui.help.book.s1_body	設定または書籍スキャン画面で見開き自動分割を有効にします。開いた本をガラス面に置いてスキャンすると中央の綴じ目を検出し左右に分割します(右綴じRTL対応)。
 @id	ui.help.book.s2_title	自動原稿送り装置(ADF)と両面スキャン
-@id	ui.help.book.s2_body	ソースにFeederを選び両面(Duplex)を有効にすると自動両面ADFスキャンを行います(WinRTおよびAirScan/eSCL対応)。片面ADFの場合はscan.interleave_duplexで奇数・偶数束を統合できます。
+@id	ui.help.book.s2_body	ばらの用紙は、設定でソースをFeeder、両面(Duplex)を有効にし、書類スキャンを使います(WinRTおよびAirScan/eSCL対応)。書籍と写真のスキャンは常にガラス面を使います。片面ADFの場合はscan.interleave_duplexで奇数・偶数束を統合できます。
 @id	ui.help.photo.heading	写真・スライド修復 + PhotoCraft / LightCraft 連携
 @id	ui.help.photo.s1_title	フィルム・スライド処理パイプライン
 @id	ui.help.photo.s1_body	ネガ反転はC-41オレンジマスク除去またはモノクロ反転を行います。写真自動切抜きは複数のプリントや35mmスライドを自動分割します。IRゴミ除去はC-41/E-6カラーフィルムのホコリを除去し、退色復元と粒状性低減で経年劣化を補正します。
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	OCRテキスト未添付
 @id	ui.chat.empty_hint	上のワンクリックOCRスキルを選ぶか、現在のスキャンページについて質問してください。
 @id	ui.chat.input_hint	このスキャンについて質問... (Enter送信 / Shift+Enter改行)
-@id	ui.chat.dock_open_hint	ワークスペース・書籍スキャン・比較・保管庫の作業中も右側のAIチャットを開いたままにできます。Ctrl+Jでいつでも開閉できます。
+@id	ui.chat.dock_open_hint	AIチャットはどのページでも開いたままにできます。Ctrl+Jで切り替えます。
 @id	ui.chat.persona.archivist	アーキビスト (既定)
 @id	ui.chat.persona.concise_peer	簡潔テクニカル
 @id	ui.chat.persona.proofreader	OCR校正者
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	すべて
 @id	ui.corpus.empty	一致する文書がありません。スキャンを保管庫に保存するか検索条件をクリアしてください。
 @id	ui.corpus.reveal	フォルダを開く
-@id	ui.corpus.open_ws	ワークスペースで開く
+@id	ui.corpus.open_ws	書類スキャンで開く
 @id	ui.corpus.ask_ai	AIに質問
 @id	ui.corpus.cmp_left	比較 (左)
 @id	ui.corpus.cmp_right	比較 (右)
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	次へ
 @id	ui.corpus.page_of	{page} / {pages} ページ
 @id	ui.corpus.per_page	{count} 件ずつ
+@id	ui.nav.doc_scan	書類スキャン
+@id	ui.nav.photo_scan	写真スキャン
+@id	ui.scan.open_files	ファイルを開く...
+@id	ui.scan.scan_book	見開きをスキャン
+@id	ui.scan.scan_photos	写真をスキャン
+@id	ui.scan.prints	プリント写真
+@id	ui.scan.film	スライドとネガ
+@id	ui.scan.doc_hint	手紙、書類、領収書をスキャナーに置いてスキャンするか、既存のファイルを開いてください。スキャンの文字は自動で読み取られます。開いたファイルはOCRを実行してください。
+@id	ui.scan.book_hint	開いた本を下向きにガラス面に置き、見開きをスキャンします。ページをめくって繰り返し、最後に電子書籍またはPDFに出力します。
+@id	ui.scan.prints_hint	写真を少し離してガラス面に置き、スキャンします。その後、写真を分割すると1枚ずつの画像になります。
+@id	ui.scan.film_hint	スライドとネガは光を透過させる必要がありますが、OCRCraftはまだスキャナーの透過光源を点灯できません。スライドスキャナー付属のソフトでスキャンし、そのファイルをここで開いてください。
+@id	ui.scan.film_open_hint	スライドやネガのスキャンを開くと、ネガの反転、ホコリ除去、退色の復元ができます。
+@id	ui.action.invert_bw	白黒ネガを反転

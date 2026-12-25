@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
 @id	ui.welcome.card_diff	Document Compare
 @id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
-@id	ui.nav.workspace	Workspace
 @id	ui.nav.book_scan	Book Scan
 @id	ui.nav.compare	Compare
 @id	ui.nav.corpus	Corpus Depot
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	Theme / Skin
 @id	ui.settings.language	Language
 @id	ui.settings.default_engine	Default OCR Engine
-@id	ui.settings.default_scan_mode	Default Scan Mode
 @id	ui.settings.scan_source	Scanner Source
 @id	ui.settings.duplex	Dual-side (Duplex ADF)
 @id	ui.settings.auto_split_spread	Auto-split paperback book spreads on scan
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	Drag cards to reorder
 @id	ui.action.run_ocr	Run OCR
 @id	ui.action.scan_page	Scan Page
-@id	ui.action.load_file	Load File
 @id	ui.action.browse_file	Browse...
 @id	ui.action.hot_folder	Run Hot Folder...
 @id	ui.action.rotate	Rotate 90
@@ -73,8 +70,8 @@
 @id	ui.action.export_epub	Export EPUB
 @id	ui.action.auto_organize	Auto-Organize
 @id	ui.action.send_wikicraft	Send to WikiCraft
-@id	ui.action.invert_negative	Invert Negative
-@id	ui.action.split_bed	Split Bed Photos
+@id	ui.action.invert_negative	Invert Colour Negative
+@id	ui.action.split_bed	Split Photos
 @id	ui.action.despeckle	Despeckle
 @id	ui.action.ir_clean	IR Clean
 @id	ui.action.restore_fading	Restore Fading
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	Explore workflows for Book Scan Studio, Photo/Film IR Clean, shortcuts, and all 39 MCP tools.
 @id	ui.welcome.card3.btn	Open Help Center
 @id	ui.welcome.shortcuts_hint	Ctrl+O Open  |  Ctrl+Shift+S Scan  |  Ctrl+B Switch Nav  |  F1 Help
-@id	ui.welcome.enter	Enter Workspace ->
+@id	ui.welcome.enter	Start ->
 @id	ui.help.title	OCRCraft Help Center
 @id	ui.help.tab.quickstart	Quickstart
 @id	ui.help.tab.book	Book & Duplex
@@ -153,22 +150,22 @@
 @id	ui.help.tab.about	About
 @id	ui.chat.apply_ocr	Apply to OCR
 @id	ui.chat.dock_open_title	AI Chat Dock is Open in the Right Sidebar
-@id	ui.chat.return_workspace	Return to Workspace
+@id	ui.chat.return_workspace	Back to Scan Page
 @id	ui.help.qs.heading	Quickstart Guide
 @id	ui.help.qs.s1_title	1. Capture or Drop Any Document
-@id	ui.help.qs.s1_body	Drop PNG, JPEG, TIFF, BMP, or multi-page PDF files onto the window, click Open Image/PDF, or click Scan Page / Photocopy in the left rail.
+@id	ui.help.qs.s1_body	Choose Doc Scan, Book Scan or Photo Scan on the left, then scan or click Open Files. You can also drop PNG, JPEG, TIFF, BMP or PDF files onto the window. Each scan page keeps its own pages.
 @id	ui.help.qs.s2_title	2. Run Offline OCR & Edit
-@id	ui.help.qs.s2_body	Windows WinRT OCR runs 100% offline by default (auto never uploads to cloud). Switch engines in the Workspace toolbar to use local Ollama Vision or BYOK Mistral/DeepSeek.
+@id	ui.help.qs.s2_body	Windows WinRT OCR runs 100% offline by default (auto never uploads to cloud). On Doc Scan and Book Scan you can switch to local Ollama Vision or BYOK Mistral/DeepSeek.
 @id	ui.help.qs.s3_title	3. Export, File, or Chat
 @id	ui.help.qs.s3_body	Export to word-aligned Searchable PDF, DOCX, RTF, XLSX, or EPUB 3. File into the local SQLite FTS5 Corpus Depot, publish to WikiCraft, or ask questions in the right-sidebar AI Chat Dock (Ctrl+J).
 @id	ui.help.book.heading	Book Scan Studio & Duplex ADF
 @id	ui.help.book.s1_title	Paperback Flatbed Spreads
 @id	ui.help.book.s1_body	Enable Auto-Split Book Spreads in Settings or the Book Scan view. Lay an open book flat on the glass and scan: OCRCraft detects the dark spine gutter, splits left and right pages cleanly, and supports RTL reading order.
 @id	ui.help.book.s2_title	Document Feeders & Duplex
-@id	ui.help.book.s2_body	Choose Source = Feeder and toggle Duplex in Settings or Book Scan for automatic double-sided ADF capture (WinRT and AirScan/eSCL). For simplex feeders, scan odd and even stacks and combine with scan.interleave_duplex.
+@id	ui.help.book.s2_body	For loose sheets, choose Source = Feeder and toggle Duplex in Settings, then use Doc Scan for automatic double-sided ADF capture (WinRT and AirScan/eSCL). Book Scan and Photo Scan always use the glass. For simplex feeders, scan odd and even stacks and combine with scan.interleave_duplex.
 @id	ui.help.photo.heading	Photo & Slide Restoration + PhotoCraft / LightCraft
 @id	ui.help.photo.s1_title	Film & Slide Pipeline
-@id	ui.help.photo.s1_body	Invert Negative removes C-41 orange film base mask or inverts B&W negatives. Split Bed Photos auto-crops multiple prints or mounted 35mm slides. IR Clean uses a paired IR scan (or RGBI alpha_is_ir=true) to remove dust on C-41/E-6 dye films. Restore Fading and Reduce Grain clean aged slides.
+@id	ui.help.photo.s1_body	Invert Negative removes C-41 orange film base mask or inverts B&W negatives. Split Photos auto-crops multiple prints or mounted 35mm slides. IR Clean uses a paired IR scan (or RGBI alpha_is_ir=true) to remove dust on C-41/E-6 dye films. Restore Fading and Reduce Grain clean aged slides.
 @id	ui.help.photo.s2_title	StoryTold Ecosystem Handoff
 @id	ui.help.photo.s2_body	Click Open in PhotoCraft or Open in LightCraft to stage a lossless copy + JSON metadata sidecar and launch the installed app automatically.
 @id	ui.help.keys.heading	Keyboard Shortcuts
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	No OCR text attached yet
 @id	ui.chat.empty_hint	Pick a 1-click OCR skill above or ask a question about the active scanned page.
 @id	ui.chat.input_hint	Ask about this scan... (Enter to send, Shift+Enter newline)
-@id	ui.chat.dock_open_hint	Keep the AI Chat Dock open while working in Workspace, Book Scan, Compare, or Corpus Depot. Press Ctrl+J anytime to toggle it.
+@id	ui.chat.dock_open_hint	The AI Chat Dock stays open on every page. Press Ctrl+J anytime to toggle it.
 @id	ui.chat.persona.archivist	Archivist (Default)
 @id	ui.chat.persona.concise_peer	Concise Peer
 @id	ui.chat.persona.proofreader	OCR Proofreader
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	All
 @id	ui.corpus.empty	No documents match the current filter. Save a scanned page to the Corpus Depot or clear the search.
 @id	ui.corpus.reveal	Reveal
-@id	ui.corpus.open_ws	Open in Workspace
+@id	ui.corpus.open_ws	Open in Doc Scan
 @id	ui.corpus.ask_ai	Ask AI
 @id	ui.corpus.cmp_left	Compare Left
 @id	ui.corpus.cmp_right	Compare Right
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	Next
 @id	ui.corpus.page_of	Page {page} of {pages}
 @id	ui.corpus.per_page	{count} per page
+@id	ui.nav.doc_scan	Doc Scan
+@id	ui.nav.photo_scan	Photo Scan
+@id	ui.scan.open_files	Open Files...
+@id	ui.scan.scan_book	Scan Double Page
+@id	ui.scan.scan_photos	Scan Photos
+@id	ui.scan.prints	Prints
+@id	ui.scan.film	Slides & Negatives
+@id	ui.scan.doc_hint	Put a letter, form or receipt in the scanner and click Scan Page, or open files you already have. Scans are read automatically; for opened files, click Run OCR.
+@id	ui.scan.book_hint	Lay the open book face down on the glass and click Scan Double Page. Turn the page and scan again. At the end, export an ebook or a PDF.
+@id	ui.scan.prints_hint	Lay one or more photos on the glass, with a small gap between them, and click Scan Photos. Then use Split Photos to get one picture each.
+@id	ui.scan.film_hint	Slides and negatives need light shining through them, and OCRCraft cannot switch on a scanner's film light yet. Scan them with your slide scanner's own program, then open the files here.
+@id	ui.scan.film_open_hint	Open slide or negative scans to turn negatives into pictures, remove dust and refresh faded colours.
+@id	ui.action.invert_bw	Invert B&W Negative

@@ -22,7 +22,6 @@
 @id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
 @id	ui.welcome.card_diff	Document Compare
 @id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
-@id	ui.nav.workspace	工作区
 @id	ui.nav.book_scan	书籍扫描
 @id	ui.nav.compare	对比
 @id	ui.nav.corpus	文档库
@@ -33,7 +32,6 @@
 @id	ui.settings.theme	主题 / 皮肤
 @id	ui.settings.language	语言
 @id	ui.settings.default_engine	默认 OCR 引擎
-@id	ui.settings.default_scan_mode	默认扫描模式
 @id	ui.settings.scan_source	扫描来源
 @id	ui.settings.duplex	双面扫描 (ADF)
 @id	ui.settings.auto_split_spread	扫描时自动分割书籍跨页
@@ -56,7 +54,6 @@
 @id	ui.pages.drag_hint	拖动卡片以重排
 @id	ui.action.run_ocr	运行 OCR
 @id	ui.action.scan_page	扫描页面
-@id	ui.action.load_file	加载文件
 @id	ui.action.browse_file	浏览...
 @id	ui.action.hot_folder	热文件夹...
 @id	ui.action.rotate	旋转 90 度
@@ -73,8 +70,8 @@
 @id	ui.action.export_epub	导出 EPUB
 @id	ui.action.auto_organize	自动归档
 @id	ui.action.send_wikicraft	发送到 WikiCraft
-@id	ui.action.invert_negative	负片反转
-@id	ui.action.split_bed	分割平板照片
+@id	ui.action.invert_negative	反转彩色负片
+@id	ui.action.split_bed	拆分照片
 @id	ui.action.despeckle	去噪除尘
 @id	ui.action.ir_clean	红外除尘
 @id	ui.action.restore_fading	褪色修复
@@ -143,7 +140,7 @@
 @id	ui.welcome.card3.desc	探索书籍扫描、胶片红外除尘、快捷键以及全部 39 个 MCP 工具。
 @id	ui.welcome.card3.btn	打开帮助中心
 @id	ui.welcome.shortcuts_hint	Ctrl+O 打开  |  Ctrl+Shift+S 扫描  |  Ctrl+B 切换导航  |  F1 帮助
-@id	ui.welcome.enter	进入工作区 ->
+@id	ui.welcome.enter	开始使用 ->
 @id	ui.help.title	OCRCraft 帮助中心
 @id	ui.help.tab.quickstart	快速入门
 @id	ui.help.tab.book	书籍与双面
@@ -153,19 +150,19 @@
 @id	ui.help.tab.about	关于
 @id	ui.chat.apply_ocr	应用到 OCR
 @id	ui.chat.dock_open_title	AI 对话栏已在右侧边栏打开
-@id	ui.chat.return_workspace	返回工作区
+@id	ui.chat.return_workspace	返回扫描页面
 @id	ui.help.qs.heading	快速入门指南
 @id	ui.help.qs.s1_title	1. 扫描或拖放任意文档
-@id	ui.help.qs.s1_body	将 PNG、JPEG、TIFF、BMP 或多页 PDF 拖放到窗口中，或点击左侧的扫描页面 / 复印。
+@id	ui.help.qs.s1_body	在左侧选择文档、书籍或照片扫描，然后扫描或打开文件。也可以将 PNG、JPEG、TIFF、BMP 或 PDF 拖放到窗口中。每个扫描页面分别保存各自的页面。
 @id	ui.help.qs.s2_title	2. 运行离线 OCR 并编辑
-@id	ui.help.qs.s2_body	Windows WinRT OCR 默认 100% 离线运行（auto 模式绝不会上传到云端）。可在工作区工具栏切换至本地 Ollama Vision 或 BYOK Mistral/DeepSeek。
+@id	ui.help.qs.s2_body	Windows WinRT OCR 默认 100% 离线运行（auto 模式绝不会上传到云端）。可在文档扫描和书籍扫描页面切换至本地 Ollama Vision 或 BYOK Mistral/DeepSeek。
 @id	ui.help.qs.s3_title	3. 导出、归档或对话
 @id	ui.help.qs.s3_body	可导出为词对齐可搜索 PDF、DOCX、RTF、XLSX 或 EPUB 3；归档至本地 SQLite FTS5 文档库、发布到 WikiCraft，或使用右侧 AI 对话栏（Ctrl+J）。
 @id	ui.help.book.heading	书籍扫描工作室与双面 ADF
 @id	ui.help.book.s1_title	平板扫描平装书跨页
 @id	ui.help.book.s1_body	在设置或书籍扫描视图中启用自动分割跨页。将打开的书平放在玻璃板上扫描：OCRCraft 会检测装订中缝、自动拆分为左右两页，并支持从右到左（RTL）顺序。
 @id	ui.help.book.s2_title	文档进纸器（ADF）与双面扫描
-@id	ui.help.book.s2_body	在设置或书籍扫描中选择来源为进纸器（Feeder）并开启双面，即可进行自动双面 ADF 扫描（支持 WinRT 与 AirScan/eSCL）。单面进纸器可用 scan.interleave_duplex 交错合并奇偶页。
+@id	ui.help.book.s2_body	散页请在设置中选择来源为进纸器（Feeder）并开启双面，然后使用文档扫描（支持 WinRT 与 AirScan/eSCL）。书籍和照片扫描始终使用玻璃板。单面进纸器可用 scan.interleave_duplex 交错合并奇偶页。
 @id	ui.help.photo.heading	照片与幻灯片修复 + PhotoCraft / LightCraft 协同
 @id	ui.help.photo.s1_title	胶片与幻灯片处理流程
 @id	ui.help.photo.s1_body	负片反转可去除 C-41 橙色片基或反转黑白负片；分割平板照片可自动裁切多张照片或 35mm 幻灯片；红外除尘可利用配对 IR 通道去除 C-41/E-6 彩色胶片灰尘；褪色修复与降颗粒可还原老旧幻灯片。
@@ -197,7 +194,7 @@
 @id	ui.chat.no_context	尚未附加 OCR 文本
 @id	ui.chat.empty_hint	选择上方的一键 OCR 技能，或直接针对当前扫描页面提问。
 @id	ui.chat.input_hint	针对此扫描提问...（Enter 发送，Shift+Enter 换行）
-@id	ui.chat.dock_open_hint	在工作区、书籍扫描、对比或文档库工作时可保持右侧 AI 对话栏常开，随时按 Ctrl+J 切换。
+@id	ui.chat.dock_open_hint	AI 对话栏在所有页面保持打开。按 Ctrl+J 可随时切换。
 @id	ui.chat.persona.archivist	档案员（默认）
 @id	ui.chat.persona.concise_peer	精简专家
 @id	ui.chat.persona.proofreader	OCR 校对员
@@ -215,7 +212,7 @@
 @id	ui.corpus.all_tags	全部
 @id	ui.corpus.empty	没有匹配的文档。请将扫描页面保存到文档库或清空搜索条件。
 @id	ui.corpus.reveal	定位文件
-@id	ui.corpus.open_ws	在工作区打开
+@id	ui.corpus.open_ws	在文档扫描中打开
 @id	ui.corpus.ask_ai	询问 AI
 @id	ui.corpus.cmp_left	对比（左）
 @id	ui.corpus.cmp_right	对比（右）
@@ -237,3 +234,16 @@
 @id	ui.corpus.next	下一页
 @id	ui.corpus.page_of	第 {page} / {pages} 页
 @id	ui.corpus.per_page	每页 {count} 条
+@id	ui.nav.doc_scan	文档扫描
+@id	ui.nav.photo_scan	照片扫描
+@id	ui.scan.open_files	打开文件...
+@id	ui.scan.scan_book	扫描跨页
+@id	ui.scan.scan_photos	扫描照片
+@id	ui.scan.prints	纸质照片
+@id	ui.scan.film	幻灯片和底片
+@id	ui.scan.doc_hint	将信件、表格或收据放入扫描仪并开始扫描，或打开已有文件。扫描件会自动识别；打开的文件请运行 OCR。
+@id	ui.scan.book_hint	将打开的书面朝下放在玻璃板上并扫描跨页。翻页后重复扫描，最后导出电子书或 PDF。
+@id	ui.scan.prints_hint	将一张或多张照片稍微隔开放在玻璃板上并扫描，然后使用拆分照片得到单张图片。
+@id	ui.scan.film_hint	幻灯片和底片需要透射光，而 OCRCraft 目前还无法打开扫描仪的胶片灯。请用幻灯片扫描仪自带的软件扫描，然后在此打开文件。
+@id	ui.scan.film_open_hint	打开幻灯片或底片扫描件，可反转负片、去除灰尘并恢复褪色。
+@id	ui.action.invert_bw	反转黑白负片
