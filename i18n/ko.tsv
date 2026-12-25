@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	핵심 정보
 @id	ui.chat.skill.translate	독 <-> 영
 @id	ui.chat.skill.redact_check	개인정보 점검
+@id	ui.corpus.search_hint	제목, 본문, 태그 전체 FTS5 검색...
+@id	ui.corpus.refresh	새로고침
+@id	ui.corpus.all_tags	전체
+@id	ui.corpus.empty	일치하는 문서가 없습니다. 스캔을 보관함에 저장하거나 검색어를 지우세요.
+@id	ui.corpus.reveal	폴더에서 보기
+@id	ui.corpus.open_ws	작업 공간에서 열기
+@id	ui.corpus.ask_ai	AI에게 질문
+@id	ui.corpus.cmp_left	비교 (왼쪽)
+@id	ui.corpus.cmp_right	비교 (오른쪽)
+@id	ui.corpus.delete	삭제
+@id	ui.corpus.confirm_del	삭제 확인?

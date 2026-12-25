@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	Key Facts
 @id	ui.chat.skill.translate	DE <-> EN
 @id	ui.chat.skill.redact_check	PII / Redact
+@id	ui.corpus.search_hint	Full-text FTS5 search across titles, text, tags...
+@id	ui.corpus.refresh	Refresh
+@id	ui.corpus.all_tags	All
+@id	ui.corpus.empty	No documents match the current filter. Save a scanned page to the Corpus Depot or clear the search.
+@id	ui.corpus.reveal	Reveal
+@id	ui.corpus.open_ws	Open in Workspace
+@id	ui.corpus.ask_ai	Ask AI
+@id	ui.corpus.cmp_left	Compare Left
+@id	ui.corpus.cmp_right	Compare Right
+@id	ui.corpus.delete	Delete
+@id	ui.corpus.confirm_del	Confirm Delete?

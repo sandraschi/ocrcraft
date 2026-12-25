@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	Eckdaten
 @id	ui.chat.skill.translate	DE <-> EN
 @id	ui.chat.skill.redact_check	Datenschutz-Check
+@id	ui.corpus.search_hint	Volltextsuche (FTS5) ueber Titel, Text und Tags...
+@id	ui.corpus.refresh	Aktualisieren
+@id	ui.corpus.all_tags	Alle
+@id	ui.corpus.empty	Keine Dokumente fuer diesen Filter. Speichern Sie einen Scan im Depot oder leeren Sie die Suche.
+@id	ui.corpus.reveal	Im Ordner
+@id	ui.corpus.open_ws	Im Arbeitsbereich
+@id	ui.corpus.ask_ai	KI fragen
+@id	ui.corpus.cmp_left	Vergleich Links
+@id	ui.corpus.cmp_right	Vergleich Rechts
+@id	ui.corpus.delete	Loeschen
+@id	ui.corpus.confirm_del	Wirklich loeschen?

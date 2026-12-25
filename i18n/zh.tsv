@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	提取要点
 @id	ui.chat.skill.translate	德 <-> 英
 @id	ui.chat.skill.redact_check	隐私脱敏检查
+@id	ui.corpus.search_hint	在标题、正文与标签中进行 FTS5 全文搜索...
+@id	ui.corpus.refresh	刷新
+@id	ui.corpus.all_tags	全部
+@id	ui.corpus.empty	没有匹配的文档。请将扫描页面保存到文档库或清空搜索条件。
+@id	ui.corpus.reveal	定位文件
+@id	ui.corpus.open_ws	在工作区打开
+@id	ui.corpus.ask_ai	询问 AI
+@id	ui.corpus.cmp_left	对比（左）
+@id	ui.corpus.cmp_right	对比（右）
+@id	ui.corpus.delete	删除
+@id	ui.corpus.confirm_del	确认删除？

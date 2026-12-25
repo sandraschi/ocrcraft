@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	重要項目
 @id	ui.chat.skill.translate	独 <-> 英
 @id	ui.chat.skill.redact_check	個人情報チェック
+@id	ui.corpus.search_hint	タイトル・本文・タグをFTS5全文検索...
+@id	ui.corpus.refresh	更新
+@id	ui.corpus.all_tags	すべて
+@id	ui.corpus.empty	一致する文書がありません。スキャンを保管庫に保存するか検索条件をクリアしてください。
+@id	ui.corpus.reveal	フォルダを開く
+@id	ui.corpus.open_ws	ワークスペースで開く
+@id	ui.corpus.ask_ai	AIに質問
+@id	ui.corpus.cmp_left	比較 (左)
+@id	ui.corpus.cmp_right	比較 (右)
+@id	ui.corpus.delete	削除
+@id	ui.corpus.confirm_del	本当に削除?

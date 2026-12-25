@@ -210,3 +210,14 @@
 @id	ui.chat.skill.extract_facts	Datos clave
 @id	ui.chat.skill.translate	DE <-> EN
 @id	ui.chat.skill.redact_check	Revisar PII
+@id	ui.corpus.search_hint	Busqueda de texto completo FTS5 (titulos, texto, tags)...
+@id	ui.corpus.refresh	Actualizar
+@id	ui.corpus.all_tags	Todos
+@id	ui.corpus.empty	Ningun documento coincide con el filtro. Guarde un escaneo en el Corpus o limpie la busqueda.
+@id	ui.corpus.reveal	Mostrar
+@id	ui.corpus.open_ws	Abrir en espacio
+@id	ui.corpus.ask_ai	Preguntar a IA
+@id	ui.corpus.cmp_left	Comparar Izq.
+@id	ui.corpus.cmp_right	Comparar Der.
+@id	ui.corpus.delete	Eliminar
+@id	ui.corpus.confirm_del	Confirmar?
