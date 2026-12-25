@@ -18,6 +18,7 @@ pub mod ocr_http;
 pub mod ocr_winrt;
 pub mod organizer;
 pub mod pdf;
+pub mod pdf_edit;
 pub mod photo;
 pub mod scanner;
 pub mod wikicraft_bridge;
@@ -743,7 +744,7 @@ fn is_ollama_reachable() -> bool {
     std::net::TcpStream::connect_timeout(&sock, std::time::Duration::from_millis(120)).is_ok()
 }
 
-fn is_same_file_target(a: &str, b: &str) -> bool {
+pub(crate) fn is_same_file_target(a: &str, b: &str) -> bool {
     let pa = Path::new(a.trim());
     let pb = Path::new(b.trim());
     if let (Ok(ca), Ok(cb)) = (std::fs::canonicalize(pa), std::fs::canonicalize(pb)) {

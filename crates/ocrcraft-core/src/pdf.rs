@@ -727,6 +727,34 @@ pub fn inspect_pdf(path_str: &str) -> Result<PdfInspectReport, CoreError> {
     })
 }
 
+/// Page attributes that `page_id` takes from the branches above it instead of defining them itself.
+fn inherited_page_attributes(doc: &Document, page_id: ObjectId) -> Vec<(&'static str, Object)> {
+    let mut found: Vec<(&'static str, Object)> = Vec::new();
+    let Ok(page) = doc.get_dictionary(page_id) else {
+        return found;
+    };
+    let mut node = page;
+    // The limit only guards against damaged files whose branches form a circle.
+    for _ in 0..64 {
+        let Ok(parent) = node
+            .get(b"Parent")
+            .and_then(Object::as_reference)
+            .and_then(|id| doc.get_dictionary(id))
+        else {
+            break;
+        };
+        for key in ["Resources", "MediaBox", "CropBox", "Rotate"] {
+            if !page.has(key.as_bytes()) && !found.iter().any(|(k, _)| *k == key) {
+                if let Ok(value) = parent.get(key.as_bytes()) {
+                    found.push((key, value.clone()));
+                }
+            }
+        }
+        node = parent;
+    }
+    found
+}
+
 pub fn transform_pdf(
     path_str: &str,
     output_path: &str,
@@ -747,6 +775,28 @@ pub fn transform_pdf(
         .map_err(|e| CoreError::Processing(format!("failed to load pdf: {e}")))?;
     let existing_pages: Vec<(u32, lopdf::ObjectId)> = doc.get_pages().into_iter().collect();
     let input_pages = existing_pages.len();
+
+    if doc.is_encrypted() {
+        return Err(CoreError::InvalidParameter(
+            "this pdf is protected; remove the protection before changing its pages".to_string(),
+        ));
+    }
+    let pages_root_id = doc
+        .catalog()
+        .and_then(|c| c.get(b"Pages"))
+        .and_then(Object::as_reference)
+        .map_err(|e| CoreError::Processing(format!("pdf missing Pages root: {e}")))?;
+
+    // The new page list is flat, so every page must carry what it inherited from its branch.
+    for &(_, page_id) in &existing_pages {
+        let inherited = inherited_page_attributes(&doc, page_id);
+        if let Ok(dict) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+            for (key, value) in inherited {
+                dict.set(key, value);
+            }
+            dict.set("Parent", pages_root_id);
+        }
+    }
 
     let mut new_kids = Vec::new();
     for op in plan {
@@ -775,12 +825,6 @@ pub fn transform_pdf(
         ));
     }
 
-    let pages_root_id = doc
-        .catalog()
-        .and_then(|c| c.get(b"Pages"))
-        .and_then(Object::as_reference)
-        .map_err(|e| CoreError::Processing(format!("pdf missing Pages root: {e}")))?;
-
     let output_pages = new_kids.len();
     if let Ok(pages_dict) = doc
         .get_object_mut(pages_root_id)
@@ -796,6 +840,12 @@ pub fn transform_pdf(
                 .map_err(|e| CoreError::Processing(format!("failed creating output dir: {e}")))?;
         }
     }
+    // Bookmarks and links can still point at a dropped page and would keep its content in the file.
+    for (index, (_, page_id)) in existing_pages.iter().enumerate() {
+        if !plan.iter().any(|op| op.index == index) {
+            doc.objects.remove(page_id);
+        }
+    }
     doc.prune_objects();
     doc.save(&out)
         .map_err(|e| CoreError::Processing(format!("failed saving transformed pdf: {e}")))?;
@@ -808,13 +858,15 @@ pub fn transform_pdf(
     })
 }
 
-/// Pure-Rust PDF page rasterizer powered by `hayro`. Renders each page at `dpi`
-/// onto a white background and writes PNG files into `out_dir`.
-pub fn rasterize_pdf_pages(
+/// Pure-Rust PDF page renderer powered by `hayro`. Draws every page, or only the page with
+/// index `only`, at `dpi` onto a white background and hands it to `each` with its index and
+/// the page count. Nothing is written to disk. Returning `Ok(false)` stops early.
+pub fn render_pdf_pages(
     pdf_path: &str,
     dpi: f32,
-    out_dir: &std::path::Path,
-) -> Result<Vec<PathBuf>, CoreError> {
+    only: Option<usize>,
+    mut each: impl FnMut(usize, usize, image::RgbaImage) -> Result<bool, CoreError>,
+) -> Result<(), CoreError> {
     let src = check_safe_path(pdf_path)?;
     if !src.is_file() {
         return Err(CoreError::NotFound(format!("pdf not found: {pdf_path}")));
@@ -828,9 +880,12 @@ pub fn rasterize_pdf_pages(
     if pages.is_empty() {
         return Err(CoreError::Processing("pdf contains 0 pages".to_string()));
     }
-
-    std::fs::create_dir_all(out_dir)
-        .map_err(|e| CoreError::Processing(format!("failed creating raster dir: {e}")))?;
+    if only.is_some_and(|index| index >= pages.len()) {
+        return Err(CoreError::InvalidParameter(format!(
+            "page index out of range (document has {} pages)",
+            pages.len()
+        )));
+    }
 
     let scale = (dpi / 72.0).clamp(0.5, 6.0);
     let cache = hayro::RenderCache::new();
@@ -842,8 +897,10 @@ pub fn rasterize_pdf_pages(
         ..Default::default()
     };
 
-    let mut rendered = Vec::with_capacity(pages.len());
     for (idx, page) in pages.iter().enumerate() {
+        if only.is_some_and(|index| index != idx) {
+            continue;
+        }
         let pixmap = hayro::render(page, &cache, &interp, &settings);
         let w = u32::from(pixmap.width());
         let h = u32::from(pixmap.height());
@@ -854,6 +911,23 @@ pub fn rasterize_pdf_pages(
             .collect();
         let img = image::RgbaImage::from_raw(w, h, rgba_bytes)
             .ok_or_else(|| CoreError::Processing("hayro pixmap dimension mismatch".to_string()))?;
+        if !each(idx, pages.len(), img)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Render each page at `dpi` and write it as a PNG file into `out_dir`.
+pub fn rasterize_pdf_pages(
+    pdf_path: &str,
+    dpi: f32,
+    out_dir: &std::path::Path,
+) -> Result<Vec<PathBuf>, CoreError> {
+    let mut rendered = Vec::new();
+    render_pdf_pages(pdf_path, dpi, None, |idx, _, img| {
+        std::fs::create_dir_all(out_dir)
+            .map_err(|e| CoreError::Processing(format!("failed creating raster dir: {e}")))?;
         let out_png = out_dir.join(format!("page_{:04}.png", idx + 1));
         save_png_preserving_dpi(
             &image::DynamicImage::ImageRgba8(img),
@@ -861,8 +935,18 @@ pub fn rasterize_pdf_pages(
             Some((dpi, dpi)),
         )?;
         rendered.push(out_png);
-    }
+        Ok(true)
+    })?;
     Ok(rendered)
+}
+
+/// A temporary folder that is deleted again whatever happens, as it can hold private pages.
+pub(crate) struct TempFolder(pub(crate) PathBuf);
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Irreversibly redact regions of a PDF by rasterizing pages at 150 DPI via `hayro`,
@@ -884,17 +968,16 @@ pub fn redact_pdf(
     }
     let out = check_safe_path(output_path)?;
 
-    let temp_dir = std::env::temp_dir().join(format!(
+    let temp = TempFolder(std::env::temp_dir().join(format!(
         "ocrcraft_redact_{}_{}",
         std::process::id(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-    ));
-    let page_pngs = rasterize_pdf_pages(path_str, 150.0, &temp_dir)?;
+    )));
+    let page_pngs = rasterize_pdf_pages(path_str, 150.0, &temp.0)?;
     let page_count = page_pngs.len();
 
     for box_item in redactions {
         if box_item.page_index >= page_count {
-            let _ = std::fs::remove_dir_all(&temp_dir);
             return Err(CoreError::InvalidParameter(format!(
                 "redaction page_index {} out of range (document has {} pages)",
                 box_item.page_index, page_count
@@ -908,7 +991,6 @@ pub fn redact_pdf(
             || x1 <= x0
             || y1 <= y0
         {
-            let _ = std::fs::remove_dir_all(&temp_dir);
             return Err(CoreError::InvalidParameter(
                 "redaction rect must be normalized [x0, y0, x1, y1] with 0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0".to_string(),
             ));
@@ -956,7 +1038,6 @@ pub fn redact_pdf(
         })
         .collect();
     let res = create_multipage_searchable_pdf(&page_inputs, &out.to_string_lossy());
-    let _ = std::fs::remove_dir_all(&temp_dir);
     let rep = res?;
 
     Ok(PdfRedactReport {
