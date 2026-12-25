@@ -1,5 +1,8 @@
 //! The three scan pages (Doc, Book, Photo): what each one asks the scanner for, and its own pages.
 
+use ocrcraft_core::ocr_winrt::OcrWordBox;
+use ocrcraft_core::page_text::{PageText, SourcePage};
+use ocrcraft_core::text_check::CheckedText;
 use std::path::PathBuf;
 
 use eframe::egui;
@@ -79,6 +82,8 @@ pub struct PageCard {
     pub ocr_text: String,
     /// Engine that produced `ocr_text`, if known ("auto" is a setting, not an engine).
     pub ocr_engine: Option<String>,
+    /// The words found on the scan and what became of them in `ocr_text`.
+    pub checked: CheckedText,
     pub texture: Option<egui::TextureHandle>,
     /// The photo before it was repaired, for the before/after view.
     pub before: Option<egui::TextureHandle>,
@@ -90,6 +95,38 @@ impl PageCard {
         self.file_path
             .as_ref()
             .map_or_else(|| self.label.clone(), |p| p.to_string_lossy().into_owned())
+    }
+
+    /// Replace the text by what an engine has read.
+    pub fn set_text(&mut self, text: String, words: Vec<OcrWordBox>, engine: String) {
+        self.checked = CheckedText::new(&text, words);
+        self.ocr_text = text;
+        self.ocr_engine = Some(engine);
+    }
+
+    /// Add what an engine has read in one area.
+    pub fn add_text(&mut self, text: &str, words: Vec<OcrWordBox>, engine: String) {
+        self.ocr_text = format!("{}\n\n{text}", self.ocr_text.trim_end());
+        self.checked.add_words(words);
+        self.text_changed();
+        self.ocr_engine = Some(engine);
+    }
+
+    /// Call after every change of `ocr_text`, so the words keep their places on the scan.
+    pub fn text_changed(&mut self) {
+        self.checked.update(&self.ocr_text);
+    }
+
+    /// The page for a searchable PDF. Pages that were never read are read then.
+    pub fn source_page(&self) -> SourcePage {
+        let was_read = self.ocr_engine.is_some() || !self.ocr_text.is_empty();
+        SourcePage {
+            path: self.path_or_label(),
+            checked: was_read.then(|| PageText {
+                text: self.ocr_text.clone(),
+                words: self.checked.placed_words(),
+            }),
+        }
     }
 }
 
@@ -157,6 +194,7 @@ mod tests {
             selected: false,
             ocr_text: String::new(),
             ocr_engine: None,
+            checked: CheckedText::default(),
             texture: None,
             before: None,
         }

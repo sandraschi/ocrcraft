@@ -9,6 +9,7 @@
 )]
 
 mod chat_dock;
+mod check_ui;
 mod corpus_ui;
 mod help;
 mod i18n;
@@ -78,6 +79,7 @@ enum BgResult {
         res: Result<Vec<PathBuf>, String>,
     },
     MultiPdfDone(Result<CommandResult, String>),
+    Check(check_ui::CheckMsg),
     /// PDF Studio: number of the opened file and what happened.
     Pdf(u64, pdf_ui::PdfMsg),
     OllamaModels(Result<Vec<String>, String>),
@@ -132,6 +134,7 @@ struct OcrCraftApp {
     photo_kind: PhotoKind,
     photo: photo_ui::PhotoState,
     pdf: pdf_ui::PdfStudio,
+    check: check_ui::TextCheck,
     piles: [PagePile; 3],
     scanning: bool,
     ocr_pending: usize,
@@ -209,6 +212,7 @@ impl OcrCraftApp {
             photo_kind: PhotoKind::Prints,
             photo: photo_ui::PhotoState::default(),
             pdf: pdf_ui::PdfStudio::default(),
+            check: check_ui::TextCheck::default(),
             piles: Default::default(),
             scanning: false,
             ocr_pending: 0,
@@ -362,19 +366,22 @@ impl OcrCraftApp {
                             text,
                             engine,
                             words,
+                            source_path,
                             ..
                         }) => {
+                            let count = words.len();
                             if let Some(p) = self
                                 .piles
                                 .iter_mut()
                                 .flat_map(|pile| pile.pages.iter_mut())
                                 .find(|p| p.id == page_id)
                             {
-                                p.ocr_text = text;
-                                p.ocr_engine = Some(engine.clone());
+                                // Places only fit the picture that was read.
+                                let same = p.path_or_label() == source_path;
+                                let words = if same { words } else { Vec::new() };
+                                p.set_text(text, words, engine.clone());
                             }
-                            self.last_status =
-                                format!("OCR complete via {engine} ({} words)", words.len());
+                            self.last_status = format!("OCR complete via {engine} ({count} words)");
                         }
                         Err(err) => self.last_status = err,
                         Ok(_) => {}
@@ -512,6 +519,7 @@ impl OcrCraftApp {
                         Err(err) => self.last_status = format!("PDF load failed: {err}"),
                     }
                 }
+                BgResult::Check(msg) => self.finish_check(msg),
                 BgResult::MultiPdfDone(res) => {
                     self.busy_label = None;
                     match res {
@@ -599,50 +607,6 @@ impl OcrCraftApp {
         });
     }
 
-    fn spawn_multi_searchable_pdf(&mut self) {
-        let paths: Vec<String> = self
-            .pile()
-            .selected_or_all()
-            .iter()
-            .filter_map(|p| p.file_path.as_ref())
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        if paths.is_empty() {
-            self.last_status = "No file-backed pages to export".to_string();
-            return;
-        }
-        let default_name = format!("{}_combined_searchable.pdf", paths[0]);
-        let Some(chosen) = rfd::FileDialog::new()
-            .add_filter("PDF", &["pdf"])
-            .set_file_name(
-                std::path::Path::new(&default_name)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("combined_searchable.pdf"),
-            )
-            .save_file()
-        else {
-            return;
-        };
-        let out = chosen.to_string_lossy().into_owned();
-        let engine_name = self.selected_engine.clone();
-        let count = paths.len();
-        self.busy_label = Some(format!("Building {count}-page searchable PDF..."));
-        let tx = self.bg_tx.clone();
-        std::thread::spawn(move || {
-            let res = open_worker_engine().and_then(|mut eng| {
-                eng.dispatch(Command::PdfCreateSearchableBatch {
-                    image_paths: paths,
-                    output_path: out,
-                    engine: engine_name,
-                    overwrite: true,
-                })
-                .map_err(|e| e.to_string())
-            });
-            let _ = tx.send(BgResult::MultiPdfDone(res));
-        });
-    }
-
     fn refresh_corpus(&mut self) {
         if let Err(err) = self.corpus_ui.reload(self.engine.corpus()) {
             self.push_log("ERR", err.to_string());
@@ -717,6 +681,7 @@ impl OcrCraftApp {
             selected: false,
             ocr_text: String::new(),
             ocr_engine: None,
+            checked: Default::default(),
         }
     }
 
@@ -830,6 +795,7 @@ impl OcrCraftApp {
                         if ui.button(self.catalog.tr("ui.action.clear_text")).clicked() {
                             if let Some(page) = self.pile_mut().active_mut() {
                                 page.ocr_text.clear();
+                                page.text_changed();
                             }
                             ui.close();
                         }
@@ -898,7 +864,7 @@ impl OcrCraftApp {
                     let multi_pdf_lbl = self.catalog.tr("ui.action.export_multi_pdf").to_string();
                     ui.menu_button(menu_exp, |ui| {
                         if ui.button(&multi_pdf_lbl).clicked() {
-                            self.spawn_multi_searchable_pdf();
+                            self.export_searchable_pdf(true);
                             ui.close();
                         }
                     });
@@ -1391,6 +1357,7 @@ impl eframe::App for OcrCraftApp {
             ChatDockAction::ApplyToOcr(text) => {
                 if let Some(page) = self.pile_mut().active_mut() {
                     page.ocr_text = text;
+                    page.text_changed();
                     self.push_log("INFO", "Applied AI reply to active page OCR text");
                 }
             }
@@ -2127,6 +2094,7 @@ mod tests {
     #[test]
     fn glyph_allowlist_forbids_tofu_symbols() {
         let src = concat!(
+            include_str!("check_ui.rs"),
             include_str!("main.rs"),
             include_str!("pdf_ui.rs"),
             include_str!("photo_repair.rs"),

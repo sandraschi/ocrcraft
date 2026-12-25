@@ -59,7 +59,7 @@ impl OcrCraftApp {
             });
         });
         ui.add_space(8.0);
-        self.draw_preview(ui);
+        self.draw_preview(ui, palette);
     }
 
     /// Scan and open buttons, plus the few settings that belong to this page.
@@ -154,15 +154,7 @@ impl OcrCraftApp {
         }
         ui.menu_button(self.catalog.tr("menu.export").to_string(), |ui| {
             if ui.button(self.catalog.tr("ui.action.export_pdf")).clicked() {
-                let engine = self.selected_engine.clone();
-                self.export_active("PDF", "searchable.pdf", |page, output_path| {
-                    Command::PdfCreateSearchable {
-                        image_path: page.path_or_label(),
-                        output_path,
-                        engine,
-                        overwrite: true,
-                    }
-                });
+                self.export_searchable_pdf(false);
                 ui.close();
             }
             self.draw_multi_pdf(ui);
@@ -340,43 +332,22 @@ impl OcrCraftApp {
             .button(self.catalog.tr("ui.action.export_multi_pdf"))
             .clicked()
         {
-            self.spawn_multi_searchable_pdf();
+            self.export_searchable_pdf(true);
             ui.close();
         }
     }
 
-    /// The image, with its text beside it on the pages that read text.
-    fn draw_preview(&mut self, ui: &mut egui::Ui) {
-        let reads_text = self.desk.reads_text();
-        if !reads_text {
-            let active = self.pile().active();
-            if let Some((before, after)) =
-                active.and_then(|p| Some((p.before.clone()?, p.texture.clone()?)))
-            {
-                let labels = ["ui.photo.before", "ui.photo.after"].map(|k| self.catalog.tr(k));
-                draw_compare(ui, &before, &after, &mut self.photo.split, labels);
-                return;
-            }
+    /// The scan with its text beside it, or the photo.
+    fn draw_preview(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        if self.desk.reads_text() {
+            return self.draw_text_check(ui, palette);
         }
-        let Some(page) = self.pile_mut().active_mut() else {
+        let Some(page) = self.pile().active() else {
             return;
         };
-        let draw_image = |ui: &mut egui::Ui, page: &PageCard| {
-            if let Some(tex) = &page.texture {
-                egui::ScrollArea::both()
-                    .id_salt("img_scroll")
-                    .show(ui, |ui| ui.add(egui::Image::new(tex).shrink_to_fit()));
-            }
-        };
-        if reads_text {
-            ui.columns(2, |cols| {
-                draw_image(&mut cols[0], page);
-                cols[1].add(
-                    egui::TextEdit::multiline(&mut page.ocr_text)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(20),
-                );
-            });
+        if let (Some(before), Some(after)) = (page.before.clone(), page.texture.clone()) {
+            let labels = ["ui.photo.before", "ui.photo.after"].map(|k| self.catalog.tr(k));
+            draw_compare(ui, &before, &after, &mut self.photo.split, labels);
         } else if let Some(tex) = &page.texture {
             let room = photo_room(ui);
             ui.add(egui::Image::new(tex).max_size(room).shrink_to_fit());
@@ -447,6 +418,7 @@ impl OcrCraftApp {
             page.texture = Self::load_texture(ctx, &file, page.id);
             page.file_path = Some(file);
             page.before = None;
+            page.checked = Default::default();
         }
         self.push_log("INFO", format!("Saved -> {output}"));
     }
