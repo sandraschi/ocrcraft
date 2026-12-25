@@ -13,10 +13,14 @@ pub enum HelpTab {
     Quickstart,
     BookAndDuplex,
     PhotoAndFilm,
+    SlideScanning,
+    SlideScanners,
     Shortcuts,
     Commands,
     About,
 }
+
+const GUIDE_URL: &str = "https://github.com/sandraschi/ocrcraft/blob/main/docs/help/";
 
 #[derive(Debug, Default)]
 pub struct HelpState {
@@ -102,6 +106,8 @@ impl HelpState {
                                     (HelpTab::Quickstart, "ui.help.tab.quickstart"),
                                     (HelpTab::BookAndDuplex, "ui.help.tab.book"),
                                     (HelpTab::PhotoAndFilm, "ui.help.tab.photo"),
+                                    (HelpTab::SlideScanning, "ui.help.tab.slides"),
+                                    (HelpTab::SlideScanners, "ui.help.tab.scanners"),
                                     (HelpTab::Shortcuts, "ui.help.tab.shortcuts"),
                                     (HelpTab::Commands, "ui.help.tab.commands"),
                                     (HelpTab::About, "ui.help.tab.about"),
@@ -148,6 +154,20 @@ impl HelpState {
                                 HelpTab::Quickstart => draw_quickstart(ui, palette, catalog),
                                 HelpTab::BookAndDuplex => draw_book_help(ui, palette, catalog),
                                 HelpTab::PhotoAndFilm => draw_photo_help(ui, palette, catalog),
+                                HelpTab::SlideScanning => draw_guide(
+                                    ui,
+                                    palette,
+                                    catalog,
+                                    "slides",
+                                    &["slide-scanning.md"],
+                                ),
+                                HelpTab::SlideScanners => draw_guide(
+                                    ui,
+                                    palette,
+                                    catalog,
+                                    "scanners",
+                                    &["slide-scanners.md", "opticfilm.md"],
+                                ),
                                 HelpTab::Shortcuts => draw_shortcuts(ui, palette, catalog),
                                 HelpTab::Commands => {
                                     draw_commands(ui, palette, catalog, &mut self.cmd_filter)
@@ -266,6 +286,43 @@ fn draw_photo_help(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) 
         ui.add_space(4.0);
         ui.label(catalog.tr("ui.help.photo.s2_body"));
     });
+}
+
+/// A help topic of three cards, followed by links to the full guides online.
+fn draw_guide(
+    ui: &mut egui::Ui,
+    palette: &SkinPalette,
+    catalog: &Catalog,
+    topic: &str,
+    guides: &[&str],
+) {
+    ui.label(
+        egui::RichText::new(catalog.tr(&format!("ui.help.tab.{topic}")))
+            .size(17.0)
+            .strong()
+            .color(palette.text_primary),
+    );
+    ui.add_space(8.0);
+    for (card, color) in [
+        ("s1", palette.accent_ok),
+        ("s2", palette.accent_a),
+        ("s3", palette.accent_b),
+    ] {
+        skin_card(ui, palette, |ui| {
+            ui.set_width(540.0);
+            ui.label(
+                egui::RichText::new(catalog.tr(&format!("ui.help.{topic}.{card}_title")))
+                    .strong()
+                    .color(color),
+            );
+            ui.add_space(4.0);
+            ui.label(catalog.tr(&format!("ui.help.{topic}.{card}_body")));
+        });
+        ui.add_space(8.0);
+    }
+    for guide in guides {
+        ui.hyperlink_to(*guide, format!("{GUIDE_URL}{guide}"));
+    }
 }
 
 fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
