@@ -30,7 +30,10 @@ use crate::help::{HelpState, HelpTab};
 use crate::i18n::{Catalog, Locale};
 use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
-use crate::theme::{skin_card, status_led, NavLayout, ThemeId};
+use crate::theme::{
+    error_color, paint_backdrop, skin_card, skin_settings_card, status_led, theme_toggle_button,
+    BackdropStyle, NavLayout, SkinId, SkinState,
+};
 use crate::welcome::{draw_ocrcraft_emblem, draw_welcome_screen, WelcomeAction, WelcomeReadiness};
 
 struct LogEntry {
@@ -117,6 +120,7 @@ struct OcrCraftApp {
     bg_rx: Receiver<BgResult>,
     busy_label: Option<String>,
     probe_done: bool,
+    skin: SkinState,
     help: HelpState,
     chat_dock: ChatDockState,
     ollama_models: Vec<String>,
@@ -190,6 +194,7 @@ impl OcrCraftApp {
             bg_rx,
             busy_label: None,
             probe_done: false,
+            skin: SkinState::load("ocrcraft"),
             help: HelpState::default(),
             chat_dock,
             ollama_models: Vec::new(),
@@ -684,7 +689,7 @@ impl OcrCraftApp {
     }
 
     fn apply_theme(&self, ctx: &egui::Context) {
-        self.prefs.theme.apply(ctx);
+        self.skin.apply_to_ctx(ctx);
     }
 
     fn handle_zoom(ctx: &egui::Context) {
@@ -725,8 +730,7 @@ impl OcrCraftApp {
                 egui::Key::T,
             )
         }) {
-            self.prefs.theme = self.prefs.theme.toggle_light_dark();
-            self.persist_prefs();
+            self.skin.toggle_daylight();
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
             if let Some(p) = rfd::FileDialog::new()
@@ -753,11 +757,11 @@ impl OcrCraftApp {
 
     fn render_menu_bar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let palette = self.prefs.theme.palette();
+        let palette = self.skin.palette();
         egui::Panel::top("menu_bar")
             .frame(
                 egui::Frame::new()
-                    .fill(palette.sidebar_bg)
+                    .fill(palette.chassis)
                     .stroke(egui::Stroke::new(0.8, palette.card_border))
                     .inner_margin(egui::Margin::symmetric(10, 5)),
             )
@@ -821,17 +825,16 @@ impl OcrCraftApp {
                             ui.close();
                         }
                         if ui.button(&theme_lbl).clicked() {
-                            self.prefs.theme = self.prefs.theme.toggle_light_dark();
-                            self.persist_prefs();
+                            self.skin.toggle_daylight();
                             ui.close();
                         }
                         ui.menu_button(&skin_sub_lbl, |ui| {
-                            for theme in ThemeId::ALL {
+                            for skin_id in SkinId::ALL {
                                 if ui
-                                    .selectable_value(&mut self.prefs.theme, theme, theme.label())
-                                    .changed()
+                                    .selectable_label(self.skin.skin == skin_id, skin_id.label())
+                                    .clicked()
                                 {
-                                    self.persist_prefs();
+                                    self.skin.select(skin_id);
                                     ui.close();
                                 }
                             }
@@ -958,18 +961,8 @@ impl OcrCraftApp {
                                     }
                                 }
                             });
-                        let theme_tag = if self.prefs.theme.is_dark() {
-                            "Light"
-                        } else {
-                            "Dark"
-                        };
-                        if ui
-                            .small_button(theme_tag)
-                            .on_hover_text(self.catalog.tr("menu.view.theme"))
-                            .clicked()
-                        {
-                            self.prefs.theme = self.prefs.theme.toggle_light_dark();
-                            self.persist_prefs();
+                        if theme_toggle_button(ui, palette.is_light) {
+                            self.skin.toggle_daylight();
                         }
                         let nav_tag = match self.prefs.nav_layout {
                             NavLayout::Sidebar => "Topbar",
@@ -989,7 +982,7 @@ impl OcrCraftApp {
     }
 
     fn render_nav(&mut self, ui: &mut egui::Ui) {
-        let palette = self.prefs.theme.palette();
+        let palette = self.skin.palette();
         let nav_items: [(ActiveView, &str, &str); 7] = [
             (ActiveView::Workspace, "WS", "ui.nav.workspace"),
             (ActiveView::BookScan, "BK", "ui.nav.book_scan"),
@@ -1007,7 +1000,7 @@ impl OcrCraftApp {
                     .exact_size(176.0)
                     .frame(
                         egui::Frame::new()
-                            .fill(palette.sidebar_bg)
+                            .fill(palette.chassis)
                             .stroke(egui::Stroke::new(0.8, palette.card_border))
                             .inner_margin(egui::Margin::same(10)),
                     )
@@ -1133,7 +1126,7 @@ impl OcrCraftApp {
                 egui::Panel::top("nav_topbar")
                     .frame(
                         egui::Frame::new()
-                            .fill(palette.sidebar_bg)
+                            .fill(palette.chassis)
                             .stroke(egui::Stroke::new(0.8, palette.card_border))
                             .inner_margin(egui::Margin::symmetric(12, 6)),
                     )
@@ -1298,7 +1291,7 @@ impl OcrCraftApp {
         if !self.show_welcome {
             return;
         }
-        let palette = self.prefs.theme.palette();
+        let palette = self.skin.palette();
         let ready = WelcomeReadiness {
             available_engines: self.cached_avail_engines,
             scanner_count: self.scanner_count,
@@ -1363,7 +1356,7 @@ impl eframe::App for OcrCraftApp {
         ) {
             self.render_page_rail(ui);
         }
-        let palette = self.prefs.theme.palette();
+        let palette = self.skin.palette();
         let doc_chars = if self.active_page_idx < self.pages.len() {
             self.pages[self.active_page_idx].ocr_text.chars().count()
         } else {
@@ -1421,7 +1414,7 @@ impl eframe::App for OcrCraftApp {
         egui::Panel::bottom("status_bar")
             .frame(
                 egui::Frame::new()
-                    .fill(palette.sidebar_bg)
+                    .fill(palette.chassis)
                     .stroke(egui::Stroke::new(0.8, palette.card_border))
                     .inner_margin(egui::Margin::symmetric(12, 4)),
             )
@@ -1447,7 +1440,7 @@ impl eframe::App for OcrCraftApp {
                         ui.small(
                             egui::RichText::new(format!(
                                 "{}  |  {}  |  {}",
-                                self.prefs.theme.label(),
+                                self.skin.skin.label(),
                                 self.prefs.nav_layout.label(),
                                 self.locale.short_code()
                             ))
@@ -1457,8 +1450,26 @@ impl eframe::App for OcrCraftApp {
                 });
             });
 
-        egui::CentralPanel::default().show(ui, |ui| {
-            match self.active_view {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(10)))
+            .show(ui, |ui| {
+                let t = if self.skin.animate_backdrop {
+                    ctx.input(|i| i.time) as f32
+                } else {
+                    0.0
+                };
+                paint_backdrop(
+                    ui,
+                    &palette,
+                    self.skin.backdrop,
+                    t,
+                    0.45,
+                    self.skin.backdrop_intensity,
+                );
+                if self.skin.animate_backdrop && self.skin.backdrop != BackdropStyle::Solid {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(33));
+                }
+                match self.active_view {
                 ActiveView::BookScan => {
                     let total_pages = self.pages.len();
                     let selected_count = self.pages.iter().filter(|p| p.selected).count();
@@ -2329,7 +2340,7 @@ impl eframe::App for OcrCraftApp {
                         .show(ui, |ui| {
                             for entry in self.logs.iter().rev() {
                                 let col = match entry.level {
-                                    "ERR" => palette.accent_err,
+                                    "ERR" => error_color(&palette),
                                     "WARN" => palette.accent_warn,
                                     _ => palette.text_primary,
                                 };
@@ -2367,50 +2378,10 @@ impl eframe::App for OcrCraftApp {
                     ui.separator();
 
                     let nav_layout_lbl = self.catalog.tr("ui.settings.nav_layout").to_string();
+                    let _ = &theme_lbl;
+                    skin_settings_card(ui, &mut self.skin);
+                    ui.add_space(8.0);
                     skin_card(ui, &palette, |ui| {
-                        ui.label(
-                            egui::RichText::new(&theme_lbl)
-                                .strong()
-                                .color(palette.text_primary),
-                        );
-                        ui.add_space(6.0);
-                        ui.horizontal_wrapped(|ui| {
-                            for theme in ThemeId::ALL {
-                                let tp = theme.palette();
-                                let selected = self.prefs.theme == theme;
-                                let resp = egui::Frame::new()
-                                    .fill(tp.card_fill)
-                                    .stroke(egui::Stroke::new(
-                                        if selected { 2.0 } else { 1.0 },
-                                        if selected {
-                                            tp.accent_a
-                                        } else {
-                                            tp.card_border
-                                        },
-                                    ))
-                                    .corner_radius(egui::CornerRadius::same(8))
-                                    .inner_margin(egui::Margin::symmetric(10, 8))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            status_led(ui, tp.accent_a);
-                                            status_led(ui, tp.accent_ok);
-                                            ui.label(
-                                                egui::RichText::new(theme.label())
-                                                    .size(12.5)
-                                                    .strong()
-                                                    .color(tp.text_primary),
-                                            );
-                                        });
-                                    })
-                                    .response
-                                    .interact(egui::Sense::click());
-                                if resp.clicked() {
-                                    self.prefs.theme = theme;
-                                    self.persist_prefs();
-                                }
-                            }
-                        });
-                        ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             ui.label(&nav_layout_lbl);
                             if ui

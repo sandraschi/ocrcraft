@@ -2,13 +2,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::theme::{NavLayout, ThemeId};
+use crate::theme::NavLayout;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppPrefs {
     pub show_welcome_on_startup: bool,
-    pub theme: ThemeId,
     pub nav_layout: NavLayout,
     pub locale: String,
     pub default_engine: String,
@@ -29,7 +28,6 @@ impl Default for AppPrefs {
     fn default() -> Self {
         Self {
             show_welcome_on_startup: true,
-            theme: ThemeId::MidnightBlue,
             nav_layout: NavLayout::Sidebar,
             locale: "en".to_string(),
             default_engine: "auto".to_string(),
@@ -88,7 +86,6 @@ mod tests {
 
         let prefs = AppPrefs {
             show_welcome_on_startup: false,
-            theme: ThemeId::WarmIvory,
             nav_layout: NavLayout::Topbar,
             locale: "de".to_string(),
             default_engine: "winrt".to_string(),
@@ -107,7 +104,6 @@ mod tests {
         save_prefs(Some(&p), &prefs);
         let loaded = load_prefs(Some(&p));
         assert!(!loaded.show_welcome_on_startup);
-        assert_eq!(loaded.theme, ThemeId::WarmIvory);
         assert_eq!(loaded.nav_layout, NavLayout::Topbar);
         assert_eq!(loaded.locale, "de");
         assert_eq!(loaded.default_scan_mode, "photo");

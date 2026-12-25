@@ -90,7 +90,7 @@ impl HelpState {
                 // Top-aligned two-column layout: fixed left topic rail + bounded scrollable body
                 ui.horizontal_top(|ui| {
                     egui::Frame::new()
-                        .fill(palette.sidebar_bg)
+                        .fill(palette.chassis)
                         .stroke(Stroke::new(1.0, palette.card_border))
                         .corner_radius(CornerRadius::same(8))
                         .inner_margin(Margin::same(10))

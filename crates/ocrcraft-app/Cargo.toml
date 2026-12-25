@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 chrono.workspace = true
+craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.6" }
 eframe.workspace = true
 egui.workspace = true
 image.workspace = true

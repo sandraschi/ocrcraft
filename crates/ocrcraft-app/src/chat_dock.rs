@@ -10,7 +10,7 @@ use crate::i18n::Catalog;
 use crate::llm_chat::{
     format_chat_json, format_chat_markdown, ChatMessage, ChatPersonality, OcrSkill,
 };
-use crate::theme::{accent_button, status_led, SkinPalette};
+use crate::theme::{accent_button, error_color, status_led, SkinPalette};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChatDockAction {
@@ -96,7 +96,7 @@ impl ChatDockState {
             .max_size(760.0)
             .frame(
                 egui::Frame::new()
-                    .fill(palette.sidebar_bg)
+                    .fill(palette.chassis)
                     .stroke(Stroke::new(0.9, palette.card_border))
                     .inner_margin(Margin::same(12)),
             )
@@ -309,7 +309,7 @@ impl ChatDockState {
                                             .size(11.5)
                                             .color(palette.text_primary),
                                     )
-                                    .fill(palette.widget_bg)
+                                    .fill(palette.card_fill)
                                     .corner_radius(CornerRadius::same(12)),
                                 )
                                 .clicked()
@@ -441,7 +441,7 @@ impl ChatDockState {
                             ui.label(
                                 egui::RichText::new(err)
                                     .size(12.0)
-                                    .color(palette.accent_err),
+                                    .color(error_color(palette)),
                             );
                         }
                     });
@@ -466,7 +466,7 @@ impl ChatDockState {
                                 .button(
                                     egui::RichText::new(catalog.tr("ui.chat.stop"))
                                         .strong()
-                                        .color(palette.accent_err),
+                                        .color(error_color(palette)),
                                 )
                                 .clicked()
                             {
