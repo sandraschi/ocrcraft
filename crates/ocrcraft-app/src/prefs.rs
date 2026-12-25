@@ -11,7 +11,6 @@ pub struct AppPrefs {
     pub nav_layout: NavLayout,
     pub locale: String,
     pub default_engine: String,
-    pub default_scan_mode: String,
     pub default_scan_source: String,
     pub duplex: bool,
     pub auto_split_book_spread: bool,
@@ -31,10 +30,9 @@ impl Default for AppPrefs {
             nav_layout: NavLayout::Sidebar,
             locale: "en".to_string(),
             default_engine: "auto".to_string(),
-            default_scan_mode: "document".to_string(),
             default_scan_source: "default".to_string(),
             duplex: false,
-            auto_split_book_spread: false,
+            auto_split_book_spread: true,
             book_rtl_order: false,
             auto_ocr_after_scan: true,
             ollama_host: std::env::var("OLLAMA_HOST")
@@ -89,7 +87,6 @@ mod tests {
             nav_layout: NavLayout::Topbar,
             locale: "de".to_string(),
             default_engine: "winrt".to_string(),
-            default_scan_mode: "photo".to_string(),
             default_scan_source: "feeder".to_string(),
             duplex: true,
             auto_split_book_spread: true,
@@ -106,7 +103,6 @@ mod tests {
         assert!(!loaded.show_welcome_on_startup);
         assert_eq!(loaded.nav_layout, NavLayout::Topbar);
         assert_eq!(loaded.locale, "de");
-        assert_eq!(loaded.default_scan_mode, "photo");
         assert!(!loaded.auto_ocr_after_scan);
         assert_eq!(loaded.ollama_model, "llama3.2-vision");
         assert!(loaded.chat_dock_open);

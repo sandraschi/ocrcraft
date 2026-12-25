@@ -14,6 +14,8 @@ mod help;
 mod i18n;
 mod llm_chat;
 mod prefs;
+mod scan_desk;
+mod scan_ui;
 mod theme;
 mod welcome;
 
@@ -22,7 +24,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
-use ocrcraft_core::export::EpubChapter;
+use ocrcraft_core::corpus::CorpusDocument;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
 use crate::chat_dock::{ChatDockAction, ChatDockState};
@@ -31,6 +33,7 @@ use crate::help::{HelpState, HelpTab};
 use crate::i18n::{Catalog, Locale};
 use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
+use crate::scan_desk::{PageCard, PagePile, PhotoKind, ScanDesk};
 use crate::theme::{
     error_color, paint_backdrop, skin_card, skin_settings_card, status_led, theme_toggle_button,
     BackdropStyle, NavLayout, SkinId, SkinState,
@@ -53,10 +56,14 @@ enum BgResult {
         page_id: u64,
         res: Result<CommandResult, String>,
     },
-    ScanDone(Result<CommandResult, String>),
+    ScanDone {
+        desk: ScanDesk,
+        res: Result<CommandResult, String>,
+    },
     PhotocopyDone(Result<CommandResult, String>),
     BatchDone(Result<CommandResult, String>),
     PdfRasterized {
+        desk: ScanDesk,
         stem: String,
         res: Result<Vec<PathBuf>, String>,
     },
@@ -78,8 +85,7 @@ fn open_worker_engine() -> Result<OcrCraftEngine, String> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
-    Workspace,
-    BookScan,
+    Scan(ScanDesk),
     Compare,
     Corpus,
     Chat,
@@ -87,16 +93,17 @@ enum ActiveView {
     Settings,
 }
 
-struct PageCard {
-    id: u64,
-    label: String,
-    file_path: Option<PathBuf>,
-    selected: bool,
-    ocr_text: String,
-    /// Engine that produced `ocr_text`, if known ("auto" is a setting, not an engine).
-    ocr_engine: Option<String>,
-    texture: Option<egui::TextureHandle>,
-}
+/// Sidebar order: scan pages, then what was scanned, then everything else.
+const NAV_ITEMS: [(ActiveView, &str, &str); 8] = [
+    (ActiveView::Scan(ScanDesk::Doc), "DO", "ui.nav.doc_scan"),
+    (ActiveView::Scan(ScanDesk::Book), "BK", "ui.nav.book_scan"),
+    (ActiveView::Scan(ScanDesk::Photo), "PH", "ui.nav.photo_scan"),
+    (ActiveView::Corpus, "DB", "ui.nav.corpus"),
+    (ActiveView::Compare, "DF", "ui.nav.compare"),
+    (ActiveView::Chat, "AI", "ui.nav.chat"),
+    (ActiveView::Log, "LG", "ui.nav.log"),
+    (ActiveView::Settings, "ST", "ui.nav.settings"),
+];
 
 struct OcrCraftApp {
     engine: OcrCraftEngine,
@@ -106,12 +113,13 @@ struct OcrCraftApp {
     show_welcome: bool,
     active_view: ActiveView,
     selected_engine: String,
-    selected_scan_mode: String,
-    file_path_input: String,
+    /// The scan page in use, or the last one used while another view is open.
+    desk: ScanDesk,
+    photo_kind: PhotoKind,
+    piles: [PagePile; 3],
+    scanning: bool,
+    ocr_pending: usize,
     corpus_ui: CorpusUiState,
-    pages: Vec<PageCard>,
-    active_page_idx: usize,
-    drag_source_idx: Option<usize>,
     next_page_id: u64,
     scanner_count: usize,
     cached_avail_engines: usize,
@@ -141,15 +149,10 @@ impl OcrCraftApp {
         };
 
         let prefs = load_prefs(default_prefs_path().as_deref());
-        let locale = Locale::from_code(&prefs.locale);
-        let show_welcome = prefs.show_welcome_on_startup;
-        let selected_engine = prefs.default_engine.clone();
-        let selected_scan_mode = prefs.default_scan_mode.clone();
-        let chat_dock = ChatDockState::new(prefs.chat_dock_open, &prefs.chat_personality);
-        let (bg_tx, bg_rx) = mpsc::channel();
+        let app = Self::with_state(engine, prefs);
 
         // A2: probe engines, scanners, and corpus count ONCE in background (zero per-frame stalls)
-        let probe_tx = bg_tx.clone();
+        let probe_tx = app.bg_tx.clone();
         std::thread::spawn(move || {
             if let Ok(mut eng) = open_worker_engine() {
                 let avail_engines = eng.engines().iter().filter(|e| e.available).count();
@@ -169,20 +172,29 @@ impl OcrCraftApp {
             }
         });
 
+        Ok(app)
+    }
+
+    fn with_state(engine: OcrCraftEngine, prefs: AppPrefs) -> Self {
+        let locale = Locale::from_code(&prefs.locale);
+        let show_welcome = prefs.show_welcome_on_startup;
+        let selected_engine = prefs.default_engine.clone();
+        let chat_dock = ChatDockState::new(prefs.chat_dock_open, &prefs.chat_personality);
+        let (bg_tx, bg_rx) = mpsc::channel();
         let mut app = Self {
             engine,
             prefs,
             locale,
             catalog: Catalog::load(locale),
             show_welcome,
-            active_view: ActiveView::Workspace,
+            active_view: ActiveView::Scan(ScanDesk::Doc),
             selected_engine,
-            selected_scan_mode,
-            file_path_input: String::new(),
+            desk: ScanDesk::Doc,
+            photo_kind: PhotoKind::Prints,
+            piles: Default::default(),
+            scanning: false,
+            ocr_pending: 0,
             corpus_ui: CorpusUiState::default(),
-            pages: Vec::new(),
-            active_page_idx: 0,
-            drag_source_idx: None,
             next_page_id: 1,
             scanner_count: 0,
             cached_avail_engines: 0,
@@ -202,7 +214,26 @@ impl OcrCraftApp {
             last_status: String::new(),
         };
         app.push_log("INFO", "OCRCraft started");
-        Ok(app)
+        app
+    }
+
+    fn pile(&self) -> &PagePile {
+        &self.piles[self.desk.index()]
+    }
+
+    fn pile_mut(&mut self) -> &mut PagePile {
+        &mut self.piles[self.desk.index()]
+    }
+
+    fn show_desk(&mut self, desk: ScanDesk) {
+        self.show_view(ActiveView::Scan(desk));
+    }
+
+    fn show_view(&mut self, view: ActiveView) {
+        if let ActiveView::Scan(desk) = view {
+            self.desk = desk;
+        }
+        self.active_view = view;
     }
 
     fn push_log(&mut self, level: &'static str, message: impl Into<String>) {
@@ -235,11 +266,11 @@ impl OcrCraftApp {
         if trimmed.is_empty() || self.chat_dock.streaming {
             return;
         }
-        let doc_context = if self.active_page_idx < self.pages.len() {
-            self.pages[self.active_page_idx].ocr_text.clone()
-        } else {
-            String::new()
-        };
+        let doc_context = self
+            .pile()
+            .active()
+            .map(|p| p.ocr_text.clone())
+            .unwrap_or_default();
         let history = self.chat_dock.messages.clone();
         self.chat_dock.messages.push(ChatMessage {
             role: "user".to_string(),
@@ -304,7 +335,10 @@ impl OcrCraftApp {
                     self.probe_done = true;
                 }
                 BgResult::OcrDone { page_id, res } => {
-                    self.busy_label = None;
+                    self.ocr_pending = self.ocr_pending.saturating_sub(1);
+                    if self.ocr_pending == 0 && !self.scanning {
+                        self.busy_label = None;
+                    }
                     match res {
                         Ok(CommandResult::Ocr {
                             text,
@@ -312,7 +346,12 @@ impl OcrCraftApp {
                             words,
                             ..
                         }) => {
-                            if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
+                            if let Some(p) = self
+                                .piles
+                                .iter_mut()
+                                .flat_map(|pile| pile.pages.iter_mut())
+                                .find(|p| p.id == page_id)
+                            {
                                 p.ocr_text = text;
                                 p.ocr_engine = Some(engine.clone());
                             }
@@ -323,56 +362,31 @@ impl OcrCraftApp {
                         Ok(_) => {}
                     }
                 }
-                BgResult::ScanDone(res) => {
+                BgResult::ScanDone { desk, res } => {
+                    self.scanning = false;
                     self.busy_label = None;
                     match res {
                         Ok(CommandResult::ScanCapture(rep)) => {
-                            let auto_split = self.prefs.auto_split_book_spread
-                                || self.active_view == ActiveView::BookScan
-                                    && self.prefs.auto_split_book_spread;
-                            let rtl = self.prefs.book_rtl_order;
-                            let mut added_count = 0usize;
+                            let mut new_pages = Vec::new();
                             for f in &rep.files {
-                                if auto_split {
-                                    match self.engine.dispatch(Command::ImageSplitSpread {
-                                        path: f.clone(),
-                                        gutter_search_ratio: 0.2,
-                                        trim_margin_px: 4,
-                                    }) {
-                                        Ok(CommandResult::SplitSpread(sp)) => {
-                                            if rtl {
-                                                self.add_page_from_path(
-                                                    ctx,
-                                                    PathBuf::from(&sp.right_path),
-                                                );
-                                                self.add_page_from_path(
-                                                    ctx,
-                                                    PathBuf::from(&sp.left_path),
-                                                );
-                                            } else {
-                                                self.add_page_from_path(
-                                                    ctx,
-                                                    PathBuf::from(&sp.left_path),
-                                                );
-                                                self.add_page_from_path(
-                                                    ctx,
-                                                    PathBuf::from(&sp.right_path),
-                                                );
-                                            }
-                                            added_count += 2;
+                                if desk.splits_spreads(&self.prefs) {
+                                    match self.split_spread_paths(f) {
+                                        Ok(halves) => {
+                                            new_pages.extend(halves);
                                             continue;
                                         }
-                                        Err(err) => {
-                                            self.push_log(
-                                                "WARN",
-                                                format!("Auto-split failed for {f}: {err}"),
-                                            );
-                                        }
-                                        Ok(_) => {}
+                                        Err(err) => self.push_log(
+                                            "WARN",
+                                            format!("Auto-split failed for {f}: {err}"),
+                                        ),
                                     }
                                 }
-                                self.add_page_from_path(ctx, PathBuf::from(f));
-                                added_count += 1;
+                                new_pages.push(PathBuf::from(f));
+                            }
+                            let added_count = new_pages.len();
+                            let first_new_id = self.next_page_id;
+                            for page in new_pages {
+                                self.add_page_from_path(ctx, desk, page);
                             }
                             let warn_suffix = if rep.warnings.is_empty() {
                                 String::new()
@@ -389,12 +403,7 @@ impl OcrCraftApp {
                                 );
                             } else {
                                 self.show_welcome = false;
-                                if !matches!(
-                                    self.active_view,
-                                    ActiveView::Workspace | ActiveView::BookScan
-                                ) {
-                                    self.active_view = ActiveView::Workspace;
-                                }
+                                self.show_desk(desk);
                                 self.push_log(
                                     "INFO",
                                     format!(
@@ -406,8 +415,8 @@ impl OcrCraftApp {
                                         warn_suffix
                                     ),
                                 );
-                                if self.prefs.auto_ocr_after_scan {
-                                    self.spawn_ocr_active_page();
+                                if self.prefs.auto_ocr_after_scan && desk.reads_text() {
+                                    self.spawn_ocr(desk, |p| p.id >= first_new_id);
                                 }
                             }
                         }
@@ -416,14 +425,16 @@ impl OcrCraftApp {
                     }
                 }
                 BgResult::PhotocopyDone(res) => {
+                    self.scanning = false;
                     self.busy_label = None;
                     match res {
                         Ok(CommandResult::Photocopy(rep)) => {
                             for f in &rep.files {
-                                self.add_page_from_path(ctx, PathBuf::from(f));
+                                self.add_page_from_path(ctx, ScanDesk::Doc, PathBuf::from(f));
                             }
                             if !rep.files.is_empty() {
                                 self.show_welcome = false;
+                                self.show_desk(ScanDesk::Doc);
                             }
                             let warn_suffix = if rep.warnings.is_empty() {
                                 String::new()
@@ -461,26 +472,16 @@ impl OcrCraftApp {
                         Ok(_) => {}
                     }
                 }
-                BgResult::PdfRasterized { stem, res } => {
+                BgResult::PdfRasterized { desk, stem, res } => {
                     self.busy_label = None;
                     match res {
                         Ok(rendered_pages) => {
                             let count = rendered_pages.len();
                             for (idx, png_path) in rendered_pages.into_iter().enumerate() {
-                                let id = self.next_page_id;
-                                self.next_page_id = self.next_page_id.saturating_add(1);
-                                let texture = Self::load_texture(ctx, &png_path, id);
-                                self.pages.push(PageCard {
-                                    id,
-                                    label: format!("{stem} p.{}", idx + 1),
-                                    file_path: Some(png_path),
-                                    selected: false,
-                                    ocr_text: String::new(),
-                                    ocr_engine: None,
-                                    texture,
-                                });
+                                let mut card = self.new_card(ctx, png_path);
+                                card.label = format!("{stem} p.{}", idx + 1);
+                                self.piles[desk.index()].push(card);
                             }
-                            self.active_page_idx = self.pages.len().saturating_sub(1);
                             self.last_status =
                                 format!("Rasterized {count} PDF page(s) from {stem}.pdf");
                         }
@@ -529,56 +530,56 @@ impl OcrCraftApp {
                 },
             }
         }
-        if self.busy_label.is_some() || self.chat_dock.streaming {
+        if self.busy_label.is_some()
+            || self.scanning
+            || self.ocr_pending > 0
+            || self.chat_dock.streaming
+        {
             ctx.request_repaint();
         }
     }
 
-    fn selected_or_all_page_paths(&self) -> Vec<String> {
-        let selected: Vec<String> = self
-            .pages
-            .iter()
-            .filter(|p| p.selected)
-            .filter_map(|p| p.file_path.as_ref())
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        if !selected.is_empty() {
-            return selected;
+    fn spawn_ocr_active_page(&mut self) {
+        if let Some(id) = self.pile().active().map(|p| p.id) {
+            self.spawn_ocr(self.desk, |p| p.id == id);
         }
-        self.pages
-            .iter()
-            .filter_map(|p| p.file_path.as_ref())
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect()
     }
 
-    fn spawn_ocr_active_page(&mut self) {
-        if self.active_page_idx >= self.pages.len() {
+    /// Read the text of the chosen pages, one after the other, in the background.
+    fn spawn_ocr(&mut self, desk: ScanDesk, choose: impl Fn(&PageCard) -> bool) {
+        let jobs: Vec<(u64, String)> = self.piles[desk.index()]
+            .pages
+            .iter()
+            .filter(|p| choose(p))
+            .map(|p| (p.id, p.path_or_label()))
+            .collect();
+        if jobs.is_empty() {
             return;
         }
-        let page_id = self.pages[self.active_page_idx].id;
-        let page_path = self.pages[self.active_page_idx]
-            .file_path
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.pages[self.active_page_idx].label.clone());
+        self.ocr_pending += jobs.len();
         let engine_name = self.selected_engine.clone();
         self.busy_label = Some(format!("Running OCR ({engine_name})..."));
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
-            let res = open_worker_engine().and_then(|mut eng| {
-                eng.dispatch(Command::OcrProcess {
-                    path: page_path,
-                    engine: engine_name,
-                })
-                .map_err(|e| e.to_string())
-            });
-            let _ = tx.send(BgResult::OcrDone { page_id, res });
+            for (page_id, path) in jobs {
+                let engine = engine_name.clone();
+                let res = open_worker_engine().and_then(|mut eng| {
+                    eng.dispatch(Command::OcrProcess { path, engine })
+                        .map_err(|e| e.to_string())
+                });
+                let _ = tx.send(BgResult::OcrDone { page_id, res });
+            }
         });
     }
 
     fn spawn_multi_searchable_pdf(&mut self) {
-        let paths = self.selected_or_all_page_paths();
+        let paths: Vec<String> = self
+            .pile()
+            .selected_or_all()
+            .iter()
+            .filter_map(|p| p.file_path.as_ref())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
         if paths.is_empty() {
             self.last_status = "No file-backed pages to export".to_string();
             return;
@@ -640,7 +641,8 @@ impl OcrCraftApp {
         ))
     }
 
-    fn add_page_from_path(&mut self, ctx: &egui::Context, path: PathBuf) {
+    /// Add an image, or every page of a PDF, to one scan page.
+    fn add_page_from_path(&mut self, ctx: &egui::Context, desk: ScanDesk, path: PathBuf) {
         let is_pdf = path
             .extension()
             .and_then(|e| e.to_str())
@@ -663,29 +665,46 @@ impl OcrCraftApp {
             std::thread::spawn(move || {
                 let res = ocrcraft_core::pdf::rasterize_pdf_pages(&path_s, 150.0, &out_dir)
                     .map_err(|e| e.to_string());
-                let _ = tx.send(BgResult::PdfRasterized { stem, res });
+                let _ = tx.send(BgResult::PdfRasterized { desk, stem, res });
             });
             return;
         }
 
+        let card = self.new_card(ctx, path);
+        self.piles[desk.index()].push(card);
+    }
+
+    fn new_card(&mut self, ctx: &egui::Context, path: PathBuf) -> PageCard {
         let id = self.next_page_id;
         self.next_page_id = self.next_page_id.saturating_add(1);
-        let label = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("page.png")
-            .to_string();
-        let texture = Self::load_texture(ctx, &path, id);
-        self.pages.push(PageCard {
+        PageCard {
             id,
-            label,
+            label: path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("page.png")
+                .to_string(),
+            texture: Self::load_texture(ctx, &path, id),
             file_path: Some(path),
             selected: false,
             ocr_text: String::new(),
             ocr_engine: None,
-            texture,
-        });
-        self.active_page_idx = self.pages.len().saturating_sub(1);
+        }
+    }
+
+    /// Open a depot document as a page of Doc Scan.
+    fn open_from_depot(&mut self, ctx: &egui::Context, doc: CorpusDocument) {
+        let path = PathBuf::from(&doc.source_path);
+        let is_file = path.is_file();
+        let mut card = self.new_card(ctx, path);
+        if !is_file {
+            card.file_path = None;
+        }
+        card.label = doc.title;
+        card.ocr_text = doc.ocr_text;
+        card.ocr_engine = Some(doc.engine);
+        self.piles[ScanDesk::Doc.index()].push(card);
+        self.desk = ScanDesk::Doc;
     }
 
     fn apply_theme(&self, ctx: &egui::Context) {
@@ -733,17 +752,7 @@ impl OcrCraftApp {
             self.skin.toggle_daylight();
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
-            if let Some(p) = rfd::FileDialog::new()
-                .add_filter(
-                    "Documents & Images",
-                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
-                )
-                .pick_file()
-            {
-                self.add_page_from_path(ctx, p);
-                self.show_welcome = false;
-                self.active_view = ActiveView::Workspace;
-            }
+            self.pick_files(ctx);
         }
         if ctx.input_mut(|i| {
             i.consume_key(
@@ -768,22 +777,12 @@ impl OcrCraftApp {
             .show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     let menu_file = self.catalog.tr("menu.file").to_string();
-                    let browse_lbl = self.catalog.tr("ui.action.browse_file").to_string();
+                    let browse_lbl = self.catalog.tr("ui.scan.open_files").to_string();
                     let welcome_lbl = self.catalog.tr("menu.file.welcome").to_string();
                     let quit_lbl = self.catalog.tr("menu.file.quit").to_string();
                     ui.menu_button(menu_file, |ui| {
                         if ui.button(&browse_lbl).clicked() {
-                            if let Some(p) = rfd::FileDialog::new()
-                                .add_filter(
-                                    "Documents & Images",
-                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
-                                )
-                                .pick_file()
-                            {
-                                self.add_page_from_path(&ctx, p);
-                                self.show_welcome = false;
-                                self.active_view = ActiveView::Workspace;
-                            }
+                            self.pick_files(&ctx);
                             ui.close();
                         }
                         if ui.button(&welcome_lbl).clicked() {
@@ -795,10 +794,10 @@ impl OcrCraftApp {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     });
-                    ui.menu_button(self.catalog.tr("menu.edit"), |ui| {
+                    ui.menu_button(self.catalog.tr("menu.edit").to_string(), |ui| {
                         if ui.button(self.catalog.tr("ui.action.clear_text")).clicked() {
-                            if self.active_page_idx < self.pages.len() {
-                                self.pages[self.active_page_idx].ocr_text.clear();
+                            if let Some(page) = self.pile_mut().active_mut() {
+                                page.ocr_text.clear();
                             }
                             ui.close();
                         }
@@ -806,10 +805,7 @@ impl OcrCraftApp {
                             .button(self.catalog.tr("ui.action.remove_selected"))
                             .clicked()
                         {
-                            self.pages.retain(|p| !p.selected);
-                            if self.active_page_idx >= self.pages.len() {
-                                self.active_page_idx = self.pages.len().saturating_sub(1);
-                            }
+                            self.pile_mut().remove_selected();
                             ui.close();
                         }
                     });
@@ -874,18 +870,10 @@ impl OcrCraftApp {
                             ui.close();
                         }
                     });
-                    ui.menu_button(self.catalog.tr("menu.window"), |ui| {
-                        for (view, key) in [
-                            (ActiveView::Workspace, "ui.nav.workspace"),
-                            (ActiveView::BookScan, "ui.nav.book_scan"),
-                            (ActiveView::Compare, "ui.nav.compare"),
-                            (ActiveView::Corpus, "ui.nav.corpus"),
-                            (ActiveView::Chat, "ui.nav.chat"),
-                            (ActiveView::Log, "ui.nav.log"),
-                            (ActiveView::Settings, "ui.nav.settings"),
-                        ] {
+                    ui.menu_button(self.catalog.tr("menu.window").to_string(), |ui| {
+                        for (view, _badge, key) in NAV_ITEMS {
                             if ui.button(self.catalog.tr(key)).clicked() {
-                                self.active_view = view;
+                                self.show_view(view);
                                 ui.close();
                             }
                         }
@@ -895,7 +883,7 @@ impl OcrCraftApp {
                     let help_cmds_lbl = self.catalog.tr("menu.help.commands").to_string();
                     let help_welcome_lbl = self.catalog.tr("menu.file.welcome").to_string();
                     let help_about_lbl = self.catalog.tr("menu.help.about").to_string();
-                    ui.menu_button(self.catalog.tr("menu.help"), |ui| {
+                    ui.menu_button(self.catalog.tr("menu.help").to_string(), |ui| {
                         if ui.button(&help_center_lbl).clicked() {
                             self.help.open_tab(HelpTab::Quickstart);
                             ui.close();
@@ -983,15 +971,6 @@ impl OcrCraftApp {
 
     fn render_nav(&mut self, ui: &mut egui::Ui) {
         let palette = self.skin.palette();
-        let nav_items: [(ActiveView, &str, &str); 7] = [
-            (ActiveView::Workspace, "WS", "ui.nav.workspace"),
-            (ActiveView::BookScan, "BK", "ui.nav.book_scan"),
-            (ActiveView::Compare, "DF", "ui.nav.compare"),
-            (ActiveView::Corpus, "DB", "ui.nav.corpus"),
-            (ActiveView::Chat, "AI", "ui.nav.chat"),
-            (ActiveView::Log, "LG", "ui.nav.log"),
-            (ActiveView::Settings, "ST", "ui.nav.settings"),
-        ];
 
         match self.prefs.nav_layout {
             NavLayout::Sidebar => {
@@ -1026,7 +1005,10 @@ impl OcrCraftApp {
                         ui.separator();
                         ui.add_space(8.0);
 
-                        for (view, badge, key) in nav_items {
+                        for (view, badge, key) in NAV_ITEMS {
+                            if matches!(view, ActiveView::Corpus | ActiveView::Chat) {
+                                ui.separator();
+                            }
                             let active = self.active_view == view;
                             let label = self.catalog.tr(key).to_string();
                             let fill = if active {
@@ -1078,7 +1060,7 @@ impl OcrCraftApp {
                                 .response
                                 .interact(egui::Sense::click());
                             if resp.clicked() {
-                                self.active_view = view;
+                                self.show_view(view);
                             }
                             ui.add_space(3.0);
                         }
@@ -1134,7 +1116,7 @@ impl OcrCraftApp {
                         ui.horizontal_wrapped(|ui| {
                             draw_ocrcraft_emblem(ui, &palette, egui::vec2(22.0, 22.0));
                             ui.add_space(4.0);
-                            for (view, _badge, key) in nav_items {
+                            for (view, _badge, key) in NAV_ITEMS {
                                 let active = self.active_view == view;
                                 let label = self.catalog.tr(key).to_string();
                                 let btn = egui::Button::new(
@@ -1157,7 +1139,7 @@ impl OcrCraftApp {
                                 })
                                 .corner_radius(egui::CornerRadius::same(6));
                                 if ui.add(btn).clicked() {
-                                    self.active_view = view;
+                                    self.show_view(view);
                                 }
                             }
                         });
@@ -1166,42 +1148,57 @@ impl OcrCraftApp {
         }
     }
 
+    fn scan_command(&self) -> Command {
+        let settings = self.desk.scan_settings(&self.prefs);
+        Command::ScanCapture {
+            device_id: None,
+            source: settings.source,
+            output_dir: None,
+            mode: settings.mode.to_string(),
+            dpi: settings.dpi,
+            duplex: settings.duplex,
+        }
+    }
+
+    /// Scan for the current scan page.
     fn trigger_hardware_scan(&mut self) {
-        let mode = self.selected_scan_mode.clone();
-        let source = self.prefs.default_scan_source.clone();
-        let duplex = self.prefs.duplex;
-        self.busy_label = Some(format!("Scanning ({source}, {mode})..."));
+        if self.scanning {
+            return;
+        }
+        if self.desk == ScanDesk::Photo && self.photo_kind == PhotoKind::Film {
+            self.show_desk(ScanDesk::Photo);
+            let hint = self.catalog.tr("ui.scan.film_hint").to_string();
+            self.push_log("WARN", hint);
+            return;
+        }
+        let desk = self.desk;
+        let command = self.scan_command();
+        self.scanning = true;
+        self.busy_label = Some("Scanning...".to_string());
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
-            let res = open_worker_engine().and_then(|mut eng| {
-                eng.dispatch(Command::ScanCapture {
-                    device_id: None,
-                    source,
-                    output_dir: None,
-                    mode,
-                    dpi: None,
-                    duplex,
-                })
-                .map_err(|e| e.to_string())
-            });
-            let _ = tx.send(BgResult::ScanDone(res));
+            let res = open_worker_engine()
+                .and_then(|mut eng| eng.dispatch(command).map_err(|e| e.to_string()));
+            let _ = tx.send(BgResult::ScanDone { desk, res });
         });
     }
 
     fn trigger_photocopy(&mut self) {
-        let mode = self.selected_scan_mode.clone();
-        let source = self.prefs.default_scan_source.clone();
-        let duplex = self.prefs.duplex;
-        self.busy_label = Some(format!("Photocopying ({source}, {mode})..."));
+        if self.scanning {
+            return;
+        }
+        let settings = ScanDesk::Doc.scan_settings(&self.prefs);
+        self.scanning = true;
+        self.busy_label = Some("Photocopying...".to_string());
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
             let res = open_worker_engine().and_then(|mut eng| {
                 eng.dispatch(Command::ScanPhotocopy {
                     device_id: None,
-                    source,
-                    mode,
-                    dpi: None,
-                    duplex,
+                    source: settings.source,
+                    mode: settings.mode.to_string(),
+                    dpi: settings.dpi,
+                    duplex: settings.duplex,
                 })
                 .map_err(|e| e.to_string())
             });
@@ -1214,75 +1211,63 @@ impl OcrCraftApp {
             .resizable(true)
             .default_size(240.0)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.heading(self.catalog.tr("ui.pages.header"));
-                    if ui.button(self.catalog.tr("ui.action.scan_page")).clicked() {
-                        self.trigger_hardware_scan();
-                    }
-                    if ui.button(self.catalog.tr("ui.action.photocopy")).clicked() {
-                        self.trigger_photocopy();
-                    }
-                });
+                let pile = &mut self.piles[self.desk.index()];
+                ui.heading(self.catalog.tr("ui.pages.header"));
                 ui.horizontal(|ui| {
                     ui.small(self.catalog.tr("ui.pages.drag_hint"));
-                    if self.pages.iter().any(|p| p.selected)
+                    if pile.pages.iter().any(|p| p.selected)
                         && ui
                             .small_button(self.catalog.tr("ui.action.remove_selected"))
                             .clicked()
                     {
-                        self.pages.retain(|p| !p.selected);
-                        if self.active_page_idx >= self.pages.len() {
-                            self.active_page_idx = self.pages.len().saturating_sub(1);
-                        }
+                        pile.remove_selected();
                     }
                 });
                 ui.separator();
 
                 let mut reorder: Option<(usize, usize)> = None;
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for idx in 0..self.pages.len() {
-                        let is_active = idx == self.active_page_idx;
-                        let card_label = self.pages[idx].label.clone();
-
-                        let resp = ui.group(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.checkbox(&mut self.pages[idx].selected, "");
-                                if let Some(tex) = &self.pages[idx].texture {
-                                    ui.add(egui::Image::new(tex).max_size(egui::vec2(42.0, 56.0)));
-                                }
-                                let btn = ui.selectable_label(
-                                    is_active,
-                                    format!("p.{} {}", idx + 1, card_label),
-                                );
-                                if btn.clicked() {
-                                    self.active_page_idx = idx;
-                                }
-                                btn
-                            })
-                            .inner
-                        });
-
-                        let card_resp = resp.inner.interact(egui::Sense::click_and_drag());
-                        if card_resp.drag_started() {
-                            self.drag_source_idx = Some(idx);
-                        }
-                        if card_resp.hovered() && ui.input(|i| i.pointer.any_released()) {
-                            if let Some(src) = self.drag_source_idx {
-                                if src != idx {
-                                    reorder = Some((src, idx));
-                                }
+                egui::ScrollArea::vertical()
+                    .id_salt(("page_rail_scroll", self.desk.index()))
+                    .show(ui, |ui| {
+                        for idx in 0..pile.pages.len() {
+                            let is_active = idx == pile.active_idx;
+                            let page = &mut pile.pages[idx];
+                            let resp = ui.group(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut page.selected, "");
+                                    if let Some(tex) = &page.texture {
+                                        ui.add(
+                                            egui::Image::new(tex).max_size(egui::vec2(42.0, 56.0)),
+                                        );
+                                    }
+                                    ui.selectable_label(
+                                        is_active,
+                                        format!("p.{} {}", idx + 1, page.label),
+                                    )
+                                })
+                                .inner
+                            });
+                            if resp.inner.clicked() {
+                                pile.active_idx = idx;
                             }
-                            self.drag_source_idx = None;
+
+                            let card_resp = resp.inner.interact(egui::Sense::click_and_drag());
+                            if card_resp.drag_started() {
+                                pile.drag_source_idx = Some(idx);
+                            }
+                            if card_resp.hovered() && ui.input(|i| i.pointer.any_released()) {
+                                if let Some(src) = pile.drag_source_idx {
+                                    if src != idx {
+                                        reorder = Some((src, idx));
+                                    }
+                                }
+                                pile.drag_source_idx = None;
+                            }
                         }
-                    }
-                });
+                    });
 
                 if let Some((from, to)) = reorder {
-                    if from < self.pages.len() && to < self.pages.len() {
-                        let item = self.pages.remove(from);
-                        self.pages.insert(to, item);
-                        self.active_page_idx = to;
-                    }
+                    pile.move_page(from, to);
                 }
             });
     }
@@ -1314,21 +1299,13 @@ impl OcrCraftApp {
             WelcomeAction::None => {}
             WelcomeAction::ScanNow => {
                 self.show_welcome = false;
-                self.active_view = ActiveView::Workspace;
+                self.show_desk(ScanDesk::Doc);
                 self.trigger_hardware_scan();
             }
             WelcomeAction::OpenFile => {
                 self.show_welcome = false;
-                self.active_view = ActiveView::Workspace;
-                if let Some(p) = rfd::FileDialog::new()
-                    .add_filter(
-                        "Documents & Images",
-                        &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
-                    )
-                    .pick_file()
-                {
-                    self.add_page_from_path(ctx, p);
-                }
+                self.show_desk(ScanDesk::Doc);
+                self.pick_files(ctx);
             }
             WelcomeAction::OpenHelp => {
                 self.show_welcome = false;
@@ -1350,19 +1327,15 @@ impl eframe::App for OcrCraftApp {
         self.handle_shortcuts(&ctx);
         self.render_menu_bar(ui);
         self.render_nav(ui);
-        if matches!(
-            self.active_view,
-            ActiveView::Workspace | ActiveView::BookScan
-        ) {
+        if matches!(self.active_view, ActiveView::Scan(_)) {
             self.render_page_rail(ui);
         }
         let palette = self.skin.palette();
-        let doc_chars = if self.active_page_idx < self.pages.len() {
-            self.pages[self.active_page_idx].ocr_text.chars().count()
-        } else {
-            0
-        };
-        let has_active_page = self.active_page_idx < self.pages.len();
+        let doc_chars = self
+            .pile()
+            .active()
+            .map_or(0, |p| p.ocr_text.chars().count());
+        let has_active_page = self.pile().active().is_some();
         let dock_action = self.chat_dock.draw(
             ui,
             &palette,
@@ -1381,8 +1354,8 @@ impl eframe::App for OcrCraftApp {
             }
             ChatDockAction::RefreshModels => self.spawn_test_ollama(),
             ChatDockAction::ApplyToOcr(text) => {
-                if self.active_page_idx < self.pages.len() {
-                    self.pages[self.active_page_idx].ocr_text = text;
+                if let Some(page) = self.pile_mut().active_mut() {
+                    page.ocr_text = text;
                     self.push_log("INFO", "Applied AI reply to active page OCR text");
                 }
             }
@@ -1408,7 +1381,8 @@ impl eframe::App for OcrCraftApp {
                 .collect()
         });
         for path in dropped {
-            self.add_page_from_path(&ctx, path);
+            self.show_desk(self.desk);
+            self.add_page_from_path(&ctx, self.desk, path);
         }
 
         egui::Panel::bottom("status_bar")
@@ -1470,46 +1444,370 @@ impl eframe::App for OcrCraftApp {
                     ctx.request_repaint_after(std::time::Duration::from_millis(33));
                 }
                 match self.active_view {
-                ActiveView::BookScan => {
-                    let total_pages = self.pages.len();
-                    let selected_count = self.pages.iter().filter(|p| p.selected).count();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.strong(self.catalog.tr("ui.welcome.card_book"));
-                        ui.separator();
-                        ui.small(format!(
-                            "{}: {} ({} selected)",
-                            self.catalog.tr("ui.pages.header"),
-                            total_pages,
-                            selected_count
-                        ));
-                        ui.separator();
-                        if ui
-                            .button(self.catalog.tr("ui.action.browse_file"))
-                            .clicked()
-                        {
-                            if let Some(files) = rfd::FileDialog::new()
-                                .add_filter(
-                                    "Book Scans & PDFs",
-                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
-                                )
-                                .pick_files()
+                    ActiveView::Scan(_) => self.draw_scan_desk(ui, &palette),
+                    ActiveView::Compare => {
+                        ui.columns(2, |cols| {
+                            cols[0].add(
+                                egui::TextEdit::multiline(&mut self.left_diff)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(8),
+                            );
+                            cols[1].add(
+                                egui::TextEdit::multiline(&mut self.right_diff)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(8),
+                            );
+                        });
+                        if ui.button(self.catalog.tr("ui.action.compare")).clicked() {
+                            if let Ok(CommandResult::Diff(rep)) =
+                                self.engine.dispatch(Command::DiffCompare {
+                                    left_text: self.left_diff.clone(),
+                                    right_text: self.right_diff.clone(),
+                                    left_label: "Original".to_string(),
+                                    right_label: "Revised".to_string(),
+                                })
                             {
-                                for p in files {
-                                    self.add_page_from_path(&ctx, p);
-                                }
+                                self.diff_output = format!(
+                                    "{:.2}% match\n\n{}",
+                                    rep.similarity_percent, rep.unified_diff
+                                );
                             }
                         }
-                        if ui
-                            .button(self.catalog.tr("ui.action.export_multi_pdf"))
-                            .clicked()
-                        {
-                            self.spawn_multi_searchable_pdf();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.diff_output)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(10),
+                        );
+                    }
+                    ActiveView::Corpus => {
+                        if !self.corpus_ui.loaded {
+                            self.refresh_corpus();
                         }
-                        let split_auto_lbl =
+                        let act = self.corpus_ui.draw(ui, &palette, &self.catalog);
+                        match act {
+                            CorpusAction::None => {}
+                            CorpusAction::Refresh => self.refresh_corpus(),
+                            CorpusAction::OpenInWorkspace(doc) => {
+                                let title = doc.title.clone();
+                                self.open_from_depot(&ctx, doc);
+                                self.show_desk(ScanDesk::Doc);
+                                self.push_log("INFO", format!("Opened '{title}' in Doc Scan"));
+                            }
+                            CorpusAction::SendToCompareLeft(doc) => {
+                                self.left_diff = doc.ocr_text;
+                                self.active_view = ActiveView::Compare;
+                                self.push_log(
+                                    "INFO",
+                                    format!("Loaded '{}' into Compare (Left)", doc.title),
+                                );
+                            }
+                            CorpusAction::SendToCompareRight(doc) => {
+                                self.right_diff = doc.ocr_text;
+                                self.active_view = ActiveView::Compare;
+                                self.push_log(
+                                    "INFO",
+                                    format!("Loaded '{}' into Compare (Right)", doc.title),
+                                );
+                            }
+                            CorpusAction::AskAi(doc) => {
+                                let title = doc.title.clone();
+                                self.open_from_depot(&ctx, doc);
+                                self.chat_dock.open = true;
+                                self.prefs.chat_dock_open = true;
+                                self.persist_prefs();
+                                self.push_log(
+                                    "INFO",
+                                    format!("Attached '{}' to AI Chat Dock", title),
+                                );
+                            }
+                            CorpusAction::ExportDocx(doc) => {
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Word Document", &["docx"])
+                                    .set_file_name(format!("{}.docx", doc.title))
+                                    .save_file()
+                                {
+                                    match self.engine.dispatch(Command::ExportDocx {
+                                        text: doc.ocr_text,
+                                        output_path: chosen.to_string_lossy().into_owned(),
+                                        title: Some(doc.title),
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.push_log(
+                                                "INFO",
+                                                format!("Exported DOCX -> {}", rep.output_path),
+                                            );
+                                        }
+                                        Err(err) => self.push_log("ERR", err.to_string()),
+                                        Ok(_) => {}
+                                    }
+                                }
+                            }
+                            CorpusAction::ExportRtf(doc) => {
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Rich Text", &["rtf"])
+                                    .set_file_name(format!("{}.rtf", doc.title))
+                                    .save_file()
+                                {
+                                    match self.engine.dispatch(Command::ExportRtf {
+                                        text: doc.ocr_text,
+                                        output_path: chosen.to_string_lossy().into_owned(),
+                                        title: Some(doc.title),
+                                        overwrite: true,
+                                    }) {
+                                        Ok(CommandResult::Export(rep)) => {
+                                            self.push_log(
+                                                "INFO",
+                                                format!("Exported RTF -> {}", rep.output_path),
+                                            );
+                                        }
+                                        Err(err) => self.push_log("ERR", err.to_string()),
+                                        Ok(_) => {}
+                                    }
+                                }
+                            }
+                            CorpusAction::ExportMd(doc) => {
+                                if let Some(chosen) = rfd::FileDialog::new()
+                                    .add_filter("Markdown", &["md"])
+                                    .set_file_name(format!("{}.md", doc.title))
+                                    .save_file()
+                                {
+                                    let body = format!("# {}\n\n{}\n", doc.title, doc.ocr_text);
+                                    match std::fs::write(&chosen, body) {
+                                        Ok(()) => self.push_log(
+                                            "INFO",
+                                            format!("Exported MD -> {}", chosen.display()),
+                                        ),
+                                        Err(e) => {
+                                            self.push_log("ERR", format!("MD write failed: {e}"))
+                                        }
+                                    }
+                                }
+                            }
+                            CorpusAction::PublishWikiCraft(doc) => {
+                                match self.engine.dispatch(Command::WikiCraftPublish {
+                                    title: doc.title,
+                                    ocr_text: doc.ocr_text,
+                                    slug: None,
+                                    source_path: if doc.source_path.is_empty() {
+                                        None
+                                    } else {
+                                        Some(doc.source_path)
+                                    },
+                                    tags: doc.tags,
+                                }) {
+                                    Ok(CommandResult::WikiPublish(rep)) => {
+                                        self.push_log(
+                                            "INFO",
+                                            format!(
+                                                "WikiCraft ({}) -> {}",
+                                                rep.delivered_via, rep.slug
+                                            ),
+                                        );
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                            CorpusAction::DeleteDoc(id) => match self.engine.delete_corpus_doc(&id)
+                            {
+                                Ok(true) => {
+                                    self.refresh_corpus();
+                                    self.push_log("INFO", format!("Deleted corpus document {id}"));
+                                }
+                                Ok(false) => {
+                                    self.push_log("WARN", format!("Document not found: {id}"))
+                                }
+                                Err(err) => self.push_log("ERR", err.to_string()),
+                            },
+                        }
+                    }
+                    ActiveView::Chat => {
+                        if !self.chat_dock.open {
+                            self.chat_dock.open = true;
+                            self.prefs.chat_dock_open = true;
+                            self.persist_prefs();
+                        }
+                        let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
+                        let dock_hint = self.catalog.tr("ui.chat.dock_open_hint").to_string();
+                        let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
+                        skin_card(ui, &palette, |ui| {
+                            ui.heading(&dock_title);
+                            ui.add_space(6.0);
+                            ui.label(&dock_hint);
+                            ui.add_space(8.0);
+                            if ui.button(&ret_ws).clicked() {
+                                self.show_desk(self.desk);
+                            }
+                        });
+                    }
+                    ActiveView::Log => {
+                        let clear_lbl = self.catalog.tr("ui.log.clear").to_string();
+                        let open_lbl = self.catalog.tr("ui.log.open_scans").to_string();
+                        ui.horizontal(|ui| {
+                            if ui.button(&open_lbl).clicked() {
+                                if let Ok(base) = std::env::var("LOCALAPPDATA") {
+                                    let dir = PathBuf::from(base).join("ocrcraft").join("scans");
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    #[cfg(target_os = "windows")]
+                                    {
+                                        let _ = std::process::Command::new("explorer.exe")
+                                            .arg(&dir)
+                                            .spawn();
+                                    }
+                                }
+                            }
+                            if ui.button(&clear_lbl).clicked() {
+                                self.logs.clear();
+                            }
+                        });
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .id_salt("log_scroll")
+                            .show(ui, |ui| {
+                                for entry in self.logs.iter().rev() {
+                                    let col = match entry.level {
+                                        "ERR" => error_color(&palette),
+                                        "WARN" => palette.accent_warn,
+                                        _ => palette.text_primary,
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "[{}] [{}] {}",
+                                            entry.time, entry.level, entry.message
+                                        ))
+                                        .monospace()
+                                        .color(col),
+                                    );
+                                }
+                            });
+                    }
+                    ActiveView::Settings => {
+                        let title_lbl = self.catalog.tr("ui.settings.title").to_string();
+                        let theme_lbl = self.catalog.tr("ui.settings.theme").to_string();
+                        let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
+                        let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
+                        let src_lbl = self.catalog.tr("ui.settings.scan_source").to_string();
+                        let duplex_lbl = self.catalog.tr("ui.settings.duplex").to_string();
+                        let split_lbl =
                             self.catalog.tr("ui.settings.auto_split_spread").to_string();
                         let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
+                        let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
+                        let welcome_lbl = self.catalog.tr("ui.welcome.show_on_startup").to_string();
+                        let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
+                        let host_lbl = self.catalog.tr("ui.settings.ollama_host").to_string();
+                        let model_lbl = self.catalog.tr("ui.settings.ollama_model").to_string();
+                        let test_lbl = self.catalog.tr("ui.settings.test_ollama").to_string();
+                        let escl_lbl = self.catalog.tr("ui.settings.escl_url").to_string();
+                        let save_lbl = self.catalog.tr("ui.settings.save").to_string();
+
+                        ui.heading(&title_lbl);
+                        ui.separator();
+
+                        let nav_layout_lbl = self.catalog.tr("ui.settings.nav_layout").to_string();
+                        let _ = &theme_lbl;
+                        skin_settings_card(ui, &mut self.skin);
+                        ui.add_space(8.0);
+                        skin_card(ui, &palette, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(&nav_layout_lbl);
+                                if ui
+                                    .selectable_value(
+                                        &mut self.prefs.nav_layout,
+                                        NavLayout::Sidebar,
+                                        "Sidebar",
+                                    )
+                                    .changed()
+                                {
+                                    self.persist_prefs();
+                                }
+                                if ui
+                                    .selectable_value(
+                                        &mut self.prefs.nav_layout,
+                                        NavLayout::Topbar,
+                                        "Topbar",
+                                    )
+                                    .changed()
+                                {
+                                    self.persist_prefs();
+                                }
+                            });
+                        });
+                        ui.add_space(8.0);
+
+                        ui.horizontal(|ui| {
+                            ui.label(&lang_lbl);
+                            let mut picked = self.locale;
+                            egui::ComboBox::from_id_salt("settings_locale")
+                                .selected_text(self.locale.display_name())
+                                .show_ui(ui, |ui| {
+                                    for loc in Locale::ALL {
+                                        ui.selectable_value(&mut picked, loc, loc.display_name());
+                                    }
+                                });
+                            if picked != self.locale {
+                                self.set_locale(picked);
+                            }
+                        });
+
+                        ui.horizontal(|ui| {
+                            ui.label(&eng_lbl);
+                            egui::ComboBox::from_id_salt("settings_engine")
+                                .selected_text(&self.prefs.default_engine)
+                                .show_ui(ui, |ui| {
+                                    for eng in [
+                                        "auto",
+                                        "winrt",
+                                        "ollama-vlm",
+                                        "mistral-ocr",
+                                        "deepseek-api",
+                                        "demo",
+                                    ] {
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.prefs.default_engine,
+                                                eng.to_string(),
+                                                eng,
+                                            )
+                                            .changed()
+                                        {
+                                            self.selected_engine = eng.to_string();
+                                            self.persist_prefs();
+                                        }
+                                    }
+                                });
+                        });
+
                         if ui
-                            .checkbox(&mut self.prefs.auto_split_book_spread, &split_auto_lbl)
+                            .checkbox(&mut self.prefs.auto_ocr_after_scan, &auto_ocr_lbl)
+                            .changed()
+                        {
+                            self.persist_prefs();
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label(&src_lbl);
+                            egui::ComboBox::from_id_salt("settings_scan_source")
+                                .selected_text(&self.prefs.default_scan_source)
+                                .show_ui(ui, |ui| {
+                                    for src in ["default", "flatbed", "feeder", "auto"] {
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.prefs.default_scan_source,
+                                                src.to_string(),
+                                                src,
+                                            )
+                                            .changed()
+                                        {
+                                            self.persist_prefs();
+                                        }
+                                    }
+                                });
+                        });
+                        if ui.checkbox(&mut self.prefs.duplex, &duplex_lbl).changed() {
+                            self.persist_prefs();
+                        }
+                        if ui
+                            .checkbox(&mut self.prefs.auto_split_book_spread, &split_lbl)
                             .changed()
                         {
                             self.persist_prefs();
@@ -1521,1174 +1819,51 @@ impl eframe::App for OcrCraftApp {
                             self.persist_prefs();
                         }
                         if ui
-                            .button(self.catalog.tr("ui.action.export_epub"))
-                            .clicked()
-                            && !self.pages.is_empty()
+                            .checkbox(&mut self.prefs.show_welcome_on_startup, &welcome_lbl)
+                            .changed()
                         {
-                            let chapters: Vec<EpubChapter> = self
-                                .pages
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, p)| selected_count == 0 || p.selected)
-                                .map(|(i, p)| EpubChapter {
-                                    title: format!("Page {} - {}", i + 1, p.label),
-                                    text: p.ocr_text.clone(),
-                                })
-                                .collect();
-                            if let Some(chosen) = rfd::FileDialog::new()
-                                .add_filter("EPUB", &["epub"])
-                                .set_file_name("book.epub")
-                                .save_file()
-                            {
-                                let out = chosen.to_string_lossy().into_owned();
-                                match self.engine.dispatch(Command::ExportEpub {
-                                    title: self
-                                        .pages
-                                        .first()
-                                        .map_or_else(|| "Book".to_string(), |p| p.label.clone()),
-                                    author: "OCRCraft".to_string(),
-                                    chapters,
-                                    output_path: out,
-                                    overwrite: true,
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.last_status =
-                                            format!("Book EPUB exported -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                        }
-                    });
-                    ui.separator();
-
-                    if self.active_page_idx < self.pages.len() {
-                        let page_path = self.pages[self.active_page_idx]
-                            .file_path
-                            .as_ref()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| self.pages[self.active_page_idx].label.clone());
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.button(self.catalog.tr("ui.action.run_ocr")).clicked() {
-                                self.spawn_ocr_active_page();
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.split_spread"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::ImageSplitSpread {
-                                    path: page_path.clone(),
-                                    gutter_search_ratio: 0.2,
-                                    trim_margin_px: 4,
-                                }) {
-                                    Ok(CommandResult::SplitSpread(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.left_path),
-                                        );
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.right_path),
-                                        );
-                                        self.last_status = format!(
-                                            "Book spread split at x={} -> left/right added",
-                                            rep.split_x
-                                        );
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.clean_shadow"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::ImageCleanShadow {
-                                    path: page_path.clone(),
-                                    radius: 12,
-                                }) {
-                                    Ok(CommandResult::CleanShadow(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.last_status =
-                                            format!("Shadow cleaned -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.rotate")).clicked() {
-                                match self.engine.dispatch(Command::ImageRotate {
-                                    path: page_path,
-                                    degrees: 90,
-                                }) {
-                                    Ok(CommandResult::Rotate(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.last_status =
-                                            format!("Rotated 90 -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                        });
-                        ui.separator();
-                        ui.columns(2, |cols| {
-                            if let Some(tex) = &self.pages[self.active_page_idx].texture {
-                                egui::ScrollArea::both().id_salt("book_img_scroll").show(
-                                    &mut cols[0],
-                                    |ui| {
-                                        ui.add(egui::Image::new(tex).shrink_to_fit());
-                                    },
-                                );
-                            }
-                            cols[1].add(
-                                egui::TextEdit::multiline(
-                                    &mut self.pages[self.active_page_idx].ocr_text,
-                                )
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(20),
-                            );
-                        });
-                    }
-                }
-                ActiveView::Workspace => {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .button(self.catalog.tr("ui.action.browse_file"))
-                            .clicked()
-                        {
-                            if let Some(files) = rfd::FileDialog::new()
-                                .add_filter(
-                                    "Documents & Photos",
-                                    &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", "pdf"],
-                                )
-                                .pick_files()
-                            {
-                                for p in files {
-                                    self.add_page_from_path(&ctx, p);
-                                }
-                            }
-                        }
-                        if ui.button(self.catalog.tr("ui.action.hot_folder")).clicked() {
-                            if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                                let inbox = folder.to_string_lossy().into_owned();
-                                let eng_name = self.selected_engine.clone();
-                                self.busy_label = Some("Running Hot Folder batch...".to_string());
-                                let tx = self.bg_tx.clone();
-                                std::thread::spawn(move || {
-                                    let res = open_worker_engine().and_then(|mut eng| {
-                                        eng.dispatch(Command::BatchProcessFolder {
-                                            inbox_dir: inbox,
-                                            output_dir: None,
-                                            engine: eng_name,
-                                            create_searchable_pdf: true,
-                                            organize: true,
-                                            move_processed: true,
-                                        })
-                                        .map_err(|e| e.to_string())
-                                    });
-                                    let _ = tx.send(BgResult::BatchDone(res));
-                                });
-                            }
-                        }
-                        ui.text_edit_singleline(&mut self.file_path_input);
-                        if ui.button(self.catalog.tr("ui.action.load_file")).clicked() {
-                            let p = PathBuf::from(self.file_path_input.trim());
-                            if p.exists() {
-                                self.add_page_from_path(&ctx, p);
-                                self.file_path_input.clear();
-                            } else {
-                                self.last_status = "File path does not exist".to_string();
-                            }
-                        }
-                        egui::ComboBox::from_id_salt("engine_select")
-                            .selected_text(&self.selected_engine)
-                            .show_ui(ui, |ui| {
-                                for eng in [
-                                    "auto",
-                                    "winrt",
-                                    "ollama-vlm",
-                                    "mistral-ocr",
-                                    "deepseek-api",
-                                    "demo",
-                                ] {
-                                    ui.selectable_value(
-                                        &mut self.selected_engine,
-                                        eng.to_string(),
-                                        eng,
-                                    );
-                                }
-                            });
-                        egui::ComboBox::from_id_salt("scan_mode_select")
-                            .selected_text(&self.selected_scan_mode)
-                            .show_ui(ui, |ui| {
-                                for mode in [
-                                    "document",
-                                    "photo",
-                                    "slide",
-                                    "negative_color",
-                                    "negative_bw",
-                                ] {
-                                    ui.selectable_value(
-                                        &mut self.selected_scan_mode,
-                                        mode.to_string(),
-                                        mode,
-                                    );
-                                }
-                            });
-                    });
-                    ui.separator();
-
-                    if self.active_page_idx < self.pages.len() {
-                        let page_path = self.pages[self.active_page_idx]
-                            .file_path
-                            .as_ref()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| self.pages[self.active_page_idx].label.clone());
-                        let page_title = self.pages[self.active_page_idx].label.clone();
-
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.button(self.catalog.tr("ui.action.run_ocr")).clicked() {
-                                self.spawn_ocr_active_page();
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.export_multi_pdf"))
-                                .clicked()
-                            {
-                                self.spawn_multi_searchable_pdf();
-                            }
-                            if ui.button(self.catalog.tr("ui.action.rotate")).clicked() {
-                                match self.engine.dispatch(Command::ImageRotate {
-                                    path: page_path.clone(),
-                                    degrees: 90,
-                                }) {
-                                    Ok(CommandResult::Rotate(rep)) => {
-                                        let p = PathBuf::from(&rep.output_path);
-                                        let id = self.pages[self.active_page_idx].id;
-                                        self.pages[self.active_page_idx].texture =
-                                            Self::load_texture(&ctx, &p, id);
-                                        self.pages[self.active_page_idx].file_path = Some(p);
-                                        self.last_status =
-                                            format!("Rotated -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.split_spread"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::ImageSplitSpread {
-                                    path: page_path.clone(),
-                                    gutter_search_ratio: 0.2,
-                                    trim_margin_px: 4,
-                                }) {
-                                    Ok(CommandResult::SplitSpread(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.left_path),
-                                        );
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.right_path),
-                                        );
-                                        self.last_status = format!("Split at x={}", rep.split_x);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.clean_shadow"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::ImageCleanShadow {
-                                    path: page_path.clone(),
-                                    radius: 12,
-                                }) {
-                                    Ok(CommandResult::CleanShadow(rep)) => {
-                                        let p = PathBuf::from(&rep.output_path);
-                                        let id = self.pages[self.active_page_idx].id;
-                                        self.pages[self.active_page_idx].texture =
-                                            Self::load_texture(&ctx, &p, id);
-                                        self.pages[self.active_page_idx].file_path = Some(p);
-                                        self.last_status =
-                                            format!("Cleaned -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.save_corpus"))
-                                .clicked()
-                            {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                let mut tags =
-                                    ocrcraft_core::organizer::classify_document(&page_title, &txt)
-                                        .suggested_tags;
-                                tags.push("desktop".to_string());
-                                match self.engine.dispatch(Command::CorpusRegister {
-                                    title: page_title.clone(),
-                                    source_path: page_path.clone(),
-                                    ocr_text: txt,
-                                    engine: self.pages[self.active_page_idx]
-                                        .ocr_engine
-                                        .clone()
-                                        .unwrap_or_else(|| self.selected_engine.clone()),
-                                    tags,
-                                }) {
-                                    Ok(CommandResult::CorpusItem(doc)) => {
-                                        self.corpus_changed();
-                                        self.last_status =
-                                            format!("Saved to Corpus Depot ({})", doc.id);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.export_pdf")).clicked() {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("PDF", &["pdf"])
-                                    .set_file_name(format!("{page_title}.searchable.pdf"))
-                                    .save_file()
-                                {
-                                    let out = chosen.to_string_lossy().into_owned();
-                                    match self.engine.dispatch(Command::PdfCreateSearchable {
-                                        image_path: page_path.clone(),
-                                        output_path: out,
-                                        engine: self.selected_engine.clone(),
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::SearchablePdf(rep)) => {
-                                            self.last_status = format!(
-                                                "Searchable PDF ({}, {} spans) -> {}",
-                                                rep.alignment_mode,
-                                                rep.aligned_spans,
-                                                rep.output_path
-                                            );
-                                        }
-                                        Err(err) => self.last_status = err.to_string(),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.export_docx"))
-                                .clicked()
-                            {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Word Document", &["docx"])
-                                    .set_file_name(format!("{page_title}.docx"))
-                                    .save_file()
-                                {
-                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                    let out = chosen.to_string_lossy().into_owned();
-                                    match self.engine.dispatch(Command::ExportDocx {
-                                        text: txt,
-                                        output_path: out,
-                                        title: Some(page_title.clone()),
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.last_status =
-                                                format!("Exported DOCX -> {}", rep.output_path);
-                                        }
-                                        Err(err) => self.last_status = err.to_string(),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.export_rtf")).clicked() {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Rich Text", &["rtf"])
-                                    .set_file_name(format!("{page_title}.rtf"))
-                                    .save_file()
-                                {
-                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                    let out = chosen.to_string_lossy().into_owned();
-                                    match self.engine.dispatch(Command::ExportRtf {
-                                        text: txt,
-                                        output_path: out,
-                                        title: Some(page_title.clone()),
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.last_status =
-                                                format!("Exported RTF -> {}", rep.output_path);
-                                        }
-                                        Err(err) => self.last_status = err.to_string(),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.export_xlsx"))
-                                .clicked()
-                            {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Excel Workbook", &["xlsx"])
-                                    .set_file_name(format!("{page_title}.xlsx"))
-                                    .save_file()
-                                {
-                                    let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                    let out = chosen.to_string_lossy().into_owned();
-                                    match self.engine.dispatch(Command::ExportXlsx {
-                                        text: txt,
-                                        output_path: out,
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.last_status =
-                                                format!("Exported XLSX -> {}", rep.output_path);
-                                        }
-                                        Err(err) => self.last_status = err.to_string(),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.export_epub"))
-                                .clicked()
-                            {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("EPUB", &["epub"])
-                                    .set_file_name(format!("{page_title}.epub"))
-                                    .save_file()
-                                {
-                                    let chapters: Vec<EpubChapter> = self
-                                        .pages
-                                        .iter()
-                                        .enumerate()
-                                        .map(|(i, p)| EpubChapter {
-                                            title: format!("Page {} - {}", i + 1, p.label),
-                                            text: p.ocr_text.clone(),
-                                        })
-                                        .collect();
-                                    let out = chosen.to_string_lossy().into_owned();
-                                    match self.engine.dispatch(Command::ExportEpub {
-                                        title: page_title.clone(),
-                                        author: "OCRCraft".to_string(),
-                                        chapters,
-                                        output_path: out,
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.last_status =
-                                                format!("Exported EPUB -> {}", rep.output_path);
-                                        }
-                                        Err(err) => self.last_status = err.to_string(),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.auto_organize"))
-                                .clicked()
-                            {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                match self.engine.dispatch(Command::OrganizeFile {
-                                    title: page_title.clone(),
-                                    text: txt,
-                                    source_path: Some(page_path.clone()),
-                                    archive_root: None,
-                                }) {
-                                    Ok(CommandResult::Organized(rep)) => {
-                                        self.last_status = format!(
-                                            "Filed [{}] -> {}",
-                                            rep.category, rep.markdown_path
-                                        );
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.send_wikicraft"))
-                                .clicked()
-                            {
-                                let txt = self.pages[self.active_page_idx].ocr_text.clone();
-                                match self.engine.dispatch(Command::WikiCraftPublish {
-                                    title: page_title.clone(),
-                                    ocr_text: txt,
-                                    slug: None,
-                                    source_path: Some(page_path.clone()),
-                                    tags: Vec::new(),
-                                }) {
-                                    Ok(CommandResult::WikiPublish(rep)) => {
-                                        self.last_status = format!(
-                                            "WikiCraft [{}] ({}) -> {}",
-                                            rep.slug, rep.delivered_via, rep.export_path
-                                        );
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.invert_negative"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::PhotoInvertNegative {
-                                    path: page_path.clone(),
-                                    color_mode: "c41".to_string(),
-                                    gamma: 1.0,
-                                }) {
-                                    Ok(CommandResult::PhotoProcess(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.last_status =
-                                            format!("Inverted negative -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.split_bed")).clicked() {
-                                match self.engine.dispatch(Command::PhotoSplitBed {
-                                    path: page_path.clone(),
-                                    min_area_ratio: 0.03,
-                                    bg_tolerance: 24,
-                                }) {
-                                    Ok(CommandResult::BedSplit(rep)) => {
-                                        let count = rep.crops.len();
-                                        for crop in &rep.crops {
-                                            self.add_page_from_path(
-                                                &ctx,
-                                                PathBuf::from(&crop.output_path),
-                                            );
-                                        }
-                                        self.last_status =
-                                            format!("Split {count} photo(s) from flatbed");
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.despeckle")).clicked() {
-                                match self.engine.dispatch(Command::PhotoDespeckle {
-                                    path: page_path.clone(),
-                                    radius: 1,
-                                }) {
-                                    Ok(CommandResult::PhotoProcess(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.last_status =
-                                            format!("Despeckled -> {}", rep.output_path);
-                                    }
-                                    Err(err) => self.last_status = err.to_string(),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui.button(self.catalog.tr("ui.action.ir_clean")).clicked() {
-                                if let Some(ir_chosen) = rfd::FileDialog::new()
-                                    .add_filter("IR Scan Image", &["png", "tif", "tiff", "bmp", "jpg", "jpeg"])
-                                    .pick_file()
-                                {
-                                    match self.engine.dispatch(Command::PhotoIrClean {
-                                        path: page_path.clone(),
-                                        ir_path: Some(ir_chosen.to_string_lossy().into_owned()),
-                                        strength: "medium".to_string(),
-                                        alpha_is_ir: false,
-                                    }) {
-                                        Ok(CommandResult::PhotoProcess(rep)) => {
-                                            self.add_page_from_path(
-                                                &ctx,
-                                                PathBuf::from(&rep.output_path),
-                                            );
-                                            self.push_log(
-                                                "INFO",
-                                                format!("IR Clean -> {} ({})", rep.output_path, rep.notes),
-                                            );
-                                        }
-                                        Err(err) => self.push_log("ERR", err.to_string()),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.restore_fading"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::PhotoRestoreFading {
-                                    path: page_path.clone(),
-                                    strength: 0.8,
-                                }) {
-                                    Ok(CommandResult::PhotoProcess(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.push_log(
-                                            "INFO",
-                                            format!("Restore Fading -> {}", rep.output_path),
-                                        );
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.reduce_grain"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::PhotoReduceGrain {
-                                    path: page_path.clone(),
-                                    strength: "medium".to_string(),
-                                }) {
-                                    Ok(CommandResult::PhotoProcess(rep)) => {
-                                        self.add_page_from_path(
-                                            &ctx,
-                                            PathBuf::from(&rep.output_path),
-                                        );
-                                        self.push_log(
-                                            "INFO",
-                                            format!("Reduce Grain -> {}", rep.output_path),
-                                        );
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.send_photocraft"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::PhotoCraftSend {
-                                    path: page_path.clone(),
-                                    label: Some(page_title.clone()),
-                                    dpi: None,
-                                    film_mode: None,
-                                }) {
-                                    Ok(CommandResult::PhotoCraftHandoff(rep)) => {
-                                        let msg = if rep.delivered_via == "photocraft-app" {
-                                            format!(
-                                                "Launched PhotoCraft with {}",
-                                                rep.staged_image_path
-                                            )
-                                        } else {
-                                            format!(
-                                                "PhotoCraft not installed; staged in handoff folder: {}",
-                                                rep.staged_image_path
-                                            )
-                                        };
-                                        self.push_log("INFO", msg);
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                            if ui
-                                .button(self.catalog.tr("ui.action.send_lightcraft"))
-                                .clicked()
-                            {
-                                match self.engine.dispatch(Command::LightCraftSend {
-                                    path: page_path,
-                                    label: Some(page_title),
-                                    dpi: None,
-                                    film_mode: None,
-                                }) {
-                                    Ok(CommandResult::PhotoCraftHandoff(rep)) => {
-                                        let msg = if rep.delivered_via == "lightcraft-app" {
-                                            format!(
-                                                "Launched LightCraft with {}",
-                                                rep.staged_image_path
-                                            )
-                                        } else {
-                                            format!(
-                                                "LightCraft not installed; staged in handoff folder: {}",
-                                                rep.staged_image_path
-                                            )
-                                        };
-                                        self.push_log("INFO", msg);
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                        });
-
-                        ui.separator();
-                        ui.columns(2, |cols| {
-                            if let Some(tex) = &self.pages[self.active_page_idx].texture {
-                                egui::ScrollArea::both().id_salt("img_scroll").show(
-                                    &mut cols[0],
-                                    |ui| {
-                                        ui.add(egui::Image::new(tex).shrink_to_fit());
-                                    },
-                                );
-                            }
-                            cols[1].add(
-                                egui::TextEdit::multiline(
-                                    &mut self.pages[self.active_page_idx].ocr_text,
-                                )
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(20),
-                            );
-                        });
-                    }
-                }
-                ActiveView::Compare => {
-                    ui.columns(2, |cols| {
-                        cols[0].add(
-                            egui::TextEdit::multiline(&mut self.left_diff)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(8),
-                        );
-                        cols[1].add(
-                            egui::TextEdit::multiline(&mut self.right_diff)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(8),
-                        );
-                    });
-                    if ui.button(self.catalog.tr("ui.action.compare")).clicked() {
-                        if let Ok(CommandResult::Diff(rep)) =
-                            self.engine.dispatch(Command::DiffCompare {
-                                left_text: self.left_diff.clone(),
-                                right_text: self.right_diff.clone(),
-                                left_label: "Original".to_string(),
-                                right_label: "Revised".to_string(),
-                            })
-                        {
-                            self.diff_output = format!(
-                                "{:.2}% match\n\n{}",
-                                rep.similarity_percent, rep.unified_diff
-                            );
-                        }
-                    }
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.diff_output)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(10),
-                    );
-                }
-                ActiveView::Corpus => {
-                    if !self.corpus_ui.loaded {
-                        self.refresh_corpus();
-                    }
-                    let act = self.corpus_ui.draw(ui, &palette, &self.catalog);
-                    match act {
-                        CorpusAction::None => {}
-                        CorpusAction::Refresh => self.refresh_corpus(),
-                        CorpusAction::OpenInWorkspace(doc) => {
-                            let p = PathBuf::from(&doc.source_path);
-                            let id = self.next_page_id;
-                            self.next_page_id = self.next_page_id.saturating_add(1);
-                            let texture = if p.is_file() {
-                                Self::load_texture(&ctx, &p, id)
-                            } else {
-                                None
-                            };
-                            self.pages.push(PageCard {
-                                id,
-                                label: doc.title.clone(),
-                                file_path: if p.is_file() { Some(p) } else { None },
-                                selected: false,
-                                ocr_text: doc.ocr_text,
-                                ocr_engine: Some(doc.engine),
-                                texture,
-                            });
-                            self.active_page_idx = self.pages.len().saturating_sub(1);
-                            self.active_view = ActiveView::Workspace;
-                            self.push_log("INFO", format!("Opened '{}' in Workspace", doc.title));
-                        }
-                        CorpusAction::SendToCompareLeft(doc) => {
-                            self.left_diff = doc.ocr_text;
-                            self.active_view = ActiveView::Compare;
-                            self.push_log("INFO", format!("Loaded '{}' into Compare (Left)", doc.title));
-                        }
-                        CorpusAction::SendToCompareRight(doc) => {
-                            self.right_diff = doc.ocr_text;
-                            self.active_view = ActiveView::Compare;
-                            self.push_log("INFO", format!("Loaded '{}' into Compare (Right)", doc.title));
-                        }
-                        CorpusAction::AskAi(doc) => {
-                            let id = self.next_page_id;
-                            self.next_page_id = self.next_page_id.saturating_add(1);
-                            self.pages.push(PageCard {
-                                id,
-                                label: doc.title.clone(),
-                                file_path: None,
-                                selected: false,
-                                ocr_text: doc.ocr_text,
-                                ocr_engine: Some(doc.engine),
-                                texture: None,
-                            });
-                            self.active_page_idx = self.pages.len().saturating_sub(1);
-                            self.chat_dock.open = true;
-                            self.prefs.chat_dock_open = true;
                             self.persist_prefs();
-                            self.push_log("INFO", format!("Attached '{}' to AI Chat Dock", doc.title));
                         }
-                        CorpusAction::ExportDocx(doc) => {
-                            if let Some(chosen) = rfd::FileDialog::new()
-                                .add_filter("Word Document", &["docx"])
-                                .set_file_name(format!("{}.docx", doc.title))
-                                .save_file()
-                            {
-                                match self.engine.dispatch(Command::ExportDocx {
-                                    text: doc.ocr_text,
-                                    output_path: chosen.to_string_lossy().into_owned(),
-                                    title: Some(doc.title),
-                                    overwrite: true,
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.push_log("INFO", format!("Exported DOCX -> {}", rep.output_path));
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                        }
-                        CorpusAction::ExportRtf(doc) => {
-                            if let Some(chosen) = rfd::FileDialog::new()
-                                .add_filter("Rich Text", &["rtf"])
-                                .set_file_name(format!("{}.rtf", doc.title))
-                                .save_file()
-                            {
-                                match self.engine.dispatch(Command::ExportRtf {
-                                    text: doc.ocr_text,
-                                    output_path: chosen.to_string_lossy().into_owned(),
-                                    title: Some(doc.title),
-                                    overwrite: true,
-                                }) {
-                                    Ok(CommandResult::Export(rep)) => {
-                                        self.push_log("INFO", format!("Exported RTF -> {}", rep.output_path));
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                        }
-                        CorpusAction::ExportMd(doc) => {
-                            if let Some(chosen) = rfd::FileDialog::new()
-                                .add_filter("Markdown", &["md"])
-                                .set_file_name(format!("{}.md", doc.title))
-                                .save_file()
-                            {
-                                let body = format!("# {}\n\n{}\n", doc.title, doc.ocr_text);
-                                match std::fs::write(&chosen, body) {
-                                    Ok(()) => self.push_log(
-                                        "INFO",
-                                        format!("Exported MD -> {}", chosen.display()),
-                                    ),
-                                    Err(e) => self.push_log("ERR", format!("MD write failed: {e}")),
-                                }
-                            }
-                        }
-                        CorpusAction::PublishWikiCraft(doc) => {
-                            match self.engine.dispatch(Command::WikiCraftPublish {
-                                title: doc.title,
-                                ocr_text: doc.ocr_text,
-                                slug: None,
-                                source_path: if doc.source_path.is_empty() {
-                                    None
-                                } else {
-                                    Some(doc.source_path)
-                                },
-                                tags: doc.tags,
-                            }) {
-                                Ok(CommandResult::WikiPublish(rep)) => {
-                                    self.push_log(
-                                        "INFO",
-                                        format!("WikiCraft ({}) -> {}", rep.delivered_via, rep.slug),
-                                    );
-                                }
-                                Err(err) => self.push_log("ERR", err.to_string()),
-                                Ok(_) => {}
-                            }
-                        }
-                        CorpusAction::DeleteDoc(id) => match self.engine.delete_corpus_doc(&id) {
-                            Ok(true) => {
-                                self.refresh_corpus();
-                                self.push_log("INFO", format!("Deleted corpus document {id}"));
-                            }
-                            Ok(false) => self.push_log("WARN", format!("Document not found: {id}")),
-                            Err(err) => self.push_log("ERR", err.to_string()),
-                        },
-                    }
-                }
-                ActiveView::Chat => {
-                    if !self.chat_dock.open {
-                        self.chat_dock.open = true;
-                        self.prefs.chat_dock_open = true;
-                        self.persist_prefs();
-                    }
-                    let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
-                    let dock_hint = self.catalog.tr("ui.chat.dock_open_hint").to_string();
-                    let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
-                    skin_card(ui, &palette, |ui| {
-                        ui.heading(&dock_title);
-                        ui.add_space(6.0);
-                        ui.label(&dock_hint);
-                        ui.add_space(8.0);
-                        if ui.button(&ret_ws).clicked() {
-                            self.active_view = ActiveView::Workspace;
-                        }
-                    });
-                }
-                ActiveView::Log => {
-                    let clear_lbl = self.catalog.tr("ui.log.clear").to_string();
-                    let open_lbl = self.catalog.tr("ui.log.open_scans").to_string();
-                    ui.horizontal(|ui| {
-                        if ui.button(&open_lbl).clicked() {
-                            if let Ok(base) = std::env::var("LOCALAPPDATA") {
-                                let dir = PathBuf::from(base).join("ocrcraft").join("scans");
-                                let _ = std::fs::create_dir_all(&dir);
-                                #[cfg(target_os = "windows")]
-                                {
-                                    let _ = std::process::Command::new("explorer.exe")
-                                        .arg(&dir)
-                                        .spawn();
-                                }
-                            }
-                        }
-                        if ui.button(&clear_lbl).clicked() {
-                            self.logs.clear();
-                        }
-                    });
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt("log_scroll")
-                        .show(ui, |ui| {
-                            for entry in self.logs.iter().rev() {
-                                let col = match entry.level {
-                                    "ERR" => error_color(&palette),
-                                    "WARN" => palette.accent_warn,
-                                    _ => palette.text_primary,
-                                };
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "[{}] [{}] {}",
-                                        entry.time, entry.level, entry.message
-                                    ))
-                                    .monospace()
-                                    .color(col),
-                                );
-                            }
-                        });
-                }
-                ActiveView::Settings => {
-                    let title_lbl = self.catalog.tr("ui.settings.title").to_string();
-                    let theme_lbl = self.catalog.tr("ui.settings.theme").to_string();
-                    let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
-                    let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
-                    let mode_lbl = self.catalog.tr("ui.settings.default_scan_mode").to_string();
-                    let src_lbl = self.catalog.tr("ui.settings.scan_source").to_string();
-                    let duplex_lbl = self.catalog.tr("ui.settings.duplex").to_string();
-                    let split_lbl = self.catalog.tr("ui.settings.auto_split_spread").to_string();
-                    let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
-                    let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
-                    let welcome_lbl = self.catalog.tr("ui.welcome.show_on_startup").to_string();
-                    let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
-                    let host_lbl = self.catalog.tr("ui.settings.ollama_host").to_string();
-                    let model_lbl = self.catalog.tr("ui.settings.ollama_model").to_string();
-                    let test_lbl = self.catalog.tr("ui.settings.test_ollama").to_string();
-                    let escl_lbl = self.catalog.tr("ui.settings.escl_url").to_string();
-                    let save_lbl = self.catalog.tr("ui.settings.save").to_string();
 
-                    ui.heading(&title_lbl);
-                    ui.separator();
-
-                    let nav_layout_lbl = self.catalog.tr("ui.settings.nav_layout").to_string();
-                    let _ = &theme_lbl;
-                    skin_settings_card(ui, &mut self.skin);
-                    ui.add_space(8.0);
-                    skin_card(ui, &palette, |ui| {
+                        ui.separator();
+                        ui.strong(&llm_hdr);
                         ui.horizontal(|ui| {
-                            ui.label(&nav_layout_lbl);
-                            if ui
-                                .selectable_value(
-                                    &mut self.prefs.nav_layout,
-                                    NavLayout::Sidebar,
-                                    "Sidebar",
-                                )
-                                .changed()
-                            {
-                                self.persist_prefs();
-                            }
-                            if ui
-                                .selectable_value(
-                                    &mut self.prefs.nav_layout,
-                                    NavLayout::Topbar,
-                                    "Topbar",
-                                )
-                                .changed()
-                            {
-                                self.persist_prefs();
+                            ui.label(&host_lbl);
+                            ui.text_edit_singleline(&mut self.prefs.ollama_host);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(&model_lbl);
+                            ui.text_edit_singleline(&mut self.prefs.ollama_model);
+                            if ui.button(&test_lbl).clicked() {
+                                self.spawn_test_ollama();
                             }
                         });
-                    });
-                    ui.add_space(8.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label(&lang_lbl);
-                        let mut picked = self.locale;
-                        egui::ComboBox::from_id_salt("settings_locale")
-                            .selected_text(self.locale.display_name())
-                            .show_ui(ui, |ui| {
-                                for loc in Locale::ALL {
-                                    ui.selectable_value(&mut picked, loc, loc.display_name());
+                        if !self.ollama_models.is_empty() {
+                            let models = self.ollama_models.clone();
+                            ui.horizontal_wrapped(|ui| {
+                                for m in models {
+                                    if ui.small_button(&m).clicked() {
+                                        self.prefs.ollama_model = m;
+                                        self.persist_prefs();
+                                    }
                                 }
                             });
-                        if picked != self.locale {
-                            self.set_locale(picked);
                         }
-                    });
 
-                    ui.horizontal(|ui| {
-                        ui.label(&eng_lbl);
-                        egui::ComboBox::from_id_salt("settings_engine")
-                            .selected_text(&self.prefs.default_engine)
-                            .show_ui(ui, |ui| {
-                                for eng in [
-                                    "auto",
-                                    "winrt",
-                                    "ollama-vlm",
-                                    "mistral-ocr",
-                                    "deepseek-api",
-                                    "demo",
-                                ] {
-                                    if ui
-                                        .selectable_value(
-                                            &mut self.prefs.default_engine,
-                                            eng.to_string(),
-                                            eng,
-                                        )
-                                        .changed()
-                                    {
-                                        self.selected_engine = eng.to_string();
-                                        self.persist_prefs();
-                                    }
-                                }
-                            });
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label(&mode_lbl);
-                        egui::ComboBox::from_id_salt("settings_scan_mode")
-                            .selected_text(&self.prefs.default_scan_mode)
-                            .show_ui(ui, |ui| {
-                                for mode in [
-                                    "document",
-                                    "photo",
-                                    "slide",
-                                    "negative_color",
-                                    "negative_bw",
-                                ] {
-                                    if ui
-                                        .selectable_value(
-                                            &mut self.prefs.default_scan_mode,
-                                            mode.to_string(),
-                                            mode,
-                                        )
-                                        .changed()
-                                    {
-                                        self.selected_scan_mode = mode.to_string();
-                                        self.persist_prefs();
-                                    }
-                                }
-                            });
-                    });
-
-                    if ui
-                        .checkbox(&mut self.prefs.auto_ocr_after_scan, &auto_ocr_lbl)
-                        .changed()
-                    {
-                        self.persist_prefs();
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(&src_lbl);
-                        egui::ComboBox::from_id_salt("settings_scan_source")
-                            .selected_text(&self.prefs.default_scan_source)
-                            .show_ui(ui, |ui| {
-                                for src in ["default", "flatbed", "feeder", "auto"] {
-                                    if ui
-                                        .selectable_value(
-                                            &mut self.prefs.default_scan_source,
-                                            src.to_string(),
-                                            src,
-                                        )
-                                        .changed()
-                                    {
-                                        self.persist_prefs();
-                                    }
-                                }
-                            });
-                    });
-                    if ui.checkbox(&mut self.prefs.duplex, &duplex_lbl).changed() {
-                        self.persist_prefs();
-                    }
-                    if ui
-                        .checkbox(&mut self.prefs.auto_split_book_spread, &split_lbl)
-                        .changed()
-                    {
-                        self.persist_prefs();
-                    }
-                    if ui
-                        .checkbox(&mut self.prefs.book_rtl_order, &rtl_lbl)
-                        .changed()
-                    {
-                        self.persist_prefs();
-                    }
-                    if ui
-                        .checkbox(&mut self.prefs.show_welcome_on_startup, &welcome_lbl)
-                        .changed()
-                    {
-                        self.persist_prefs();
-                    }
-
-                    ui.separator();
-                    ui.strong(&llm_hdr);
-                    ui.horizontal(|ui| {
-                        ui.label(&host_lbl);
-                        ui.text_edit_singleline(&mut self.prefs.ollama_host);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(&model_lbl);
-                        ui.text_edit_singleline(&mut self.prefs.ollama_model);
-                        if ui.button(&test_lbl).clicked() {
-                            self.spawn_test_ollama();
-                        }
-                    });
-                    if !self.ollama_models.is_empty() {
-                        let models = self.ollama_models.clone();
-                        ui.horizontal_wrapped(|ui| {
-                            for m in models {
-                                if ui.small_button(&m).clicked() {
-                                    self.prefs.ollama_model = m;
-                                    self.persist_prefs();
-                                }
-                            }
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.label(&escl_lbl);
+                            ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
                         });
-                    }
 
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.label(&escl_lbl);
-                        ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
-                    });
-
-                    ui.add_space(6.0);
-                    if ui.button(&save_lbl).clicked() {
-                        self.persist_prefs();
-                        self.push_log("INFO", "Settings saved");
+                        ui.add_space(6.0);
+                        if ui.button(&save_lbl).clicked() {
+                            self.persist_prefs();
+                            self.push_log("INFO", "Settings saved");
+                        }
                     }
                 }
-            }
-        });
+            });
     }
 }
 
@@ -2742,9 +1917,107 @@ fn main() -> eframe::Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    use super::*;
+
+    fn app(prefs: AppPrefs) -> Result<OcrCraftApp, ocrcraft_core::CoreError> {
+        Ok(OcrCraftApp::with_state(
+            OcrCraftEngine::new()?,
+            AppPrefs {
+                auto_ocr_after_scan: false,
+                ..prefs
+            },
+        ))
+    }
+
+    /// Pretend the scanner delivered one double page for `desk`; returns the pages per desk.
+    fn scan_one_spread(app: &mut OcrCraftApp, desk: ScanDesk, name: &str) -> [usize; 3] {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_desk_{}_{name}", std::process::id()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let file = dir.join("scan.png");
+        let img = image::RgbImage::from_fn(400, 200, |x, _| {
+            image::Rgb([if (195..205).contains(&x) { 40 } else { 240 }; 3])
+        });
+        assert!(img.save(&file).is_ok());
+        let res = Ok(CommandResult::ScanCapture(
+            ocrcraft_core::scanner::ScanCaptureReport {
+                device_id: "test".to_string(),
+                source: "flatbed".to_string(),
+                mode: "document".to_string(),
+                duplex: false,
+                duplex_supported: None,
+                requested_dpi: None,
+                actual_dpi: None,
+                output_dir: dir.to_string_lossy().into_owned(),
+                files: vec![file.to_string_lossy().into_owned()],
+                warnings: Vec::new(),
+            },
+        ));
+        app.scanning = true;
+        assert!(app.bg_tx.send(BgResult::ScanDone { desk, res }).is_ok());
+        app.poll_background(&egui::Context::default());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!app.scanning);
+        [0, 1, 2].map(|i| app.piles[i].pages.len())
+    }
+
+    #[test]
+    fn the_book_split_setting_leaves_documents_and_photos_whole(
+    ) -> Result<(), ocrcraft_core::CoreError> {
+        let mut app = app(AppPrefs {
+            auto_split_book_spread: true,
+            ..AppPrefs::default()
+        })?;
+        assert_eq!(scan_one_spread(&mut app, ScanDesk::Doc, "doc"), [1, 0, 0]);
+        assert_eq!(scan_one_spread(&mut app, ScanDesk::Photo, "pho"), [1, 0, 1]);
+        assert_eq!(scan_one_spread(&mut app, ScanDesk::Book, "book"), [1, 2, 1]);
+        assert_eq!(app.active_view, ActiveView::Scan(ScanDesk::Book));
+        Ok(())
+    }
+
+    #[test]
+    fn right_to_left_books_get_the_right_half_first() -> Result<(), ocrcraft_core::CoreError> {
+        let mut first_labels = Vec::new();
+        for rtl in [false, true] {
+            let mut app = app(AppPrefs {
+                auto_split_book_spread: true,
+                book_rtl_order: rtl,
+                ..AppPrefs::default()
+            })?;
+            scan_one_spread(&mut app, ScanDesk::Book, if rtl { "rtl" } else { "ltr" });
+            first_labels.push(app.piles[1].pages[0].label.clone());
+        }
+        assert!(first_labels[0].contains("left"), "{first_labels:?}");
+        assert!(first_labels[1].contains("right"), "{first_labels:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_book_scan_ignores_what_was_scanned_before() -> Result<(), ocrcraft_core::CoreError> {
+        let mut app = app(AppPrefs::default())?;
+        app.show_desk(ScanDesk::Photo);
+        app.photo_kind = PhotoKind::Film;
+        // Film cannot be lit through Windows, so no scan may start.
+        app.trigger_hardware_scan();
+        assert!(!app.scanning);
+
+        app.show_desk(ScanDesk::Book);
+        let Command::ScanCapture { mode, dpi, .. } = app.scan_command() else {
+            return Err(ocrcraft_core::CoreError::InvalidParameter(
+                "not a scan command".to_string(),
+            ));
+        };
+        assert_eq!((mode.as_str(), dpi), ("document", Some(300)));
+        Ok(())
+    }
+
     #[test]
     fn glyph_allowlist_forbids_tofu_symbols() {
-        let src = include_str!("main.rs");
+        let src = concat!(
+            include_str!("main.rs"),
+            include_str!("scan_desk.rs"),
+            include_str!("scan_ui.rs")
+        );
         for ch in src.chars() {
             assert!(
                 ch.is_ascii() || matches!(ch, '\u{00B0}' | '\u{00D7}' | '\u{00B7}' | '\u{2026}'),

@@ -60,16 +60,17 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Shell & Craft UX** | 6 Craft themes (`Midnight Blue`, `Obsidian Slate`, `Forest Pine`, `Paper Light`, `Warm Ivory`, `High Contrast`), persisted `prefs.json` | **Shipped** |
 | **Shell & Craft UX** | Live i18n catalog (`en`, `de`, `en-XA`, `ar-XB`, `docs/i18n.md`), Activity Log tab + Open Scans Folder, Settings tab | **Shipped** |
 | **Shell & Craft UX** | Additional locales (`fr`, `es`, `ja`, `ko`, `zh`) | Planned |
-| **Workspace** | Left rail with selectable, drag-and-drop reorderable page cards, multi-select, multi-page PDF drop, auto-OCR after scan | **Shipped** |
-| **Workspace** | Built-in **LLM Document Chat** tab (Ollama `/api/tags` + `/api/chat` grounded on active page OCR text) | **Partial** (built, not run live) |
-| **Workspace** | Interactive canvas region-crop OCR, bounding-box overlay, **Confidence Verify** (Tab-step low-confidence words) | Planned |
+| **Scan pages** | Doc Scan, Book Scan and Photo Scan (Prints, Slides & Negatives), each with its own page list and fixed scan settings | **Partial** (tested with files; no real scan through the new pages yet) |
+| **Scan pages** | Left rail with selectable, drag-and-drop reorderable page cards, multi-select, multi-page PDF drop, auto-OCR after scan | **Shipped** |
+| **Scan pages** | Built-in **LLM Document Chat** tab (Ollama `/api/tags` + `/api/chat` grounded on active page OCR text) | **Partial** (built, not run live) |
+| **Scan pages** | Interactive canvas region-crop OCR, bounding-box overlay, **Confidence Verify** (Tab-step low-confidence words) | Planned |
 | **Scanning** | Windows WinRT `ImageScanner` (flatbed verified on Canon LiDE 400; ADF feeder & duplex built) | **Partial** (flatbed verified; ADF/duplex unverified) |
 | **Scanning** | Cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with ADF/duplex loop) | **Partial** (mock-tested, no real AirScan run) |
 | **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Partial** (dry-run tested, no real print yet) |
 | **Scanning** | Native TWAIN DSM (`twaindsm.dll`) for OpticFilm hardware RGBI + transparency backlight; Linux/macOS SANE | Planned |
 | **OCR Engines** | Windows WinRT OCR (`winrt`), Ollama VLM (`ollama-vlm`), Mistral (`mistral-ocr`), DeepSeek (`deepseek-api`), `demo` | **Shipped** (`winrt`/`demo` verified; HTTP engines partial) |
 | **OCR Engines** | Local ONNX Runtime (`ort` Indra-OCR 1M) & engines reporting real per-word confidence | Planned |
-| **Book Scan** | Dedicated `BookScan` view, paperback auto-split on scan + RTL order toggle, gutter-shadow cleanup, blank-page check, EPUB 3 | **Shipped** |
+| **Book Scan** | Book Scan page, paperback auto-split on scan + RTL order toggle, gutter-shadow cleanup, blank-page check, EPUB 3 | **Shipped** |
 | **Photo & Slide** | High-DPI photo/slide/negative modes, C-41/B&W negative inversion, flatbed multi-frame auto-crop, median despeckle | **Shipped** |
 | **Photo & Slide** | VueScan-inspired IR dust/scratch cleaning (`photo.ir_clean`), fade restoration (`photo.restore_fading`), grain reduction (`photo.reduce_grain`) | **Partial** (synthetic tests; no real film scan yet) |
 | **Photo & Slide** | 1-click lossless handoff to **PhotoCraft** (`photocraft.send`) & **LightCraft** (`lightcraft.send`) | **Shipped** |

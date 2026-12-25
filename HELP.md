@@ -10,15 +10,18 @@
 ## 2. Document & Book Scanning
 
 - **Welcome Screen:** Pick a starter card (*Quick OCR*, *Book Scan Studio*, or *Document Compare*) or close with `Escape`.
-- **Load Images or PDFs:** Drag and drop any PNG, JPEG, TIFF, BMP, WebP, or multi-page `.pdf` straight onto the window (or use **Load File**). Multi-page PDFs are automatically rasterized at 150 DPI via `hayro` into individual draggable page cards.
-- **Book Scan Rail:** Drag page cards in the left sidebar to reorder pages, use `Ctrl+Click` or `Shift+Click` to multi-select, and use **Rotate 90**, **Split Spread**, and **Clean Shadow** to prep facing book pages.
+- **Load Images or PDFs:** Drag and drop any PNG, JPEG, TIFF, BMP, WebP, or multi-page `.pdf` straight onto the window (or click **Open Files...** on any scan page). Multi-page PDFs are automatically rasterized at 150 DPI via `hayro` into individual draggable page cards.
+- **Doc Scan:** For letters, forms and receipts. Scans at 300 DPI from the source chosen in Settings (glass or feeder, optionally duplex). Has photocopy, OCR, the depot and the PDF, Word, RTF and Excel exports.
+- **Book Scan:** Lay the open book on the glass and click **Scan Double Page**. With auto-split on (the default) each scan becomes two pages, in right-to-left order if chosen. Use **Split Spread**, **Clean Shadow** and **Rotate 90** for single pages, then export an ebook or PDF. Auto-split never touches Doc Scan or Photo Scan.
+- **Pages:** Each scan page keeps its own page list. Drag cards to reorder them and tick the boxes to select several.
 - **Run OCR:** Pick an engine (`auto`, `winrt`, `ollama-vlm`, `mistral-ocr`, `deepseek-api`, or `demo`) and click **Run OCR**.
 
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
-- **Capture Modes (`scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; requires native TWAIN).
+- **Photo Scan, Prints:** Scans the glass at 600 DPI. **Split Photos** crops each print into its own lossless PNG.
+- **Photo Scan, Slides & Negatives:** Has no scan button, because OCRCraft cannot switch on a film light. Scan with the slide scanner's own program and open the files here.
+- **Capture Modes (CLI and MCP `scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; requires native TWAIN).
 - **Invert Negative:** Removes the C-41 orange film base mask via per-channel black/white normalization and converts negatives into positive images.
-- **Split Bed Photos:** Place multiple prints or mounted 35mm slides on one flatbed scan and click **Split Bed Photos** to auto-crop each frame into its own lossless PNG card.
 - **Despeckle:** Runs a median filter to reduce isolated dust and scratch spots on archival scans.
 - **Open in PhotoCraft:** Click **Open in PhotoCraft** to stage a lossless copy + `.photocraft.json` metadata sidecar in `%LOCALAPPDATA%\ocrcraft\photocraft-handoff\` and launch StoryTold PhotoCraft automatically if `photocraft` is on `PATH` or `PHOTOCRAFT_BIN` is set.
 

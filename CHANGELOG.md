@@ -2,6 +2,14 @@
 
 All notable changes to `ocrcraft` are documented here.
 
+## [Unreleased]
+
+- Replaced Workspace with three scan pages, each with its own page list: Doc Scan, Book Scan and Photo Scan (Prints, Slides & Negatives).
+- Fixed the book auto-split setting also splitting ordinary document scans. It now applies to Book Scan only and is on by default for new installs.
+- Fixed Book Scan using whatever scan mode was last picked elsewhere. Each page now has fixed settings; books and photos always use the glass.
+- Auto-OCR now reads every newly scanned page, not only the last one.
+- Removed the typed file path field, the scan mode picker and the default scan mode setting from the app. The CLI and MCP modes are unchanged.
+
 ## [0.1.1] - 2026-12-24
 
 - Adopted `hayro` (`0.7.1`) for pure-Rust PDF page rasterization in `ocr.process` and `ocrcraft-app` drag-and-drop.
