@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+// The installed app has no console window behind it; debug builds keep theirs for messages.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,

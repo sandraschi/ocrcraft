@@ -171,6 +171,17 @@ pub struct PhotocopyReport {
     pub warnings: Vec<String>,
 }
 
+/// Run a console helper without a window of its own flashing up over the app.
+pub(crate) fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 #[cfg(target_os = "windows")]
 fn build_windows_print_command(path: &str, dry_run: bool) -> std::process::Command {
     let script = if dry_run {
@@ -181,6 +192,7 @@ fn build_windows_print_command(path: &str, dry_run: bool) -> std::process::Comma
     let mut cmd = std::process::Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("OCRCRAFT_PRINT_PATH", path);
+    hide_console(&mut cmd);
     cmd
 }
 

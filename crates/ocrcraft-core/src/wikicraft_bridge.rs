@@ -167,7 +167,7 @@ pub fn publish_to_wikicraft(
 
     if inbox_override.is_none() {
         if let Some(bin) = find_wikicraft_bin() {
-            if let Ok(output) = ProcessCommand::new(bin)
+            if let Ok(output) = crate::scanner::hide_console(&mut ProcessCommand::new(bin))
                 .args(["page-save", &slug, trimmed_title, &markdown])
                 .output()
             {
