@@ -804,6 +804,10 @@ impl OcrCraftEngine {
         self.corpus.delete_by_id(id)
     }
 
+    pub fn corpus(&self) -> &CorpusStore {
+        &self.corpus
+    }
+
     pub fn engines(&self) -> Vec<EngineInfo> {
         let winrt_ready = is_winrt_ocr_available();
         vec![

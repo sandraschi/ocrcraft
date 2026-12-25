@@ -1,15 +1,20 @@
 //! Corpus Depot Master-Detail Archival Studio:
-//! Tag filter chips, full-text FTS5 search, clickable document cards,
+//! Tag, engine and date filters, full-text FTS5 search, sorting, paging, clickable document cards,
 //! and a rich right-hand Document Inspector with Workspace/Compare/AI/Export/WikiCraft/Delete actions.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use eframe::egui::{self, CornerRadius, Margin, Stroke, Vec2};
-use ocrcraft_core::corpus::CorpusDocument;
+use ocrcraft_core::corpus::{
+    CorpusDocument, CorpusFacets, CorpusPage, CorpusQuery, CorpusSort, CorpusStore,
+};
+use ocrcraft_core::CoreError;
 
 use crate::i18n::Catalog;
 use crate::theme::{accent_button, error_color, pill_badge, skin_card, SkinPalette};
+
+const PAGE_SIZES: [usize; 3] = [25, 50, 100];
 
 #[derive(Debug, Clone)]
 pub enum CorpusAction {
@@ -26,112 +31,191 @@ pub enum CorpusAction {
     DeleteDoc(String),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DateRange {
+    Any,
+    Today,
+    Week,
+    Month,
+    Year,
+}
+
+impl DateRange {
+    const ALL: [Self; 5] = [Self::Any, Self::Today, Self::Week, Self::Month, Self::Year];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Any => "ui.corpus.date_any",
+            Self::Today => "ui.corpus.date_today",
+            Self::Week => "ui.corpus.date_week",
+            Self::Month => "ui.corpus.date_month",
+            Self::Year => "ui.corpus.date_year",
+        }
+    }
+
+    /// First local day in the range; "last 7 days" includes today.
+    fn first_day(self, today: NaiveDate) -> Option<NaiveDate> {
+        match self {
+            Self::Any => None,
+            Self::Today => Some(today),
+            Self::Week => today.checked_sub_days(Days::new(6)),
+            Self::Month => today.checked_sub_days(Days::new(29)),
+            Self::Year => NaiveDate::from_ymd_opt(today.year(), 1, 1),
+        }
+    }
+
+    /// Start of the range as the UTC text prefix the database compares with.
+    fn created_from(self) -> Option<String> {
+        let day = self.first_day(Local::now().date_naive())?;
+        let start = Local
+            .from_local_datetime(&day.and_time(NaiveTime::MIN))
+            .earliest()?;
+        Some(
+            start
+                .with_timezone(&Utc)
+                .format("%Y-%m-%dT%H:%M:%S")
+                .to_string(),
+        )
+    }
+}
+
+fn sort_key(sort: CorpusSort) -> &'static str {
+    match sort {
+        CorpusSort::Newest => "ui.corpus.sort_newest",
+        CorpusSort::Oldest => "ui.corpus.sort_oldest",
+        CorpusSort::TitleAsc => "ui.corpus.sort_title_az",
+        CorpusSort::TitleDesc => "ui.corpus.sort_title_za",
+        CorpusSort::Relevance => "ui.corpus.sort_best",
+    }
+}
+
+/// Stored times are UTC; show them in the user's time zone.
+fn local_time(created_at: &str, format: &str) -> String {
+    DateTime::parse_from_rfc3339(created_at).map_or_else(
+        |_| created_at.to_string(),
+        |t| t.with_timezone(&Local).format(format).to_string(),
+    )
+}
+
+#[derive(Debug)]
 pub struct CorpusUiState {
-    pub selected_id: Option<String>,
-    pub active_tag: Option<String>,
-    pub confirm_delete_id: Option<String>,
+    /// False when the list has to be read again before drawing.
+    pub loaded: bool,
+    query: CorpusQuery,
+    range: DateRange,
+    page: CorpusPage,
+    facets: CorpusFacets,
+    selected_id: Option<String>,
+    confirm_delete_id: Option<String>,
+}
+
+impl Default for CorpusUiState {
+    fn default() -> Self {
+        Self {
+            loaded: false,
+            query: CorpusQuery {
+                limit: Some(PAGE_SIZES[0]),
+                ..CorpusQuery::default()
+            },
+            range: DateRange::Any,
+            page: CorpusPage::default(),
+            facets: CorpusFacets::default(),
+            selected_id: None,
+            confirm_delete_id: None,
+        }
+    }
 }
 
 impl CorpusUiState {
+    /// Read the current page and the filter values from the database.
+    pub fn reload(&mut self, store: &CorpusStore) -> Result<(), CoreError> {
+        self.loaded = true;
+        self.facets = store.facets()?;
+        // Drop filters whose last document is gone.
+        self.query.tag.take_if(|t| !self.facets.tags.contains(t));
+        self.query
+            .engine
+            .take_if(|e| !self.facets.engines.contains(e));
+        self.query.created_from = self.range.created_from();
+        self.page = store.query_page(&self.query)?;
+        if self.page.documents.is_empty() && self.page.total > 0 {
+            // The page we were on no longer exists, for example after a delete.
+            self.query.offset = (self.page_count() - 1) * self.page_size();
+            self.page = store.query_page(&self.query)?;
+        }
+        let selected_visible = self
+            .selected_id
+            .as_ref()
+            .is_some_and(|id| self.page.documents.iter().any(|d| &d.id == id));
+        if !selected_visible {
+            self.selected_id = self.page.documents.first().map(|d| d.id.clone());
+            self.confirm_delete_id = None;
+        }
+        Ok(())
+    }
+
+    fn page_size(&self) -> usize {
+        self.query.limit.unwrap_or(PAGE_SIZES[0]).max(1)
+    }
+
+    fn page_count(&self) -> usize {
+        self.page.total.div_ceil(self.page_size()).max(1)
+    }
+
+    fn has_filters(&self) -> bool {
+        !self.query.text.trim().is_empty()
+            || self.query.tag.is_some()
+            || self.query.engine.is_some()
+            || self.range != DateRange::Any
+    }
+
+    fn clear_filters(&mut self) {
+        self.query.text.clear();
+        self.query.tag = None;
+        self.query.engine = None;
+        self.range = DateRange::Any;
+    }
+
+    /// Ask for a reload if the user changed anything; a new filter starts at page one.
+    fn note_changes(&mut self, before: &CorpusQuery, range_before: DateRange) {
+        let had_text = !before.text.trim().is_empty();
+        let has_text = !self.query.text.trim().is_empty();
+        if has_text && !had_text {
+            self.query.sort = CorpusSort::Relevance;
+        } else if !has_text && self.query.sort == CorpusSort::Relevance {
+            self.query.sort = CorpusSort::Newest;
+        }
+        let same_filters = CorpusQuery {
+            offset: self.query.offset,
+            ..before.clone()
+        } == self.query
+            && range_before == self.range;
+        if !same_filters {
+            self.query.offset = 0;
+        }
+        if !same_filters || before.offset != self.query.offset {
+            self.loaded = false;
+        }
+    }
+
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
         palette: &SkinPalette,
         catalog: &Catalog,
-        query: &mut String,
-        docs: &[CorpusDocument],
     ) -> CorpusAction {
+        let query_before = self.query.clone();
+        let range_before = self.range;
+        let docs = std::mem::take(&mut self.page.documents);
+
         let mut action = CorpusAction::None;
-
-        // Collect all unique tags for filter chips
-        let mut all_tags = BTreeSet::new();
-        for d in docs {
-            for t in &d.tags {
-                let clean = t.trim();
-                if !clean.is_empty() {
-                    all_tags.insert(clean.to_string());
-                }
-            }
-        }
-
-        // Filter docs by active tag chip
-        let filtered: Vec<&CorpusDocument> = docs
-            .iter()
-            .filter(|d| match &self.active_tag {
-                Some(tag) => d.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)),
-                None => true,
-            })
-            .collect();
-
-        // Keep selection valid (auto-select first filtered doc if none selected)
-        if let Some(ref sel) = self.selected_id {
-            if !filtered.iter().any(|d| &d.id == sel) {
-                self.selected_id = filtered.first().map(|d| d.id.clone());
-                self.confirm_delete_id = None;
-            }
-        } else if let Some(first) = filtered.first() {
-            self.selected_id = Some(first.id.clone());
-        }
-
-        // 1. Top Search, Count KPI, Refresh & Tag Filter Bar
         skin_card(ui, palette, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(catalog.tr("ui.nav.corpus"))
-                        .size(16.0)
-                        .strong()
-                        .color(palette.text_primary),
-                );
-                pill_badge(
-                    ui,
-                    palette,
-                    &format!("{}/{}", filtered.len(), docs.len()),
-                    palette.accent_a,
-                );
-                ui.add_space(6.0);
-                let resp = ui.add(
-                    egui::TextEdit::singleline(query)
-                        .desired_width(260.0)
-                        .hint_text(catalog.tr("ui.corpus.search_hint")),
-                );
-                if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    action = CorpusAction::Refresh;
-                }
-                if !query.is_empty() && ui.small_button("X").clicked() {
-                    query.clear();
-                    action = CorpusAction::Refresh;
-                }
-                if ui.button(catalog.tr("ui.action.search")).clicked() {
-                    action = CorpusAction::Refresh;
-                }
-                if ui.button(catalog.tr("ui.corpus.refresh")).clicked() {
-                    action = CorpusAction::Refresh;
-                }
-            });
-
-            if !all_tags.is_empty() {
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
-                    let all_active = self.active_tag.is_none();
-                    if tag_chip(ui, palette, catalog.tr("ui.corpus.all_tags"), all_active) {
-                        self.active_tag = None;
-                    }
-                    for tag in &all_tags {
-                        let is_sel = self.active_tag.as_deref() == Some(tag.as_str());
-                        if tag_chip(ui, palette, tag, is_sel) {
-                            self.active_tag = if is_sel { None } else { Some(tag.clone()) };
-                        }
-                    }
-                });
+            if self.draw_filters(ui, palette, catalog) {
+                action = CorpusAction::Refresh;
             }
         });
-
         ui.add_space(8.0);
-
-        // 2. Master-Detail Split View
-        if filtered.is_empty() {
+        if docs.is_empty() {
             skin_card(ui, palette, |ui| {
                 ui.add_space(20.0);
                 ui.label(
@@ -139,20 +223,176 @@ impl CorpusUiState {
                         .size(14.0)
                         .color(palette.text_secondary),
                 );
+                if self.has_filters() {
+                    ui.add_space(8.0);
+                    if ui.button(catalog.tr("ui.corpus.clear_filters")).clicked() {
+                        self.clear_filters();
+                    }
+                }
                 ui.add_space(20.0);
             });
-            return action;
+        } else {
+            let doc_action = self.draw_documents(ui, palette, catalog, &docs);
+            if !matches!(doc_action, CorpusAction::None) {
+                action = doc_action;
+            }
         }
+
+        self.page.documents = docs;
+        self.note_changes(&query_before, range_before);
+        action
+    }
+
+    /// Search, filter, sort and page controls. Returns true when a refresh was asked for.
+    fn draw_filters(
+        &mut self,
+        ui: &mut egui::Ui,
+        palette: &SkinPalette,
+        catalog: &Catalog,
+    ) -> bool {
+        let mut refresh = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(catalog.tr("ui.nav.corpus"))
+                    .size(16.0)
+                    .strong()
+                    .color(palette.text_primary),
+            );
+            pill_badge(ui, palette, &self.page.total.to_string(), palette.accent_a);
+            ui.add_space(6.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut self.query.text)
+                    .desired_width(260.0)
+                    .hint_text(catalog.tr("ui.corpus.search_hint")),
+            );
+            if !self.query.text.is_empty() && ui.small_button("X").clicked() {
+                self.query.text.clear();
+            }
+            refresh = ui.button(catalog.tr("ui.corpus.refresh")).clicked();
+        });
+
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("corpus_sort")
+                .selected_text(catalog.tr(sort_key(self.query.sort)))
+                .show_ui(ui, |ui| {
+                    let searching = !self.query.text.trim().is_empty();
+                    for sort in [
+                        CorpusSort::Relevance,
+                        CorpusSort::Newest,
+                        CorpusSort::Oldest,
+                        CorpusSort::TitleAsc,
+                        CorpusSort::TitleDesc,
+                    ] {
+                        if sort != CorpusSort::Relevance || searching {
+                            ui.selectable_value(
+                                &mut self.query.sort,
+                                sort,
+                                catalog.tr(sort_key(sort)),
+                            );
+                        }
+                    }
+                });
+            egui::ComboBox::from_id_salt("corpus_date")
+                .selected_text(catalog.tr(self.range.key()))
+                .show_ui(ui, |ui| {
+                    for range in DateRange::ALL {
+                        ui.selectable_value(&mut self.range, range, catalog.tr(range.key()));
+                    }
+                });
+            let all_engines = catalog.tr("ui.corpus.all_engines");
+            egui::ComboBox::from_id_salt("corpus_engine")
+                .selected_text(self.query.engine.as_deref().unwrap_or(all_engines))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.query.engine, None, all_engines);
+                    for engine in &self.facets.engines {
+                        ui.selectable_value(&mut self.query.engine, Some(engine.clone()), engine);
+                    }
+                });
+
+            ui.separator();
+            let (size, pages) = (self.page_size(), self.page_count());
+            let current = self.query.offset / size + 1;
+            if ui
+                .add_enabled(current > 1, egui::Button::new(catalog.tr("ui.corpus.prev")))
+                .clicked()
+            {
+                self.query.offset = self.query.offset.saturating_sub(size);
+            }
+            ui.label(
+                catalog
+                    .tr("ui.corpus.page_of")
+                    .replace("{page}", &current.to_string())
+                    .replace("{pages}", &pages.to_string()),
+            );
+            if ui
+                .add_enabled(
+                    current < pages,
+                    egui::Button::new(catalog.tr("ui.corpus.next")),
+                )
+                .clicked()
+            {
+                self.query.offset += size;
+            }
+            let per_page = |n: usize| {
+                catalog
+                    .tr("ui.corpus.per_page")
+                    .replace("{count}", &n.to_string())
+            };
+            egui::ComboBox::from_id_salt("corpus_page_size")
+                .selected_text(per_page(size))
+                .show_ui(ui, |ui| {
+                    for n in PAGE_SIZES {
+                        ui.selectable_value(&mut self.query.limit, Some(n), per_page(n));
+                    }
+                });
+        });
+
+        if !self.facets.tags.is_empty() {
+            ui.add_space(6.0);
+            // Keep a long tag list from pushing the documents off the screen.
+            egui::ScrollArea::vertical()
+                .id_salt("corpus_tags")
+                .max_height(84.0)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
+                        let all = catalog.tr("ui.corpus.all_tags");
+                        if tag_chip(ui, palette, all, self.query.tag.is_none()) {
+                            self.query.tag = None;
+                        }
+                        for tag in &self.facets.tags {
+                            let is_sel = self.query.tag.as_ref() == Some(tag);
+                            if tag_chip(ui, palette, tag, is_sel) {
+                                self.query.tag = (!is_sel).then(|| tag.clone());
+                            }
+                        }
+                    });
+                });
+        }
+        refresh
+    }
+
+    /// Document cards on the left, the selected document on the right.
+    fn draw_documents(
+        &mut self,
+        ui: &mut egui::Ui,
+        palette: &SkinPalette,
+        catalog: &Catalog,
+        docs: &[CorpusDocument],
+    ) -> CorpusAction {
+        let mut action = CorpusAction::None;
 
         let panel_h = (ui.available_height() - 8.0).max(260.0);
         ui.columns(2, |cols| {
             // Left: Clickable Document Cards
             egui::ScrollArea::vertical()
-                .id_salt("corpus_master_list")
+                // A new id per page starts each page at the top.
+                .id_salt(("corpus_master_list", self.query.offset))
                 .max_height(panel_h)
                 .auto_shrink([false, false])
                 .show(&mut cols[0], |ui| {
-                    for doc in &filtered {
+                    for doc in docs {
                         let is_sel = self.selected_id.as_deref() == Some(doc.id.as_str());
                         let stroke = if is_sel {
                             Stroke::new(1.8, palette.accent_a)
@@ -176,8 +416,8 @@ impl CorpusUiState {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            let date_short: String =
-                                                doc.created_at.chars().take(10).collect();
+                                            let date_short =
+                                                local_time(&doc.created_at, "%Y-%m-%d");
                                             ui.small(
                                                 egui::RichText::new(date_short)
                                                     .color(palette.text_secondary),
@@ -224,7 +464,7 @@ impl CorpusUiState {
             if let Some(doc) = self
                 .selected_id
                 .as_deref()
-                .and_then(|id| filtered.iter().copied().find(|d| d.id == id))
+                .and_then(|id| docs.iter().find(|d| d.id == id))
             {
                 skin_card(&mut cols[1], palette, |ui| {
                     ui.set_min_height((panel_h - 24.0).max(240.0));
@@ -247,7 +487,7 @@ impl CorpusUiState {
                                 .color(palette.accent_ok),
                         );
                         ui.small("|");
-                        let ts: String = doc.created_at.chars().take(19).collect();
+                        let ts = local_time(&doc.created_at, "%Y-%m-%d %H:%M");
                         ui.small(egui::RichText::new(ts).color(palette.text_secondary));
                     });
 
@@ -351,7 +591,8 @@ impl CorpusUiState {
                     ui.add_space(6.0);
 
                     // Full scrollable OCR text viewer
-                    let mut text_view = doc.ocr_text.clone();
+                    // A borrowed &str can be selected and copied, but not edited.
+                    let mut text_view = doc.ocr_text.as_str();
                     let text_h = (ui.available_height() - 28.0).max(120.0);
                     egui::ScrollArea::vertical()
                         .id_salt("corpus_inspector_text")
@@ -401,4 +642,77 @@ fn tag_chip(ui: &mut egui::Ui, palette: &SkinPalette, label: &str, active: bool)
         ))
         .corner_radius(CornerRadius::same(12));
     ui.add(btn).clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_with(count: usize) -> Result<CorpusStore, CoreError> {
+        let store = CorpusStore::open_in_memory()?;
+        for i in 0..count {
+            store.register(
+                format!("Doc {i:02}"),
+                String::new(),
+                "text".to_string(),
+                "winrt".to_string(),
+                vec![if i == 0 { "rare" } else { "common" }.to_string()],
+            )?;
+        }
+        Ok(store)
+    }
+
+    #[test]
+    fn changing_a_filter_returns_to_page_one_but_paging_does_not() -> Result<(), CoreError> {
+        let store = store_with(60)?;
+        let mut state = CorpusUiState::default();
+        state.reload(&store)?;
+        assert_eq!((state.page.documents.len(), state.page_count()), (25, 3));
+
+        let before = state.query.clone();
+        state.query.offset = 25;
+        state.note_changes(&before, state.range);
+        assert_eq!((state.loaded, state.query.offset), (false, 25));
+
+        state.reload(&store)?;
+        let before = state.query.clone();
+        state.note_changes(&before, state.range);
+        assert!(state.loaded, "no change must not reload");
+
+        state.query.text = "doc".to_string();
+        state.note_changes(&before, state.range);
+        assert_eq!((state.loaded, state.query.offset), (false, 0));
+        assert_eq!(state.query.sort, CorpusSort::Relevance);
+        Ok(())
+    }
+
+    #[test]
+    fn reload_leaves_an_empty_page_and_drops_a_vanished_tag() -> Result<(), CoreError> {
+        let store = store_with(26)?;
+        let mut state = CorpusUiState::default();
+        state.query.offset = 25;
+        state.reload(&store)?;
+        assert_eq!(state.page.documents.len(), 1);
+
+        // Deleting the only document on page two goes back to page one.
+        store.delete_by_id(&state.page.documents[0].id)?;
+        state.query.tag = Some("rare".to_string());
+        state.reload(&store)?;
+        assert_eq!(state.query.tag, None);
+        assert_eq!(state.query.offset, 0);
+        assert_eq!(state.page.documents.len(), 25);
+        assert!(state.selected_id.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn date_ranges_include_today() {
+        let day = |m, d| NaiveDate::from_ymd_opt(2026, m, d);
+        let today = day(12, 25).unwrap_or_default();
+        assert_eq!(DateRange::Any.first_day(today), None);
+        assert_eq!(DateRange::Today.first_day(today), day(12, 25));
+        assert_eq!(DateRange::Week.first_day(today), day(12, 19));
+        assert_eq!(DateRange::Month.first_day(today), day(11, 26));
+        assert_eq!(DateRange::Year.first_day(today), day(1, 1));
+    }
 }

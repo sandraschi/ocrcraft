@@ -22,7 +22,6 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
-use ocrcraft_core::corpus::CorpusDocument;
 use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
@@ -94,6 +93,8 @@ struct PageCard {
     file_path: Option<PathBuf>,
     selected: bool,
     ocr_text: String,
+    /// Engine that produced `ocr_text`, if known ("auto" is a setting, not an engine).
+    ocr_engine: Option<String>,
     texture: Option<egui::TextureHandle>,
 }
 
@@ -107,10 +108,6 @@ struct OcrCraftApp {
     selected_engine: String,
     selected_scan_mode: String,
     file_path_input: String,
-    corpus_query: String,
-    last_corpus_query: String,
-    corpus_loaded: bool,
-    corpus_results: Vec<CorpusDocument>,
     corpus_ui: CorpusUiState,
     pages: Vec<PageCard>,
     active_page_idx: usize,
@@ -182,10 +179,6 @@ impl OcrCraftApp {
             selected_engine,
             selected_scan_mode,
             file_path_input: String::new(),
-            corpus_query: String::new(),
-            last_corpus_query: String::new(),
-            corpus_loaded: false,
-            corpus_results: Vec::new(),
             corpus_ui: CorpusUiState::default(),
             pages: Vec::new(),
             active_page_idx: 0,
@@ -321,6 +314,7 @@ impl OcrCraftApp {
                         }) => {
                             if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
                                 p.ocr_text = text;
+                                p.ocr_engine = Some(engine.clone());
                             }
                             self.last_status =
                                 format!("OCR complete via {engine} ({} words)", words.len());
@@ -454,7 +448,7 @@ impl OcrCraftApp {
                     self.busy_label = None;
                     match res {
                         Ok(CommandResult::Batch(rep)) => {
-                            self.corpus_loaded = false;
+                            self.corpus_changed();
                             self.last_status = format!(
                                 "Hot Folder: {} processed, {} failed, {} skipped -> {}",
                                 rep.processed_count,
@@ -482,6 +476,7 @@ impl OcrCraftApp {
                                     file_path: Some(png_path),
                                     selected: false,
                                     ocr_text: String::new(),
+                                    ocr_engine: None,
                                     texture,
                                 });
                             }
@@ -621,16 +616,16 @@ impl OcrCraftApp {
     }
 
     fn refresh_corpus(&mut self) {
-        self.corpus_loaded = true;
-        self.last_corpus_query = self.corpus_query.clone();
-        if let Ok(CommandResult::CorpusItems { documents }) =
-            self.engine.dispatch(Command::CorpusSearch {
-                query: self.corpus_query.clone(),
-            })
-        {
-            self.corpus_results = documents;
-            self.cached_corpus_count = self.corpus_results.len();
+        if let Err(err) = self.corpus_ui.reload(self.engine.corpus()) {
+            self.push_log("ERR", err.to_string());
         }
+        self.cached_corpus_count = self.engine.corpus().len();
+    }
+
+    /// Documents were added elsewhere: update the count, reload the list when it is next shown.
+    fn corpus_changed(&mut self) {
+        self.corpus_ui.loaded = false;
+        self.cached_corpus_count = self.engine.corpus().len();
     }
 
     fn load_texture(ctx: &egui::Context, path: &PathBuf, id: u64) -> Option<egui::TextureHandle> {
@@ -687,6 +682,7 @@ impl OcrCraftApp {
             file_path: Some(path),
             selected: false,
             ocr_text: String::new(),
+            ocr_engine: None,
             texture,
         });
         self.active_page_idx = self.pages.len().saturating_sub(1);
@@ -1836,14 +1832,22 @@ impl eframe::App for OcrCraftApp {
                                 .clicked()
                             {
                                 let txt = self.pages[self.active_page_idx].ocr_text.clone();
+                                let mut tags =
+                                    ocrcraft_core::organizer::classify_document(&page_title, &txt)
+                                        .suggested_tags;
+                                tags.push("desktop".to_string());
                                 match self.engine.dispatch(Command::CorpusRegister {
                                     title: page_title.clone(),
                                     source_path: page_path.clone(),
                                     ocr_text: txt,
-                                    engine: self.selected_engine.clone(),
-                                    tags: vec!["desktop".to_string()],
+                                    engine: self.pages[self.active_page_idx]
+                                        .ocr_engine
+                                        .clone()
+                                        .unwrap_or_else(|| self.selected_engine.clone()),
+                                    tags,
                                 }) {
                                     Ok(CommandResult::CorpusItem(doc)) => {
+                                        self.corpus_changed();
                                         self.last_status =
                                             format!("Saved to Corpus Depot ({})", doc.id);
                                     }
@@ -2271,19 +2275,10 @@ impl eframe::App for OcrCraftApp {
                     );
                 }
                 ActiveView::Corpus => {
-                    if !self.corpus_loaded {
+                    if !self.corpus_ui.loaded {
                         self.refresh_corpus();
                     }
-                    let act = self.corpus_ui.draw(
-                        ui,
-                        &palette,
-                        &self.catalog,
-                        &mut self.corpus_query,
-                        &self.corpus_results,
-                    );
-                    if self.corpus_query != self.last_corpus_query {
-                        self.refresh_corpus();
-                    }
+                    let act = self.corpus_ui.draw(ui, &palette, &self.catalog);
                     match act {
                         CorpusAction::None => {}
                         CorpusAction::Refresh => self.refresh_corpus(),
@@ -2302,6 +2297,7 @@ impl eframe::App for OcrCraftApp {
                                 file_path: if p.is_file() { Some(p) } else { None },
                                 selected: false,
                                 ocr_text: doc.ocr_text,
+                                ocr_engine: Some(doc.engine),
                                 texture,
                             });
                             self.active_page_idx = self.pages.len().saturating_sub(1);
@@ -2327,6 +2323,7 @@ impl eframe::App for OcrCraftApp {
                                 file_path: None,
                                 selected: false,
                                 ocr_text: doc.ocr_text,
+                                ocr_engine: Some(doc.engine),
                                 texture: None,
                             });
                             self.active_page_idx = self.pages.len().saturating_sub(1);
@@ -2416,7 +2413,6 @@ impl eframe::App for OcrCraftApp {
                         CorpusAction::DeleteDoc(id) => match self.engine.delete_corpus_doc(&id) {
                             Ok(true) => {
                                 self.refresh_corpus();
-                                self.cached_corpus_count = self.corpus_results.len();
                                 self.push_log("INFO", format!("Deleted corpus document {id}"));
                             }
                             Ok(false) => self.push_log("WARN", format!("Document not found: {id}")),
