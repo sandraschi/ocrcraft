@@ -13,6 +13,7 @@ mod corpus_ui;
 mod help;
 mod i18n;
 mod llm_chat;
+mod pdf_ui;
 mod photo_repair;
 mod photo_ui;
 mod prefs;
@@ -77,6 +78,8 @@ enum BgResult {
         res: Result<Vec<PathBuf>, String>,
     },
     MultiPdfDone(Result<CommandResult, String>),
+    /// PDF Studio: number of the opened file and what happened.
+    Pdf(u64, pdf_ui::PdfMsg),
     OllamaModels(Result<Vec<String>, String>),
     ChatChunk(String),
     ChatDone(Result<(), String>),
@@ -95,6 +98,7 @@ fn open_worker_engine() -> Result<OcrCraftEngine, String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
     Scan(ScanDesk),
+    PdfStudio,
     Compare,
     Corpus,
     Chat,
@@ -103,11 +107,12 @@ enum ActiveView {
 }
 
 /// Sidebar order: scan pages, then what was scanned, then everything else.
-const NAV_ITEMS: [(ActiveView, &str, &str); 8] = [
+const NAV_ITEMS: [(ActiveView, &str, &str); 9] = [
     (ActiveView::Scan(ScanDesk::Doc), "DO", "ui.nav.doc_scan"),
     (ActiveView::Scan(ScanDesk::Book), "BK", "ui.nav.book_scan"),
     (ActiveView::Scan(ScanDesk::Photo), "PH", "ui.nav.photo_scan"),
     (ActiveView::Corpus, "DB", "ui.nav.corpus"),
+    (ActiveView::PdfStudio, "PD", "ui.nav.pdf"),
     (ActiveView::Compare, "DF", "ui.nav.compare"),
     (ActiveView::Chat, "AI", "ui.nav.chat"),
     (ActiveView::Log, "LG", "ui.nav.log"),
@@ -126,6 +131,7 @@ struct OcrCraftApp {
     desk: ScanDesk,
     photo_kind: PhotoKind,
     photo: photo_ui::PhotoState,
+    pdf: pdf_ui::PdfStudio,
     piles: [PagePile; 3],
     scanning: bool,
     ocr_pending: usize,
@@ -202,6 +208,7 @@ impl OcrCraftApp {
             desk: ScanDesk::Doc,
             photo_kind: PhotoKind::Prints,
             photo: photo_ui::PhotoState::default(),
+            pdf: pdf_ui::PdfStudio::default(),
             piles: Default::default(),
             scanning: false,
             ocr_pending: 0,
@@ -471,6 +478,7 @@ impl OcrCraftApp {
                     self.photo.folder_progress = Some((done, total, name));
                 }
                 BgResult::FolderDone(res) => self.folder_done(res),
+                BgResult::Pdf(file_no, msg) => self.pdf_message(ctx, file_no, msg),
                 BgResult::BatchDone(res) => {
                     self.busy_label = None;
                     match res {
@@ -550,6 +558,7 @@ impl OcrCraftApp {
             || self.scanning
             || self.ocr_pending > 0
             || self.photo.busy
+            || self.pdf.busy()
             || self.photo.folder_progress.is_some()
             || self.chat_dock.streaming
         {
@@ -771,7 +780,11 @@ impl OcrCraftApp {
             self.skin.toggle_daylight();
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
-            self.pick_files(ctx);
+            if self.active_view == ActiveView::PdfStudio {
+                self.pick_pdf(ctx);
+            } else {
+                self.pick_files(ctx);
+            }
         }
         if ctx.input_mut(|i| {
             i.consume_key(
@@ -1349,6 +1362,9 @@ impl eframe::App for OcrCraftApp {
         if matches!(self.active_view, ActiveView::Scan(_)) {
             self.render_page_rail(ui);
         }
+        if self.active_view == ActiveView::PdfStudio {
+            self.render_pdf_rail(ui);
+        }
         let palette = self.skin.palette();
         let doc_chars = self
             .pile()
@@ -1400,6 +1416,13 @@ impl eframe::App for OcrCraftApp {
                 .collect()
         });
         for path in dropped {
+            let is_pdf = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+            if is_pdf && self.active_view == ActiveView::PdfStudio {
+                self.open_pdf(&ctx, path);
+                continue;
+            }
             self.show_desk(self.desk);
             self.add_page_from_path(&ctx, self.desk, path);
         }
@@ -1464,6 +1487,7 @@ impl eframe::App for OcrCraftApp {
                 }
                 match self.active_view {
                     ActiveView::Scan(_) => self.draw_scan_desk(ui, &palette),
+                    ActiveView::PdfStudio => self.draw_pdf_studio(ui, &palette),
                     ActiveView::Compare => {
                         ui.columns(2, |cols| {
                             cols[0].add(
@@ -2104,6 +2128,7 @@ mod tests {
     fn glyph_allowlist_forbids_tofu_symbols() {
         let src = concat!(
             include_str!("main.rs"),
+            include_str!("pdf_ui.rs"),
             include_str!("photo_repair.rs"),
             include_str!("photo_ui.rs"),
             include_str!("scan_desk.rs"),
