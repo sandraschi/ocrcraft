@@ -141,11 +141,15 @@ impl ChatDockState {
                                 .set_file_name("ocrcraft_chat.json")
                                 .save_file()
                             {
-                                match format_chat_json(ollama_model, self.personality, &self.messages)
-                                    .and_then(|s| {
-                                        std::fs::write(&chosen, s)
-                                            .map_err(|e| format!("write failed: {e}"))
-                                    }) {
+                                match format_chat_json(
+                                    ollama_model,
+                                    self.personality,
+                                    &self.messages,
+                                )
+                                .and_then(|s| {
+                                    std::fs::write(&chosen, s)
+                                        .map_err(|e| format!("write failed: {e}"))
+                                }) {
                                     Ok(()) => {
                                         action = ChatDockAction::ExportSaved(
                                             chosen.to_string_lossy().into_owned(),
@@ -178,16 +182,14 @@ impl ChatDockState {
                                         );
                                     }
                                     Err(e) => {
-                                        action =
-                                            ChatDockAction::ExportError(format!("write failed: {e}"))
+                                        action = ChatDockAction::ExportError(format!(
+                                            "write failed: {e}"
+                                        ))
                                     }
                                 }
                             }
                         }
-                        if ui
-                            .small_button(catalog.tr("ui.chat.clear"))
-                            .clicked()
-                        {
+                        if ui.small_button(catalog.tr("ui.chat.clear")).clicked() {
                             self.messages.clear();
                             self.last_error = None;
                         }
@@ -205,16 +207,21 @@ impl ChatDockState {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.small(
-                                egui::RichText::new("Persona:").color(palette.text_secondary),
+                                egui::RichText::new(catalog.tr("ui.chat.persona"))
+                                    .color(palette.text_secondary),
                             );
                             let mut p = self.personality;
                             egui::ComboBox::from_id_salt("dock_personality")
                                 .width(170.0)
-                                .selected_text(p.label())
+                                .selected_text(catalog.tr(p.tr_key()))
                                 .show_ui(ui, |ui| {
                                     for item in ChatPersonality::ALL {
                                         if ui
-                                            .selectable_value(&mut p, item, item.label())
+                                            .selectable_value(
+                                                &mut p,
+                                                item,
+                                                catalog.tr(item.tr_key()),
+                                            )
                                             .changed()
                                         {
                                             self.personality = p;
@@ -225,11 +232,13 @@ impl ChatDockState {
                         });
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.small(egui::RichText::new("Model:").color(palette.text_secondary));
+                            ui.small(
+                                egui::RichText::new(catalog.tr("ui.chat.model"))
+                                    .color(palette.text_secondary),
+                            );
                             if discovered_models.is_empty() {
                                 ui.add(
-                                    egui::TextEdit::singleline(ollama_model)
-                                        .desired_width(145.0),
+                                    egui::TextEdit::singleline(ollama_model).desired_width(145.0),
                                 );
                             } else {
                                 egui::ComboBox::from_id_salt("dock_model")
@@ -247,8 +256,8 @@ impl ChatDockState {
                                     });
                             }
                             if ui
-                                .small_button("Sync")
-                                .on_hover_text(format!("List Ollama models @ {ollama_host}"))
+                                .small_button(catalog.tr("ui.chat.sync"))
+                                .on_hover_text(format!("Ollama @ {ollama_host}"))
                                 .clicked()
                             {
                                 action = ChatDockAction::RefreshModels;
@@ -265,21 +274,24 @@ impl ChatDockState {
                                 },
                             );
                             let ctx_txt = if doc_chars > 0 {
-                                format!("Page context: {doc_chars} chars")
+                                format!("OCR: {doc_chars} chars")
                             } else {
-                                "No OCR text attached yet".to_string()
+                                catalog.tr("ui.chat.no_context").to_string()
                             };
                             ui.small(egui::RichText::new(ctx_txt).color(palette.text_secondary));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let sk_lbl = if self.show_skills {
-                                    "Skills -"
-                                } else {
-                                    "Skills +"
-                                };
-                                if ui.small_button(sk_lbl).clicked() {
-                                    self.show_skills = !self.show_skills;
-                                }
-                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let sk_lbl = if self.show_skills {
+                                        catalog.tr("ui.chat.skills_hide")
+                                    } else {
+                                        catalog.tr("ui.chat.skills_show")
+                                    };
+                                    if ui.small_button(sk_lbl).clicked() {
+                                        self.show_skills = !self.show_skills;
+                                    }
+                                },
+                            );
                         });
                     });
 
@@ -293,7 +305,7 @@ impl ChatDockState {
                                 .add_enabled(
                                     !self.streaming,
                                     egui::Button::new(
-                                        egui::RichText::new(skill.label())
+                                        egui::RichText::new(catalog.tr(skill.tr_key()))
                                             .size(11.5)
                                             .color(palette.text_primary),
                                     )
@@ -321,11 +333,9 @@ impl ChatDockState {
                         if self.messages.is_empty() && !self.streaming {
                             ui.add_space(16.0);
                             ui.label(
-                                egui::RichText::new(
-                                    "Pick a 1-click OCR skill above or ask a question about the active scanned page.",
-                                )
-                                .size(12.5)
-                                .color(palette.text_secondary),
+                                egui::RichText::new(catalog.tr("ui.chat.empty_hint"))
+                                    .size(12.5)
+                                    .color(palette.text_secondary),
                             );
                         }
                         for msg in &self.messages {
@@ -344,17 +354,19 @@ impl ChatDockState {
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             egui::RichText::new(if is_user {
-                                                "You"
+                                                catalog.tr("ui.chat.you")
                                             } else {
-                                                "Assistant"
+                                                catalog.tr("ui.chat.assistant")
                                             })
                                             .size(11.5)
                                             .strong()
-                                            .color(if is_user {
-                                                palette.accent_a
-                                            } else {
-                                                palette.accent_ok
-                                            }),
+                                            .color(
+                                                if is_user {
+                                                    palette.accent_a
+                                                } else {
+                                                    palette.accent_ok
+                                                },
+                                            ),
                                         );
                                         if !msg.timestamp.is_empty() {
                                             ui.small(
@@ -366,16 +378,16 @@ impl ChatDockState {
                                             ui.with_layout(
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {
-                                                    if ui.small_button("Copy").clicked() {
+                                                    if ui
+                                                        .small_button(catalog.tr("ui.chat.copy"))
+                                                        .clicked()
+                                                    {
                                                         ui.ctx().copy_text(msg.content.clone());
                                                     }
                                                     if has_active_page
                                                         && ui
                                                             .small_button(
                                                                 catalog.tr("ui.chat.apply_ocr"),
-                                                            )
-                                                            .on_hover_text(
-                                                                "Replace active page OCR text with this reply",
                                                             )
                                                             .clicked()
                                                     {
@@ -407,7 +419,7 @@ impl ChatDockState {
                                     ui.horizontal(|ui| {
                                         ui.spinner();
                                         ui.label(
-                                            egui::RichText::new("Streaming...")
+                                            egui::RichText::new(catalog.tr("ui.chat.streaming"))
                                                 .size(11.5)
                                                 .strong()
                                                 .color(palette.accent_warn),
@@ -437,25 +449,22 @@ impl ChatDockState {
                 ui.separator();
 
                 // 5. Composer + Send / Stop
-                let enter_send = ui.input(|i| {
-                    i.key_pressed(egui::Key::Enter) && !i.modifiers.shift
-                });
+                let enter_send =
+                    ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
                 let resp = ui.add(
                     egui::TextEdit::multiline(&mut self.input)
                         .desired_width(f32::INFINITY)
                         .desired_rows(2)
-                        .hint_text("Ask about this scan... (Enter to send, Shift+Enter newline)"),
+                        .hint_text(catalog.tr("ui.chat.input_hint")),
                 );
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.small(
-                        egui::RichText::new("Ctrl+J toggle").color(palette.text_secondary),
-                    );
+                    ui.small(egui::RichText::new("Ctrl+J").color(palette.text_secondary));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.streaming {
                             if ui
                                 .button(
-                                    egui::RichText::new("Stop")
+                                    egui::RichText::new(catalog.tr("ui.chat.stop"))
                                         .strong()
                                         .color(palette.accent_err),
                                 )

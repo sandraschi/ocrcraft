@@ -2291,11 +2291,12 @@ impl eframe::App for OcrCraftApp {
                         self.persist_prefs();
                     }
                     let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
+                    let dock_hint = self.catalog.tr("ui.chat.dock_open_hint").to_string();
                     let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
                     skin_card(ui, &palette, |ui| {
                         ui.heading(&dock_title);
                         ui.add_space(6.0);
-                        ui.label("Keep the AI Chat Dock open while working in Workspace, Book Scan, Compare, or Corpus Depot. Press Ctrl+J anytime to toggle it.");
+                        ui.label(&dock_hint);
                         ui.add_space(8.0);
                         if ui.button(&ret_ws).clicked() {
                             self.active_view = ActiveView::Workspace;

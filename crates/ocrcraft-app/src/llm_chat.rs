@@ -57,6 +57,17 @@ impl ChatPersonality {
         }
     }
 
+    pub fn tr_key(self) -> &'static str {
+        match self {
+            Self::Archivist => "ui.chat.persona.archivist",
+            Self::ConcisePeer => "ui.chat.persona.concise_peer",
+            Self::Proofreader => "ui.chat.persona.proofreader",
+            Self::LegalHawk => "ui.chat.persona.legal_hawk",
+            Self::Translator => "ui.chat.persona.translator",
+            Self::TokyoNekomimiGal => "ui.chat.persona.tokyo_nekomimi",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Archivist => "Archivist (Default)",
@@ -112,14 +123,14 @@ impl OcrSkill {
         Self::RedactCheck,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn tr_key(self) -> &'static str {
         match self {
-            Self::Summarize => "Summarize",
-            Self::ProofreadOcr => "Proofread OCR",
-            Self::ExtractTable => "Extract Table",
-            Self::ExtractFacts => "Key Facts",
-            Self::TranslateDeEn => "DE <-> EN",
-            Self::RedactCheck => "PII / Redact",
+            Self::Summarize => "ui.chat.skill.summarize",
+            Self::ProofreadOcr => "ui.chat.skill.proofread",
+            Self::ExtractTable => "ui.chat.skill.extract_table",
+            Self::ExtractFacts => "ui.chat.skill.extract_facts",
+            Self::TranslateDeEn => "ui.chat.skill.translate",
+            Self::RedactCheck => "ui.chat.skill.redact_check",
         }
     }
 

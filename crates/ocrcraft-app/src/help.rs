@@ -1,5 +1,5 @@
 //! In-app Craft Help Center modal with tabbed topics, searchable 39-command reference,
-//! keyboard shortcuts, and About / StoryTold independence notice.
+//! keyboard shortcuts, and About / StoryTold independence notice -- 100% localized via i18n.
 
 use eframe::egui::{self, CornerRadius, Margin, Stroke, Vec2};
 use ocrcraft_core::command_catalog;
@@ -64,7 +64,7 @@ impl HelpState {
                         .corner_radius(CornerRadius::same(8))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
-                            ui.set_min_width(170.0);
+                            ui.set_min_width(175.0);
                             ui.set_min_height(460.0);
                             ui.vertical(|ui| {
                                 for (tab, key) in [
@@ -94,16 +94,16 @@ impl HelpState {
                     egui::ScrollArea::vertical()
                         .id_salt("help_center_body")
                         .show(ui, |ui| {
-                            ui.set_min_width(580.0);
+                            ui.set_min_width(575.0);
                             match self.tab {
-                                HelpTab::Quickstart => draw_quickstart(ui, palette),
-                                HelpTab::BookAndDuplex => draw_book_help(ui, palette),
-                                HelpTab::PhotoAndFilm => draw_photo_help(ui, palette),
-                                HelpTab::Shortcuts => draw_shortcuts(ui, palette),
+                                HelpTab::Quickstart => draw_quickstart(ui, palette, catalog),
+                                HelpTab::BookAndDuplex => draw_book_help(ui, palette, catalog),
+                                HelpTab::PhotoAndFilm => draw_photo_help(ui, palette, catalog),
+                                HelpTab::Shortcuts => draw_shortcuts(ui, palette, catalog),
                                 HelpTab::Commands => {
-                                    draw_commands(ui, palette, &mut self.cmd_filter)
+                                    draw_commands(ui, palette, catalog, &mut self.cmd_filter)
                                 }
-                                HelpTab::About => draw_about(ui, palette),
+                                HelpTab::About => draw_about(ui, palette, catalog),
                             }
                         });
                 });
@@ -112,9 +112,9 @@ impl HelpState {
     }
 }
 
-fn draw_quickstart(ui: &mut egui::Ui, palette: &SkinPalette) {
+fn draw_quickstart(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
     ui.label(
-        egui::RichText::new("Quickstart Guide")
+        egui::RichText::new(catalog.tr("ui.help.qs.heading"))
             .size(18.0)
             .strong()
             .color(palette.text_primary),
@@ -122,35 +122,35 @@ fn draw_quickstart(ui: &mut egui::Ui, palette: &SkinPalette) {
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("1. Capture or Drop Any Document")
+            egui::RichText::new(catalog.tr("ui.help.qs.s1_title"))
                 .strong()
                 .color(palette.accent_ok),
         );
-        ui.label("Drop PNG, JPEG, TIFF, BMP, or multi-page PDF files onto the window, click Open Image/PDF, or click Scan Page / Photocopy in the left rail.");
+        ui.label(catalog.tr("ui.help.qs.s1_body"));
     });
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("2. Run Offline OCR & Edit")
+            egui::RichText::new(catalog.tr("ui.help.qs.s2_title"))
                 .strong()
                 .color(palette.accent_a),
         );
-        ui.label("Windows WinRT OCR runs 100% offline by default (auto never uploads to cloud). Switch engines in the Workspace toolbar to use local Ollama Vision or BYOK Mistral/DeepSeek.");
+        ui.label(catalog.tr("ui.help.qs.s2_body"));
     });
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("3. Export, File, or Chat")
+            egui::RichText::new(catalog.tr("ui.help.qs.s3_title"))
                 .strong()
                 .color(palette.accent_b),
         );
-        ui.label("Export to word-aligned Searchable PDF, DOCX, RTF, XLSX, or EPUB 3. File into the local SQLite FTS5 Corpus Depot, publish to WikiCraft, or ask questions in the Ollama Chat tab.");
+        ui.label(catalog.tr("ui.help.qs.s3_body"));
     });
 }
 
-fn draw_book_help(ui: &mut egui::Ui, palette: &SkinPalette) {
+fn draw_book_help(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
     ui.label(
-        egui::RichText::new("Book Scan Studio & Duplex ADF")
+        egui::RichText::new(catalog.tr("ui.help.book.heading"))
             .size(18.0)
             .strong()
             .color(palette.text_primary),
@@ -158,26 +158,26 @@ fn draw_book_help(ui: &mut egui::Ui, palette: &SkinPalette) {
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("Paperback Flatbed Spreads")
+            egui::RichText::new(catalog.tr("ui.help.book.s1_title"))
                 .strong()
                 .color(palette.accent_a),
         );
-        ui.label("Enable 'Auto-Split Book Spreads' in Settings or the Book Scan view. Lay an open book flat on the glass and scan: OCRCraft detects the dark spine gutter, splits left and right pages cleanly, and supports RTL reading order.");
+        ui.label(catalog.tr("ui.help.book.s1_body"));
     });
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("Document Feeders & Duplex")
+            egui::RichText::new(catalog.tr("ui.help.book.s2_title"))
                 .strong()
                 .color(palette.accent_ok),
         );
-        ui.label("Choose Source = Feeder and toggle Duplex in Settings or Book Scan for automatic double-sided ADF capture (WinRT and AirScan/eSCL). For simplex feeders, scan odd and even stacks and combine with scan.interleave_duplex.");
+        ui.label(catalog.tr("ui.help.book.s2_body"));
     });
 }
 
-fn draw_photo_help(ui: &mut egui::Ui, palette: &SkinPalette) {
+fn draw_photo_help(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
     ui.label(
-        egui::RichText::new("Photo & Slide Restoration + PhotoCraft / LightCraft")
+        egui::RichText::new(catalog.tr("ui.help.photo.heading"))
             .size(18.0)
             .strong()
             .color(palette.text_primary),
@@ -185,26 +185,26 @@ fn draw_photo_help(ui: &mut egui::Ui, palette: &SkinPalette) {
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("Film & Slide Pipeline")
+            egui::RichText::new(catalog.tr("ui.help.photo.s1_title"))
                 .strong()
                 .color(palette.accent_a),
         );
-        ui.label("- Invert Negative: removes C-41 orange film base mask or inverts B&W negatives.\n- Split Bed Photos: auto-crops multiple prints or mounted 35mm slides from one flatbed scan.\n- IR Clean: uses a paired monochrome infrared scan (or explicit RGBI alpha_is_ir=true) to remove dust/scratches on dye-based C-41/E-6 films (not silver B&W or Kodachrome).\n- Restore Fading & Reduce Grain: corrects archival magenta/cyan casts and smooths film grain while preserving edges.");
+        ui.label(catalog.tr("ui.help.photo.s1_body"));
     });
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
         ui.label(
-            egui::RichText::new("StoryTold Ecosystem Handoff")
+            egui::RichText::new(catalog.tr("ui.help.photo.s2_title"))
                 .strong()
                 .color(palette.accent_b),
         );
-        ui.label("Click 'Open in PhotoCraft' or 'Open in LightCraft' to stage a lossless copy + JSON metadata sidecar and launch the installed app automatically.");
+        ui.label(catalog.tr("ui.help.photo.s2_body"));
     });
 }
 
-fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette) {
+fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
     ui.label(
-        egui::RichText::new("Keyboard Shortcuts")
+        egui::RichText::new(catalog.tr("ui.help.keys.heading"))
             .size(18.0)
             .strong()
             .color(palette.text_primary),
@@ -216,14 +216,14 @@ fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette) {
             .spacing(Vec2::new(24.0, 8.0))
             .striped(true)
             .show(ui, |ui| {
-                for (keys, desc) in [
-                    ("F1", "Open Help Center"),
-                    ("Ctrl + O", "Open Image or PDF file"),
-                    ("Ctrl + Shift + S", "Scan Page from active scanner"),
-                    ("Ctrl + B", "Toggle Sidebar / Topbar navigation layout"),
-                    ("Ctrl + J", "Toggle AI Chat Dock (right sidebar)"),
-                    ("Ctrl + Shift + T", "Toggle Light / Dark theme"),
-                    ("Escape", "Close Welcome Screen or Help Center"),
+                for (keys, key_id) in [
+                    ("F1", "ui.help.keys.f1"),
+                    ("Ctrl + O", "ui.help.keys.open"),
+                    ("Ctrl + Shift + S", "ui.help.keys.scan"),
+                    ("Ctrl + B", "ui.help.keys.nav"),
+                    ("Ctrl + J", "ui.help.keys.chat"),
+                    ("Ctrl + Shift + T", "ui.help.keys.theme"),
+                    ("Escape", "ui.help.keys.esc"),
                 ] {
                     ui.label(
                         egui::RichText::new(keys)
@@ -231,26 +231,24 @@ fn draw_shortcuts(ui: &mut egui::Ui, palette: &SkinPalette) {
                             .strong()
                             .color(palette.accent_a),
                     );
-                    ui.label(desc);
+                    ui.label(catalog.tr(key_id));
                     ui.end_row();
                 }
             });
     });
 }
 
-fn draw_commands(ui: &mut egui::Ui, palette: &SkinPalette, filter: &mut String) {
+fn draw_commands(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog, filter: &mut String) {
     let cat = command_catalog();
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(format!("Command Catalog ({} CLI & MCP Tools)", cat.len()))
-                .size(18.0)
-                .strong()
-                .color(palette.text_primary),
-        );
-    });
+    ui.label(
+        egui::RichText::new(catalog.tr("ui.help.cmds.heading"))
+            .size(18.0)
+            .strong()
+            .color(palette.text_primary),
+    );
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.label("Filter:");
+        ui.label(catalog.tr("ui.help.cmds.filter"));
         ui.text_edit_singleline(filter);
     });
     ui.add_space(8.0);
@@ -263,9 +261,10 @@ fn draw_commands(ui: &mut egui::Ui, palette: &SkinPalette, filter: &mut String) 
             .striped(true)
             .show(ui, |ui| {
                 for spec in &cat {
+                    let localized_desc = catalog.tr(&spec.id);
                     if !q.is_empty()
                         && !spec.id.to_ascii_lowercase().contains(&q)
-                        && !spec.description.to_ascii_lowercase().contains(&q)
+                        && !localized_desc.to_ascii_lowercase().contains(&q)
                     {
                         continue;
                     }
@@ -275,14 +274,14 @@ fn draw_commands(ui: &mut egui::Ui, palette: &SkinPalette, filter: &mut String) 
                             .strong()
                             .color(palette.accent_a),
                     );
-                    ui.label(&spec.description);
+                    ui.label(localized_desc);
                     ui.end_row();
                 }
             });
     });
 }
 
-fn draw_about(ui: &mut egui::Ui, palette: &SkinPalette) {
+fn draw_about(ui: &mut egui::Ui, palette: &SkinPalette, catalog: &Catalog) {
     ui.label(
         egui::RichText::new(format!("OCRCraft v{}", env!("CARGO_PKG_VERSION")))
             .size(18.0)
@@ -291,13 +290,12 @@ fn draw_about(ui: &mut egui::Ui, palette: &SkinPalette) {
     );
     ui.add_space(8.0);
     skin_card(ui, palette, |ui| {
-        ui.label("Offline-first, pure-Rust desktop OCR, scanning, book digitization, PDF studio, and photo/slide restoration suite.");
+        ui.label(catalog.tr("ui.help.about.desc"));
         ui.add_space(8.0);
-        ui.label("Architecture: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 tools) + ocrcraft-app (L3 egui 0.37 GPU desktop).");
+        ui.label(catalog.tr("ui.help.about.arch"));
         ui.add_space(8.0);
         ui.label(
-            egui::RichText::new("Independent community Craft app by Sandra Schipal. Not affiliated with or endorsed by StoryTold / ArtCraft Studio.")
-                .color(palette.text_secondary),
+            egui::RichText::new(catalog.tr("ui.help.about.notice")).color(palette.text_secondary),
         );
     });
 }
