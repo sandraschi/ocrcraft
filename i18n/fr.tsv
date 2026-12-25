@@ -297,3 +297,13 @@
 @id	ui.check.area_add	Ajouter au texte
 @id	ui.check.area_only	Garder seulement ce texte
 @id	ui.check.area_close	Fermer
+@id	ui.watch.on	Surveiller un dossier
+@id	ui.watch.hint	Lit automatiquement les nouvelles numérisations de ce dossier tant qu'OCRCraft est ouvert et les ajoute au Depot Corpus. Les fichiers déjà présents ne sont pas touchés ; utilisez Dossier actif pour ceux-ci. Les numérisations restent à leur place. La lecture se fait sur cet ordinateur avec Windows OCR.
+@id	ui.watch.choose	Autre dossier...
+@id	ui.watch.waiting	En attente de nouvelles numérisations
+@id	ui.watch.reading	Lecture
+@id	ui.watch.read	Lus
+@id	ui.watch.depot	Afficher dans Depot Corpus
+@id	ui.watch.failed	Non lus
+@id	ui.watch.retry	Réessayer
+@id	ui.watch.problem	Le dossier ne peut pas être surveillé pour le moment

@@ -297,3 +297,13 @@
 @id	ui.check.area_add	Añadir al texto
 @id	ui.check.area_only	Conservar solo este texto
 @id	ui.check.area_close	Cerrar
+@id	ui.watch.on	Vigilar una carpeta
+@id	ui.watch.hint	Lee por sí solo los nuevos escaneos de esta carpeta mientras OCRCraft está abierto y los añade a Archivo Corpus. Los archivos que ya están allí no se tocan; para esos use Carpeta activa. Los escaneos se quedan donde están. La lectura se hace en este ordenador con Windows OCR.
+@id	ui.watch.choose	Otra carpeta...
+@id	ui.watch.waiting	Esperando nuevos escaneos
+@id	ui.watch.reading	Leyendo
+@id	ui.watch.read	Leídos
+@id	ui.watch.depot	Mostrar en Archivo Corpus
+@id	ui.watch.failed	No leídos
+@id	ui.watch.retry	Reintentar
+@id	ui.watch.problem	Ahora no se puede vigilar la carpeta

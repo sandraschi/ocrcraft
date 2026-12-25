@@ -297,3 +297,13 @@
 @id	ui.check.area_add	添加到文本
 @id	ui.check.area_only	只保留此文本
 @id	ui.check.area_close	关闭
+@id	ui.watch.on	监视文件夹
+@id	ui.watch.hint	OCRCraft 打开期间，自动读取此文件夹中的新扫描件并加入文档库。已有的文件不会被处理，请用热文件夹处理它们。扫描件保留在原处。读取由本机的 Windows OCR 完成。
+@id	ui.watch.choose	其他文件夹...
+@id	ui.watch.waiting	正在等待新扫描件
+@id	ui.watch.reading	正在读取
+@id	ui.watch.read	已读取
+@id	ui.watch.depot	在文档库中显示
+@id	ui.watch.failed	未能读取
+@id	ui.watch.retry	重试
+@id	ui.watch.problem	目前无法监视该文件夹

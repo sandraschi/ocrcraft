@@ -297,3 +297,13 @@
 @id	ui.check.area_add	텍스트에 추가
 @id	ui.check.area_only	이 텍스트만 남기기
 @id	ui.check.area_close	닫기
+@id	ui.watch.on	폴더 감시
+@id	ui.watch.hint	OCRCraft가 열려 있는 동안 이 폴더의 새 스캔을 자동으로 읽어 문서 보관함에 추가합니다. 이미 있는 파일은 건드리지 않습니다. 그런 파일에는 핫 폴더를 사용하세요. 스캔은 원래 위치에 남습니다. 이 컴퓨터의 Windows OCR로 읽습니다.
+@id	ui.watch.choose	다른 폴더...
+@id	ui.watch.waiting	새 스캔을 기다리는 중
+@id	ui.watch.reading	읽는 중
+@id	ui.watch.read	읽음
+@id	ui.watch.depot	문서 보관함에서 보기
+@id	ui.watch.failed	읽지 못함
+@id	ui.watch.retry	다시 시도
+@id	ui.watch.problem	지금은 폴더를 감시할 수 없습니다

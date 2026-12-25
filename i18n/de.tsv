@@ -297,3 +297,13 @@
 @id	ui.check.area_add	Zum Text hinzufuegen
 @id	ui.check.area_only	Nur diesen Text behalten
 @id	ui.check.area_close	Schliessen
+@id	ui.watch.on	Ordner ueberwachen
+@id	ui.watch.hint	Liest neue Scans in diesem Ordner von selbst, solange OCRCraft offen ist, und legt sie ins Archiv-Depot. Dateien, die schon dort sind, bleiben unberuehrt; dafuer gibt es Hot Folder. Die Scans bleiben, wo sie sind. Gelesen wird mit Windows OCR auf diesem Computer.
+@id	ui.watch.choose	Anderer Ordner...
+@id	ui.watch.waiting	Wartet auf neue Scans
+@id	ui.watch.reading	Liest
+@id	ui.watch.read	Gelesen
+@id	ui.watch.depot	Im Archiv-Depot zeigen
+@id	ui.watch.failed	Nicht gelesen
+@id	ui.watch.retry	Nochmal versuchen
+@id	ui.watch.problem	Der Ordner kann gerade nicht ueberwacht werden

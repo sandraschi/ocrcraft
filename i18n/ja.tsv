@@ -297,3 +297,13 @@
 @id	ui.check.area_add	テキストに追加
 @id	ui.check.area_only	このテキストだけを残す
 @id	ui.check.area_close	閉じる
+@id	ui.watch.on	フォルダーを監視
+@id	ui.watch.hint	OCRCraft を開いている間、このフォルダーに入った新しいスキャンを自動で読み取り、コーパス保管庫に追加します。すでにあるファイルには触れません。それらにはホットフォルダを使ってください。スキャンは元の場所に残ります。読み取りはこのコンピューターの Windows OCR で行います。
+@id	ui.watch.choose	別のフォルダー...
+@id	ui.watch.waiting	新しいスキャンを待っています
+@id	ui.watch.reading	読み取り中
+@id	ui.watch.read	読み取り済み
+@id	ui.watch.depot	コーパス保管庫で表示
+@id	ui.watch.failed	読み取れなかったもの
+@id	ui.watch.retry	再試行
+@id	ui.watch.problem	現在フォルダーを監視できません
