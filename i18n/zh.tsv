@@ -88,45 +88,45 @@
 @id	ui.status.engines	OCR 引擎
 @id	ui.status.corpus	文档库数量
 @id	ui.status.scanner	WIA 扫描仪
-@id	system.status	Return app version, available OCR engines, and corpus stats
-@id	engine.list	List registered OCR engines and their availability
-@id	ocr.process	Run OCR on a document path using the selected engine
-@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
-@id	corpus.register	Register an OCR document in the local Corpus Depot
-@id	corpus.search	Search the Corpus Depot by text query or tag
-@id	corpus.list	List registered documents in the Corpus Depot
-@id	scan.list	List connected WIA/TWAIN/eSCL scanners
-@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
-@id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
-@id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
-@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
-@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
-@id	image.split_spread	Split a two-page book spread along the center spine gutter
-@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
-@id	image.check_blank	Detect whether a scanned page image is effectively blank
-@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
-@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
-@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
-@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
-@id	pdf.redact	Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)
-@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
-@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
-@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
-@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
-@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
-@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
-@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
-@id	wikicraft.search	Search related pages in a running WikiCraft instance
-@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
-@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
-@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
-@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
-@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
-@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
-@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
-@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
-@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
-@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	system.status	返回应用版本、可用 OCR 引擎与文档库统计
+@id	engine.list	列出已注册的 OCR 引擎及其可用状态
+@id	ocr.process	使用指定引擎对图像或 PDF 执行 OCR
+@id	diff.compare	对比两段文本并返回相似度、摘要、差异块和统一 diff
+@id	corpus.register	将 OCR 文档注册到本地文档库
+@id	corpus.search	按关键词或标签搜索文档库
+@id	corpus.list	列出文档库中所有已注册文档
+@id	scan.list	列出已连接的 WIA/TWAIN/eSCL 扫描仪
+@id	scan.capture	从平板或进纸器扫描仪采集扫描件
+@id	scan.escl_capabilities	通过 HTTP 查询 AirScan / eSCL 网络扫描仪能力
+@id	scan.escl_capture	通过 HTTP 从 AirScan / eSCL 网络扫描仪采集扫描件
+@id	scan.interleave_duplex	将手动双面扫描的奇数页和偶数页按阅读顺序交错合并
+@id	image.rotate	将扫描页面图像旋转 90、180 或 270 度
+@id	image.split_spread	沿书脊中缝将双页书籍跨页拆分为左右两页
+@id	image.clean_shadow	均衡书脊中缝阴影和不均匀光照
+@id	image.check_blank	检测扫描页面是否为空白页
+@id	pdf.create_searchable	对图像或 PDF 执行 OCR 并生成词对齐的可搜索 PDF
+@id	pdf.create_searchable_batch	按顺序对多张图像或 PDF 执行 OCR 并合并为单个可搜索 PDF
+@id	pdf.inspect	检查 PDF 的页数、旋转角度与文本预览
+@id	pdf.transform	重排、删除和旋转 PDF 页面
+@id	pdf.redact	不可逆涂黑 PDF 敏感区域（将所有页面栅格化为 150 DPI 并移除全部文本层）
+@id	export.docx	将 OCR 文本与 Markdown 表格导出为 Word .docx 文件
+@id	export.rtf	将 OCR 文本与 Markdown 表格导出为 .rtf 富文本文件
+@id	export.xlsx	将 OCR 表格或结构化行导出为 Excel .xlsx 工作簿
+@id	export.epub	将扫描的书籍章节组装为 EPUB 3 电子书
+@id	organize.classify	按类别、日期、金额和建议标签对 OCR 文档分类
+@id	organize.file	将扫描件与 Markdown 旁注文件归档至类别/年份目录
+@id	wikicraft.publish	将带双链的 OCR 文档直接发布到 WikiCraft
+@id	wikicraft.search	在运行中的 WikiCraft 实例中搜索相关页面
+@id	photo.invert_negative	将 C-41 彩色或黑白胶片负片反转为正片图像
+@id	photo.split_bed	从单张平板扫描图中自动裁切多张照片或 35mm 幻灯片
+@id	photo.despeckle	对扫描照片或幻灯片应用中值滤波除尘去划痕
+@id	photocraft.send	携带元数据暂存扫描照片或幻灯片并在 PhotoCraft 中打开
+@id	lightcraft.send	携带元数据暂存扫描照片或幻灯片并在 LightCraft 中打开
+@id	photo.ir_clean	利用红外通道（RGBI 或配对 IR 扫描）去除 C-41/E-6 彩色胶片灰尘和划痕
+@id	photo.restore_fading	通过分通道黑白场平衡修复老旧幻灯片和照片褪色偏色
+@id	photo.reduce_grain	对扫描胶片应用保边降颗粒处理（light/medium/heavy）
+@id	scan.photocopy	一键复印：扫描页面并直接发送到默认打印机
+@id	batch.process_folder	对收件箱目录执行热文件夹批量 OCR、可搜索 PDF 导出与自动归档
 @id	menu.view.nav_layout	切换侧边栏 / 顶部栏
 @id	menu.help.center	帮助中心 (F1)
 @id	menu.help.shortcuts	键盘快捷键
@@ -154,3 +154,59 @@
 @id	ui.chat.apply_ocr	应用到 OCR
 @id	ui.chat.dock_open_title	AI 对话栏已在右侧边栏打开
 @id	ui.chat.return_workspace	返回工作区
+@id	ui.help.qs.heading	快速入门指南
+@id	ui.help.qs.s1_title	1. 扫描或拖放任意文档
+@id	ui.help.qs.s1_body	将 PNG、JPEG、TIFF、BMP 或多页 PDF 拖放到窗口中，或点击左侧的扫描页面 / 复印。
+@id	ui.help.qs.s2_title	2. 运行离线 OCR 并编辑
+@id	ui.help.qs.s2_body	Windows WinRT OCR 默认 100% 离线运行（auto 模式绝不会上传到云端）。可在工作区工具栏切换至本地 Ollama Vision 或 BYOK Mistral/DeepSeek。
+@id	ui.help.qs.s3_title	3. 导出、归档或对话
+@id	ui.help.qs.s3_body	可导出为词对齐可搜索 PDF、DOCX、RTF、XLSX 或 EPUB 3；归档至本地 SQLite FTS5 文档库、发布到 WikiCraft，或使用右侧 AI 对话栏（Ctrl+J）。
+@id	ui.help.book.heading	书籍扫描工作室与双面 ADF
+@id	ui.help.book.s1_title	平板扫描平装书跨页
+@id	ui.help.book.s1_body	在设置或书籍扫描视图中启用自动分割跨页。将打开的书平放在玻璃板上扫描：OCRCraft 会检测装订中缝、自动拆分为左右两页，并支持从右到左（RTL）顺序。
+@id	ui.help.book.s2_title	文档进纸器（ADF）与双面扫描
+@id	ui.help.book.s2_body	在设置或书籍扫描中选择来源为进纸器（Feeder）并开启双面，即可进行自动双面 ADF 扫描（支持 WinRT 与 AirScan/eSCL）。单面进纸器可用 scan.interleave_duplex 交错合并奇偶页。
+@id	ui.help.photo.heading	照片与幻灯片修复 + PhotoCraft / LightCraft 协同
+@id	ui.help.photo.s1_title	胶片与幻灯片处理流程
+@id	ui.help.photo.s1_body	负片反转可去除 C-41 橙色片基或反转黑白负片；分割平板照片可自动裁切多张照片或 35mm 幻灯片；红外除尘可利用配对 IR 通道去除 C-41/E-6 彩色胶片灰尘；褪色修复与降颗粒可还原老旧幻灯片。
+@id	ui.help.photo.s2_title	发送到 PhotoCraft / LightCraft
+@id	ui.help.photo.s2_body	点击在 PhotoCraft 中打开或在 LightCraft 中打开，即可生成无损副本与 JSON 元数据并自动启动已安装的对应应用。
+@id	ui.help.keys.heading	键盘快捷键
+@id	ui.help.keys.f1	打开帮助中心
+@id	ui.help.keys.open	打开图像或 PDF 文件
+@id	ui.help.keys.scan	从当前扫描仪扫描页面
+@id	ui.help.keys.nav	切换侧边栏 / 顶部栏导航布局
+@id	ui.help.keys.chat	切换 AI 对话栏（右侧边栏）
+@id	ui.help.keys.theme	切换浅色 / 深色主题
+@id	ui.help.keys.esc	关闭欢迎界面或帮助中心
+@id	ui.help.cmds.heading	命令目录（39 个 CLI 与 MCP 工具）
+@id	ui.help.cmds.filter	筛选：
+@id	ui.help.about.desc	离线优先的纯 Rust 桌面 OCR、扫描、书籍数字化、PDF 工作室与照片/幻灯片修复套件。
+@id	ui.help.about.arch	架构：ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 工具) + ocrcraft-app (L3 egui 0.37 GPU 桌面端)。
+@id	ui.help.about.notice	由 Sandra Schipal 开发的独立社区 Craft 应用，与 StoryTold / ArtCraft Studio 无关。
+@id	ui.chat.persona	角色：
+@id	ui.chat.model	模型：
+@id	ui.chat.sync	同步
+@id	ui.chat.skills_hide	技能 -
+@id	ui.chat.skills_show	技能 +
+@id	ui.chat.you	你
+@id	ui.chat.assistant	助手
+@id	ui.chat.copy	复制
+@id	ui.chat.stop	停止
+@id	ui.chat.streaming	正在流式输出...
+@id	ui.chat.no_context	尚未附加 OCR 文本
+@id	ui.chat.empty_hint	选择上方的一键 OCR 技能，或直接针对当前扫描页面提问。
+@id	ui.chat.input_hint	针对此扫描提问...（Enter 发送，Shift+Enter 换行）
+@id	ui.chat.dock_open_hint	在工作区、书籍扫描、对比或文档库工作时可保持右侧 AI 对话栏常开，随时按 Ctrl+J 切换。
+@id	ui.chat.persona.archivist	档案员（默认）
+@id	ui.chat.persona.concise_peer	精简专家
+@id	ui.chat.persona.proofreader	OCR 校对员
+@id	ui.chat.persona.legal_hawk	法务与脱敏审查
+@id	ui.chat.persona.translator	翻译官（德/英）
+@id	ui.chat.persona.tokyo_nekomimi	东京猫耳辣妹
+@id	ui.chat.skill.summarize	总结
+@id	ui.chat.skill.proofread	校对 OCR
+@id	ui.chat.skill.extract_table	提取表格
+@id	ui.chat.skill.extract_facts	提取要点
+@id	ui.chat.skill.translate	德 <-> 英
+@id	ui.chat.skill.redact_check	隐私脱敏检查

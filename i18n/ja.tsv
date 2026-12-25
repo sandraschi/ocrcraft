@@ -88,45 +88,45 @@
 @id	ui.status.engines	OCRエンジン
 @id	ui.status.corpus	保管文書
 @id	ui.status.scanner	WIAスキャナー
-@id	system.status	Return app version, available OCR engines, and corpus stats
-@id	engine.list	List registered OCR engines and their availability
-@id	ocr.process	Run OCR on a document path using the selected engine
-@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
-@id	corpus.register	Register an OCR document in the local Corpus Depot
-@id	corpus.search	Search the Corpus Depot by text query or tag
-@id	corpus.list	List registered documents in the Corpus Depot
-@id	scan.list	List connected WIA/TWAIN/eSCL scanners
-@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
-@id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
-@id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
-@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
-@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
-@id	image.split_spread	Split a two-page book spread along the center spine gutter
-@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
-@id	image.check_blank	Detect whether a scanned page image is effectively blank
-@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
-@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
-@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
-@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
-@id	pdf.redact	Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)
-@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
-@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
-@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
-@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
-@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
-@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
-@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
-@id	wikicraft.search	Search related pages in a running WikiCraft instance
-@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
-@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
-@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
-@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
-@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
-@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
-@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
-@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
-@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
-@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	system.status	アプリバージョン、利用可能なOCRエンジン、保管庫統計を取得
+@id	engine.list	登録済みOCRエンジンと利用可否を一覧表示
+@id	ocr.process	指定したエンジンで画像またはPDFにOCRを実行
+@id	diff.compare	2つのテキストを比較し類似度・差分ハンク・統一diffを返す
+@id	corpus.register	OCR文書をローカルコーパス保管庫に登録
+@id	corpus.search	テキストまたはタグでコーパス保管庫を検索
+@id	corpus.list	コーパス保管庫の登録文書をすべて一覧表示
+@id	scan.list	接続されているWIA/TWAIN/eSCLスキャナーを一覧表示
+@id	scan.capture	フラットベッドまたはADFスキャナーからスキャンを取得
+@id	scan.escl_capabilities	AirScan / eSCLネットワークスキャナーの機能をHTTPで照会
+@id	scan.escl_capture	AirScan / eSCLネットワークスキャナーからHTTP経由でスキャン
+@id	scan.interleave_duplex	手動両面スキャンの奇数ページ束と偶数ページ束を正しい順に統合
+@id	image.rotate	スキャン画像を90度・180度・270度回転
+@id	image.split_spread	書籍の見開き2ページを中央の綴じ目で左右に分割
+@id	image.clean_shadow	書籍の綴じ目の影や照明ムラを補正
+@id	image.check_blank	スキャンページが白紙かどうかを判定
+@id	pdf.create_searchable	画像またはPDFにOCRを実行し単語位置合わせ済みの検索可能PDFを作成
+@id	pdf.create_searchable_batch	複数の画像またはPDFにOCRを実行し1つの検索可能PDFに統合
+@id	pdf.inspect	PDFのページ数・回転・テキストプレビューを検査
+@id	pdf.transform	PDFページの並べ替え・削除・回転を実行
+@id	pdf.redact	PDFの指定領域を不可逆的に黒塗り(全ページを150 DPI画像化し全テキスト層を削除)
+@id	export.docx	OCRテキストとMarkdown表をWord .docx形式で出力
+@id	export.rtf	OCRテキストとMarkdown表をリッチテキスト .rtf形式で出力
+@id	export.xlsx	OCR表や構造化データをExcel .xlsxブックに出力
+@id	export.epub	スキャンした書籍の章をEPUB 3電子書籍として生成
+@id	organize.classify	OCR文書をカテゴリ・日付・金額・推奨タグで自動分類
+@id	organize.file	スキャン文書とMarkdownをカテゴリ/年フォルダへ自動整理
+@id	wikicraft.publish	Wikiリンク付きOCR文書をWikiCraftへ直接公開
+@id	wikicraft.search	稼働中のWikiCraftから関連ページを検索
+@id	photo.invert_negative	C-41カラーまたは白黒フィルムネガをポジ画像に変換
+@id	photo.split_bed	フラットベッド上の複数写真や35mmスライドを自動検出して切抜き
+@id	photo.despeckle	写真やスライドにメディアンフィルタによるゴミ・傷除去を適用
+@id	photocraft.send	写真やスライドをメタデータ付きで準備しPhotoCraftで開く
+@id	lightcraft.send	写真やスライドをメタデータ付きで準備しLightCraftで開く
+@id	photo.ir_clean	赤外線チャンネル(RGBIまたはIRスキャン)でC-41/E-6フィルムのゴミ・傷を除去
+@id	photo.restore_fading	経年退色したスライドや写真のカラーキャストをチャンネル別に復元
+@id	photo.reduce_grain	エッジを保持しながらフィルム粒状性を低減(light/medium/heavy)
+@id	scan.photocopy	ワンクリックコピー: スキャンして既定のプリンターへ直接印刷
+@id	batch.process_folder	ホットフォルダの一括OCR・検索可能PDF作成・自動分類を実行
 @id	menu.view.nav_layout	サイドバー / トップバー切替
 @id	menu.help.center	ヘルプセンター (F1)
 @id	menu.help.shortcuts	キーボードショートカット
@@ -154,3 +154,59 @@
 @id	ui.chat.apply_ocr	OCRに適用
 @id	ui.chat.dock_open_title	AIチャットは右サイドバーで開いています
 @id	ui.chat.return_workspace	ワークスペースへ戻る
+@id	ui.help.qs.heading	クイックスタートガイド
+@id	ui.help.qs.s1_title	1. ドキュメントをスキャンまたはドロップ
+@id	ui.help.qs.s1_body	PNG、JPEG、TIFF、BMP、または複数ページPDFをウィンドウにドロップするか、左側のスキャン / コピーをクリックします。
+@id	ui.help.qs.s2_title	2. オフラインOCR実行と編集
+@id	ui.help.qs.s2_body	Windows WinRT OCRは既定で100%オフライン動作します(autoはクラウド送信しません)。ツールバーからローカルOllama VisionやMistral/DeepSeekに切替可能です。
+@id	ui.help.qs.s3_title	3. 出力・アーカイブ・AIチャット
+@id	ui.help.qs.s3_body	検索可能PDF、DOCX、RTF、XLSX、EPUB 3に出力できます。ローカルSQLite FTS5保管庫への保存、WikiCraft送信、右側AIチャット(Ctrl+J)も利用可能です。
+@id	ui.help.book.heading	書籍スキャンスタジオ・両面ADF
+@id	ui.help.book.s1_title	フラットベッドでの見開き書籍スキャン
+@id	ui.help.book.s1_body	設定または書籍スキャン画面で見開き自動分割を有効にします。開いた本をガラス面に置いてスキャンすると中央の綴じ目を検出し左右に分割します(右綴じRTL対応)。
+@id	ui.help.book.s2_title	自動原稿送り装置(ADF)と両面スキャン
+@id	ui.help.book.s2_body	ソースにFeederを選び両面(Duplex)を有効にすると自動両面ADFスキャンを行います(WinRTおよびAirScan/eSCL対応)。片面ADFの場合はscan.interleave_duplexで奇数・偶数束を統合できます。
+@id	ui.help.photo.heading	写真・スライド修復 + PhotoCraft / LightCraft 連携
+@id	ui.help.photo.s1_title	フィルム・スライド処理パイプライン
+@id	ui.help.photo.s1_body	ネガ反転はC-41オレンジマスク除去またはモノクロ反転を行います。写真自動切抜きは複数のプリントや35mmスライドを自動分割します。IRゴミ除去はC-41/E-6カラーフィルムのホコリを除去し、退色復元と粒状性低減で経年劣化を補正します。
+@id	ui.help.photo.s2_title	PhotoCraft / LightCraft への受け渡し
+@id	ui.help.photo.s2_body	PhotoCraftで開くまたはLightCraftで開くをクリックすると、無劣化コピーとJSONメタデータを作成しインストール済みアプリを自動起動します。
+@id	ui.help.keys.heading	キーボードショートカット
+@id	ui.help.keys.f1	ヘルプセンターを開く
+@id	ui.help.keys.open	画像またはPDFファイルを開く
+@id	ui.help.keys.scan	アクティブなスキャナーでスキャン
+@id	ui.help.keys.nav	サイドバー / トップバー配置を切替
+@id	ui.help.keys.chat	AIチャットドック(右サイドバー)を切替
+@id	ui.help.keys.theme	ライト / ダークテーマ切替
+@id	ui.help.keys.esc	ウェルカム画面またはヘルプを閉じる
+@id	ui.help.cmds.heading	コマンド一覧 (全39個のCLI & MCPツール)
+@id	ui.help.cmds.filter	絞り込み:
+@id	ui.help.about.desc	オフライン優先の純Rust製デスクトップOCR・スキャン・書籍電子化・PDFスタジオ・写真/スライド修復スイート。
+@id	ui.help.about.arch	構成: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39ツール) + ocrcraft-app (L3 egui 0.37 GPUデスクトップ)。
+@id	ui.help.about.notice	Sandra Schipalによる独立系コミュニティCraftアプリ。StoryTold / ArtCraft Studioとは提携していません。
+@id	ui.chat.persona	ペルソナ:
+@id	ui.chat.model	モデル:
+@id	ui.chat.sync	更新
+@id	ui.chat.skills_hide	スキル -
+@id	ui.chat.skills_show	スキル +
+@id	ui.chat.you	あなた
+@id	ui.chat.assistant	アシスタント
+@id	ui.chat.copy	コピー
+@id	ui.chat.stop	停止
+@id	ui.chat.streaming	ストリーミング中...
+@id	ui.chat.no_context	OCRテキスト未添付
+@id	ui.chat.empty_hint	上のワンクリックOCRスキルを選ぶか、現在のスキャンページについて質問してください。
+@id	ui.chat.input_hint	このスキャンについて質問... (Enter送信 / Shift+Enter改行)
+@id	ui.chat.dock_open_hint	ワークスペース・書籍スキャン・比較・保管庫の作業中も右側のAIチャットを開いたままにできます。Ctrl+Jでいつでも開閉できます。
+@id	ui.chat.persona.archivist	アーキビスト (既定)
+@id	ui.chat.persona.concise_peer	簡潔テクニカル
+@id	ui.chat.persona.proofreader	OCR校正者
+@id	ui.chat.persona.legal_hawk	法務・墨消し監査
+@id	ui.chat.persona.translator	翻訳者 (独/英)
+@id	ui.chat.persona.tokyo_nekomimi	東京ネコミミギャル
+@id	ui.chat.skill.summarize	要約
+@id	ui.chat.skill.proofread	OCR校正
+@id	ui.chat.skill.extract_table	表を抽出
+@id	ui.chat.skill.extract_facts	重要項目
+@id	ui.chat.skill.translate	独 <-> 英
+@id	ui.chat.skill.redact_check	個人情報チェック

@@ -154,3 +154,59 @@
 @id	ui.chat.apply_ocr	Apply to OCR
 @id	ui.chat.dock_open_title	AI Chat Dock is Open in the Right Sidebar
 @id	ui.chat.return_workspace	Return to Workspace
+@id	ui.help.qs.heading	Quickstart Guide
+@id	ui.help.qs.s1_title	1. Capture or Drop Any Document
+@id	ui.help.qs.s1_body	Drop PNG, JPEG, TIFF, BMP, or multi-page PDF files onto the window, click Open Image/PDF, or click Scan Page / Photocopy in the left rail.
+@id	ui.help.qs.s2_title	2. Run Offline OCR & Edit
+@id	ui.help.qs.s2_body	Windows WinRT OCR runs 100% offline by default (auto never uploads to cloud). Switch engines in the Workspace toolbar to use local Ollama Vision or BYOK Mistral/DeepSeek.
+@id	ui.help.qs.s3_title	3. Export, File, or Chat
+@id	ui.help.qs.s3_body	Export to word-aligned Searchable PDF, DOCX, RTF, XLSX, or EPUB 3. File into the local SQLite FTS5 Corpus Depot, publish to WikiCraft, or ask questions in the right-sidebar AI Chat Dock (Ctrl+J).
+@id	ui.help.book.heading	Book Scan Studio & Duplex ADF
+@id	ui.help.book.s1_title	Paperback Flatbed Spreads
+@id	ui.help.book.s1_body	Enable Auto-Split Book Spreads in Settings or the Book Scan view. Lay an open book flat on the glass and scan: OCRCraft detects the dark spine gutter, splits left and right pages cleanly, and supports RTL reading order.
+@id	ui.help.book.s2_title	Document Feeders & Duplex
+@id	ui.help.book.s2_body	Choose Source = Feeder and toggle Duplex in Settings or Book Scan for automatic double-sided ADF capture (WinRT and AirScan/eSCL). For simplex feeders, scan odd and even stacks and combine with scan.interleave_duplex.
+@id	ui.help.photo.heading	Photo & Slide Restoration + PhotoCraft / LightCraft
+@id	ui.help.photo.s1_title	Film & Slide Pipeline
+@id	ui.help.photo.s1_body	Invert Negative removes C-41 orange film base mask or inverts B&W negatives. Split Bed Photos auto-crops multiple prints or mounted 35mm slides. IR Clean uses a paired IR scan (or RGBI alpha_is_ir=true) to remove dust on C-41/E-6 dye films. Restore Fading and Reduce Grain clean aged slides.
+@id	ui.help.photo.s2_title	StoryTold Ecosystem Handoff
+@id	ui.help.photo.s2_body	Click Open in PhotoCraft or Open in LightCraft to stage a lossless copy + JSON metadata sidecar and launch the installed app automatically.
+@id	ui.help.keys.heading	Keyboard Shortcuts
+@id	ui.help.keys.f1	Open Help Center
+@id	ui.help.keys.open	Open Image or PDF file
+@id	ui.help.keys.scan	Scan Page from active scanner
+@id	ui.help.keys.nav	Toggle Sidebar / Topbar navigation layout
+@id	ui.help.keys.chat	Toggle AI Chat Dock (right sidebar)
+@id	ui.help.keys.theme	Toggle Light / Dark theme
+@id	ui.help.keys.esc	Close Welcome Screen or Help Center
+@id	ui.help.cmds.heading	Command Catalog (39 CLI & MCP Tools)
+@id	ui.help.cmds.filter	Filter:
+@id	ui.help.about.desc	Offline-first, pure-Rust desktop OCR, scanning, book digitization, PDF studio, and photo/slide restoration suite.
+@id	ui.help.about.arch	Architecture: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 tools) + ocrcraft-app (L3 egui 0.37 GPU desktop).
+@id	ui.help.about.notice	Independent community Craft app by Sandra Schipal. Not affiliated with or endorsed by StoryTold / ArtCraft Studio.
+@id	ui.chat.persona	Persona:
+@id	ui.chat.model	Model:
+@id	ui.chat.sync	Sync
+@id	ui.chat.skills_hide	Skills -
+@id	ui.chat.skills_show	Skills +
+@id	ui.chat.you	You
+@id	ui.chat.assistant	Assistant
+@id	ui.chat.copy	Copy
+@id	ui.chat.stop	Stop
+@id	ui.chat.streaming	Streaming...
+@id	ui.chat.no_context	No OCR text attached yet
+@id	ui.chat.empty_hint	Pick a 1-click OCR skill above or ask a question about the active scanned page.
+@id	ui.chat.input_hint	Ask about this scan... (Enter to send, Shift+Enter newline)
+@id	ui.chat.dock_open_hint	Keep the AI Chat Dock open while working in Workspace, Book Scan, Compare, or Corpus Depot. Press Ctrl+J anytime to toggle it.
+@id	ui.chat.persona.archivist	Archivist (Default)
+@id	ui.chat.persona.concise_peer	Concise Peer
+@id	ui.chat.persona.proofreader	OCR Proofreader
+@id	ui.chat.persona.legal_hawk	Legal & Redact Hawk
+@id	ui.chat.persona.translator	Translator (DE/EN)
+@id	ui.chat.persona.tokyo_nekomimi	Tokyo Nekomimi Gal
+@id	ui.chat.skill.summarize	Summarize
+@id	ui.chat.skill.proofread	Proofread OCR
+@id	ui.chat.skill.extract_table	Extract Table
+@id	ui.chat.skill.extract_facts	Key Facts
+@id	ui.chat.skill.translate	DE <-> EN
+@id	ui.chat.skill.redact_check	PII / Redact

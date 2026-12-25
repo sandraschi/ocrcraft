@@ -88,45 +88,45 @@
 @id	ui.status.engines	Moteurs OCR
 @id	ui.status.corpus	Docs Corpus
 @id	ui.status.scanner	Scanner WIA
-@id	system.status	Return app version, available OCR engines, and corpus stats
-@id	engine.list	List registered OCR engines and their availability
-@id	ocr.process	Run OCR on a document path using the selected engine
-@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
-@id	corpus.register	Register an OCR document in the local Corpus Depot
-@id	corpus.search	Search the Corpus Depot by text query or tag
-@id	corpus.list	List registered documents in the Corpus Depot
-@id	scan.list	List connected WIA/TWAIN/eSCL scanners
-@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
-@id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
-@id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
-@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
-@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
-@id	image.split_spread	Split a two-page book spread along the center spine gutter
-@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
-@id	image.check_blank	Detect whether a scanned page image is effectively blank
-@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
-@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
-@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
-@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
-@id	pdf.redact	Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)
-@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
-@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
-@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
-@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
-@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
-@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
-@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
-@id	wikicraft.search	Search related pages in a running WikiCraft instance
-@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
-@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
-@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
-@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
-@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
-@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
-@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
-@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
-@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
-@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	system.status	Afficher la version, les moteurs OCR disponibles et les statistiques du depot
+@id	engine.list	Lister les moteurs OCR enregistres et leur disponibilite
+@id	ocr.process	Executer l'OCR sur une image ou un PDF avec le moteur choisi
+@id	diff.compare	Comparer deux textes et retourner similarite, blocs et diff unifie
+@id	corpus.register	Enregistrer un document OCR dans le depot Corpus local
+@id	corpus.search	Rechercher dans le depot Corpus par texte ou etiquette
+@id	corpus.list	Lister tous les documents enregistres dans le depot Corpus
+@id	scan.list	Lister les scanners WIA/TWAIN/eSCL connectes
+@id	scan.capture	Capturer un scan depuis un scanner a plat ou chargeur ADF
+@id	scan.escl_capabilities	Interroger les capacites d'un scanner reseau AirScan / eSCL en HTTP
+@id	scan.escl_capture	Capturer un scan en HTTP depuis un scanner reseau AirScan / eSCL
+@id	scan.interleave_duplex	Intercaler les piles impaires et paires d'un scan recto-verso manuel
+@id	image.rotate	Pivoter une image numerisee de 90, 180 ou 270 degres
+@id	image.split_spread	Separer une double page de livre le long de la reliure centrale
+@id	image.clean_shadow	Normaliser l'eclairage inegal et les ombres de reliure
+@id	image.check_blank	Detecter si une page numerisee est effectivement blanche
+@id	pdf.create_searchable	Executer l'OCR sur une image ou un PDF et generer un PDF indexe
+@id	pdf.create_searchable_batch	Executer l'OCR sur plusieurs images ou PDF et les assembler en un PDF indexe
+@id	pdf.inspect	Inspecter un PDF (nombre de pages, rotations et apercus de texte)
+@id	pdf.transform	Reordonner, supprimer et pivoter les pages d'un PDF
+@id	pdf.redact	Biffer definitivement des zones d'un PDF (pixellise toutes les pages a 150 DPI et supprime tout texte)
+@id	export.docx	Exporter le texte OCR et les tableaux Markdown en fichier Word .docx
+@id	export.rtf	Exporter le texte OCR et les tableaux Markdown en fichier .rtf
+@id	export.xlsx	Exporter les tableaux OCR ou lignes structurees en classeur Excel .xlsx
+@id	export.epub	Assembler des chapitres de livre numerises en ebook EPUB 3
+@id	organize.classify	Classer un document OCR par categorie, date, montant et etiquettes
+@id	organize.file	Archiver un document numerise et son fichier Markdown par categorie/annee
+@id	wikicraft.publish	Publier un document OCR avec liens wiki directement dans WikiCraft
+@id	wikicraft.search	Rechercher des pages associees dans une instance WikiCraft active
+@id	photo.invert_negative	Inverser un negatif couleur C-41 ou noir et blanc en image positive
+@id	photo.split_bed	Recadrer automatiquement plusieurs photos ou diapositives 35mm d'un scan a plat
+@id	photo.despeckle	Appliquer un filtre median anti-poussiere sur une photo ou diapositive
+@id	photocraft.send	Preparer une photo ou diapositive avec metadonnees et l'ouvrir dans PhotoCraft
+@id	lightcraft.send	Preparer une photo ou diapositive avec metadonnees et l'ouvrir dans LightCraft
+@id	photo.ir_clean	Supprimer poussiere et rayures via canal infrarouge (RGBI ou scan IR) pour films C-41/E-6
+@id	photo.restore_fading	Corriger la dominante de decoloration des diapositives et tirages anciens
+@id	photo.reduce_grain	Appliquer une reduction du grain de film preservant les contours
+@id	scan.photocopy	Photocopie en 1 clic : numeriser et envoyer directement a l'imprimante par defaut
+@id	batch.process_folder	Executer le dossier actif : OCR par lots, PDF indexe et classement automatique
 @id	menu.view.nav_layout	Basculer barre laterale / barre superieure
 @id	menu.help.center	Centre d'aide (F1)
 @id	menu.help.shortcuts	Raccourcis clavier
@@ -154,3 +154,59 @@
 @id	ui.chat.apply_ocr	Appliquer a l'OCR
 @id	ui.chat.dock_open_title	Le chat IA est ouvert dans la barre laterale droite
 @id	ui.chat.return_workspace	Retour a l'espace
+@id	ui.help.qs.heading	Guide de demarrage rapide
+@id	ui.help.qs.s1_title	1. Numeriser ou deposer un document
+@id	ui.help.qs.s1_body	Deposez des fichiers PNG, JPEG, TIFF, BMP ou PDF multipages dans la fenetre, ou cliquez sur Numeriser / Photocopier a gauche.
+@id	ui.help.qs.s2_title	2. Lancer l'OCR hors ligne et editer
+@id	ui.help.qs.s2_body	Windows WinRT OCR fonctionne 100% hors ligne par defaut (auto n'envoie jamais vers le cloud). Changez de moteur dans la barre pour Ollama Vision local ou Mistral/DeepSeek.
+@id	ui.help.qs.s3_title	3. Exporter, classer ou discuter
+@id	ui.help.qs.s3_body	Exportez en PDF indexe, DOCX, RTF, XLSX ou EPUB 3. Classez dans le depot SQLite FTS5 local, publiez vers WikiCraft ou utilisez le chat IA a droite (Ctrl+J).
+@id	ui.help.book.heading	Studio Livre & Chargeur Recto-Verso (ADF)
+@id	ui.help.book.s1_title	Doubles pages de livres sur scanner a plat
+@id	ui.help.book.s1_body	Activez la separation automatique des doubles pages dans Parametres ou Scan Livre. Posez le livre ouvert sur la vitre : OCRCraft detecte la reliure, separe gauche/droite et gere l'ordre RTL.
+@id	ui.help.book.s2_title	Chargeurs de documents & Recto-Verso
+@id	ui.help.book.s2_body	Choisissez Source = Chargeur (feeder) et activez Recto-Verso pour une capture ADF automatique (WinRT et AirScan/eSCL). Pour les chargeurs recto, scan.interleave_duplex intercale les piles impaires et paires.
+@id	ui.help.photo.heading	Restauration Photo & Diapositives + PhotoCraft / LightCraft
+@id	ui.help.photo.s1_title	Pipeline Film & Diapositives
+@id	ui.help.photo.s1_body	Inverser negatif retire le masque orange C-41 ou inverse les negatifs N&B. Decouper photos recadre plusieurs tirages ou diapositives 35mm. Nettoyage IR supprime poussiere et rayures sur films C-41/E-6. Restaurer couleurs et Reduire le grain corrigent les diapositives anciennes.
+@id	ui.help.photo.s2_title	Transfert vers PhotoCraft & LightCraft
+@id	ui.help.photo.s2_body	Cliquez sur Ouvrir dans PhotoCraft ou Ouvrir dans LightCraft pour copier l'image sans perte avec ses metadonnees JSON et lancer l'application installee.
+@id	ui.help.keys.heading	Raccourcis clavier
+@id	ui.help.keys.f1	Ouvrir le centre d'aide
+@id	ui.help.keys.open	Ouvrir une image ou un PDF
+@id	ui.help.keys.scan	Numeriser une page depuis le scanner actif
+@id	ui.help.keys.nav	Basculer barre laterale / barre superieure
+@id	ui.help.keys.chat	Basculer le panneau Chat IA (barre droite)
+@id	ui.help.keys.theme	Basculer theme clair / sombre
+@id	ui.help.keys.esc	Fermer l'accueil ou le centre d'aide
+@id	ui.help.cmds.heading	Catalogue des commandes (39 outils CLI & MCP)
+@id	ui.help.cmds.filter	Filtre :
+@id	ui.help.about.desc	Suite bureau Rust hors ligne pour OCR, numerisation, numerisation de livres, studio PDF et restauration photo/diapositive.
+@id	ui.help.about.arch	Architecture : ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 outils) + ocrcraft-app (L3 bureau GPU egui 0.37).
+@id	ui.help.about.notice	Application communautaire Craft independante par Sandra Schipal. Non affiliee a StoryTold / ArtCraft Studio.
+@id	ui.chat.persona	Personnalite :
+@id	ui.chat.model	Modele :
+@id	ui.chat.sync	Synchro
+@id	ui.chat.skills_hide	Outils -
+@id	ui.chat.skills_show	Outils +
+@id	ui.chat.you	Vous
+@id	ui.chat.assistant	Assistant
+@id	ui.chat.copy	Copier
+@id	ui.chat.stop	Arreter
+@id	ui.chat.streaming	Diffusion en cours...
+@id	ui.chat.no_context	Aucun texte OCR attache
+@id	ui.chat.empty_hint	Choisissez un outil OCR ci-dessus ou posez une question sur la page numerisee active.
+@id	ui.chat.input_hint	Question sur ce scan... (Entree envoyer, Maj+Entree ligne)
+@id	ui.chat.dock_open_hint	Gardez le panneau Chat IA ouvert dans l'espace de travail, Scan Livre, Comparer ou Depot. Appuyez sur Ctrl+J pour basculer.
+@id	ui.chat.persona.archivist	Archiviste (Defaut)
+@id	ui.chat.persona.concise_peer	Pair Concis
+@id	ui.chat.persona.proofreader	Correcteur OCR
+@id	ui.chat.persona.legal_hawk	Juriste & Redaction
+@id	ui.chat.persona.translator	Traducteur (DE/EN)
+@id	ui.chat.persona.tokyo_nekomimi	Tokyo Nekomimi Gal
+@id	ui.chat.skill.summarize	Resumer
+@id	ui.chat.skill.proofread	Corriger OCR
+@id	ui.chat.skill.extract_table	Extraire tableau
+@id	ui.chat.skill.extract_facts	Faits cles
+@id	ui.chat.skill.translate	DE <-> EN
+@id	ui.chat.skill.redact_check	Verifier PII

@@ -154,3 +154,59 @@
 @id	ui.chat.apply_ocr	In OCR uebernehmen
 @id	ui.chat.dock_open_title	KI-Chat ist in der rechten Seitenleiste geoeffnet
 @id	ui.chat.return_workspace	Zurueck zum Arbeitsbereich
+@id	ui.help.qs.heading	Schnellstart-Anleitung
+@id	ui.help.qs.s1_title	1. Dokument scannen oder hineinziehen
+@id	ui.help.qs.s1_body	Ziehen Sie PNG-, JPEG-, TIFF-, BMP- oder mehrseitige PDF-Dateien ins Fenster oder klicken Sie links auf Seite scannen / Fotokopie.
+@id	ui.help.qs.s2_title	2. Offline-OCR ausfuehren & bearbeiten
+@id	ui.help.qs.s2_body	Windows WinRT OCR laeuft standardmaessig 100% offline (auto laedt nie in die Cloud hoch). In der Werkzeugleiste koennen Sie auf lokales Ollama Vision oder BYOK Mistral/DeepSeek wechseln.
+@id	ui.help.qs.s3_title	3. Exportieren, archivieren oder chatten
+@id	ui.help.qs.s3_body	Exportieren Sie als durchsuchbares PDF, DOCX, RTF, XLSX oder EPUB 3. Archivieren Sie im lokalen SQLite-FTS5-Depot, senden Sie an WikiCraft oder nutzen Sie den KI-Chat rechts (Ctrl+J).
+@id	ui.help.book.heading	Buchscan-Studio & Duplex-Einzug (ADF)
+@id	ui.help.book.s1_title	Taschenbuch-Doppelseiten am Flachbett
+@id	ui.help.book.s1_body	Aktivieren Sie Buch-Doppelseiten automatisch teilen in den Einstellungen oder im Buchscan. Legen Sie das Buch offen auf das Glas: OCRCraft erkennt den Bundschatten, trennt links/rechts sauber und unterstuetzt RTL-Reihenfolge.
+@id	ui.help.book.s2_title	Dokumenteneinzug (ADF) & Duplex
+@id	ui.help.book.s2_body	Waehlen Sie Quelle = Einzug (Feeder) und aktivieren Sie Duplex fuer automatischen beidseitigen ADF-Scan (WinRT und AirScan/eSCL). Bei Simplex-Einzuegen fuegt scan.interleave_duplex ungerade und gerade Stapel zusammen.
+@id	ui.help.photo.heading	Foto- & Dia-Restaurierung + PhotoCraft / LightCraft
+@id	ui.help.photo.s1_title	Film- & Dia-Pipeline
+@id	ui.help.photo.s1_body	Negativ invertieren entfernt die C-41-Orangemaske oder invertiert S/W-Negative. Fotos aufteilen schneidet mehrere Abzuege oder 35mm-Dias automatisch aus. IR-Reinigung entfernt Staub auf C-41/E-6-Farbfilmen per IR-Kanal. Farben auffrischen und Korn reduzieren restaurieren gealterte Dias.
+@id	ui.help.photo.s2_title	Uebergabe an PhotoCraft & LightCraft
+@id	ui.help.photo.s2_body	Klicken Sie auf In PhotoCraft oeffnen oder In LightCraft oeffnen, um eine verlustfreie Kopie samt JSON-Metadaten bereitzustellen und die installierte App direkt zu starten.
+@id	ui.help.keys.heading	Tastenkuerzel
+@id	ui.help.keys.f1	Hilfe-Center oeffnen
+@id	ui.help.keys.open	Bild- oder PDF-Datei oeffnen
+@id	ui.help.keys.scan	Seite vom aktiven Scanner scannen
+@id	ui.help.keys.nav	Seitenleiste / Kopfleiste umschalten
+@id	ui.help.keys.chat	KI-Chat-Dock (rechte Seitenleiste) umschalten
+@id	ui.help.keys.theme	Helles / dunkles Design umschalten
+@id	ui.help.keys.esc	Willkommensbildschirm oder Hilfe schliessen
+@id	ui.help.cmds.heading	Befehlskatalog (39 CLI- & MCP-Werkzeuge)
+@id	ui.help.cmds.filter	Filter:
+@id	ui.help.about.desc	Offline-faehige, reine Rust-Desktop-Suite fuer OCR, Scannen, Buchdigitalisierung, PDF-Studio und Foto-/Dia-Restaurierung.
+@id	ui.help.about.arch	Architektur: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 Tools) + ocrcraft-app (L3 egui 0.37 GPU-Desktop).
+@id	ui.help.about.notice	Unabhaengige Community-Craft-App von Sandra Schipal. Nicht verbunden mit oder unterstuetzt von StoryTold / ArtCraft Studio.
+@id	ui.chat.persona	Persoenlichkeit:
+@id	ui.chat.model	Modell:
+@id	ui.chat.sync	Abrufen
+@id	ui.chat.skills_hide	Skills -
+@id	ui.chat.skills_show	Skills +
+@id	ui.chat.you	Sie
+@id	ui.chat.assistant	Assistent
+@id	ui.chat.copy	Kopieren
+@id	ui.chat.stop	Stopp
+@id	ui.chat.streaming	Antwort wird gestreamt...
+@id	ui.chat.no_context	Noch kein OCR-Text vorhanden
+@id	ui.chat.empty_hint	Waehlen Sie oben einen 1-Klick-OCR-Skill oder stellen Sie eine Frage zur aktuellen Seite.
+@id	ui.chat.input_hint	Frage zu diesem Scan... (Enter senden, Shift+Enter Zeilenumbruch)
+@id	ui.chat.dock_open_hint	Lassen Sie den KI-Chat geoeffnet, waehrend Sie im Arbeitsbereich, Buchscan, Vergleich oder Depot arbeiten. Mit Ctrl+J jederzeit umschalten.
+@id	ui.chat.persona.archivist	Archivar (Standard)
+@id	ui.chat.persona.concise_peer	Kompakt & Direkt
+@id	ui.chat.persona.proofreader	OCR-Korrektor
+@id	ui.chat.persona.legal_hawk	Recht & Datenschutz
+@id	ui.chat.persona.translator	Uebersetzer (DE/EN)
+@id	ui.chat.persona.tokyo_nekomimi	Tokyo Nekomimi Gal
+@id	ui.chat.skill.summarize	Zusammenfassen
+@id	ui.chat.skill.proofread	OCR korrigieren
+@id	ui.chat.skill.extract_table	Tabelle extrahieren
+@id	ui.chat.skill.extract_facts	Eckdaten
+@id	ui.chat.skill.translate	DE <-> EN
+@id	ui.chat.skill.redact_check	Datenschutz-Check
