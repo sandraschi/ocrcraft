@@ -19,10 +19,11 @@
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
 - **Photo Scan, Prints:** Scans the glass at 600 DPI. **Split Photos** crops each print into its own lossless PNG.
-- **Photo Scan, Slides & Negatives:** Has no scan button, because OCRCraft cannot switch on a film light. Scan with VueScan or the slide scanner's own program and open the files here.
+- **Photo Scan, Slides & Negatives:** Has no scan button yet, because OCRCraft cannot control a film scanner. Support for the Plustek OpticFilm is [planned](./docs/OPTICFILM_PLAN.md). For now, scan with the program that came with your scanner and open the files here.
+- **More about slides:** [Scanning slides and negatives](./docs/help/slide-scanning.md), [Choosing a slide scanner](./docs/help/slide-scanners.md) and [Plustek OpticFilm](./docs/help/opticfilm.md). Short versions are in the app's Help Center.
 - **Before and after:** Each repair makes a new page and keeps the original. Drag the divider on the picture to compare it with the picture as you opened it. Rotating a repaired picture ends the comparison.
 - **Repair a Whole Folder:** Applies the chosen repairs to every picture directly in a folder (subfolders are not included). Originals are never changed. Results are PNG files in a subfolder named after the repairs, for example `repaired-fading`. Stop at any time; the same folder with the same repairs continues where it ended. To repair a picture again, delete its result first.
-- **Capture Modes (CLI and MCP `scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware; use VueScan for film).
+- **Capture Modes (CLI and MCP `scan.capture`):** Supports `document`, `photo` (requests 600 DPI color), `slide` (requests 2400 DPI), `negative_color` (C-41 auto-invert), and `negative_bw` (B&W auto-invert). Reports actual driver DPI and any warnings. Note: Windows WinRT `ImageScanner` uses the flatbed source and does not control a transparency/film backlight (unverified on film hardware).
 - **Invert Negative:** Removes the C-41 orange film base mask via per-channel black/white normalization and converts negatives into positive images.
 - **Despeckle:** Runs a median filter to reduce isolated dust and scratch spots on archival scans.
 - **Open in PhotoCraft:** Click **Open in PhotoCraft** to stage a lossless copy + `.photocraft.json` metadata sidecar in `%LOCALAPPDATA%\ocrcraft\photocraft-handoff\` and launch StoryTold PhotoCraft automatically if `photocraft` is on `PATH` or `PHOTOCRAFT_BIN` is set.
@@ -49,6 +50,7 @@
 
 ## 7. Planned Extensions
 
+- Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass.
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe.
 - Linux/macOS SANE/eSCL scanner capture.
 - Irreversible PDF redaction (pixel burn-in + text-stream removal) and free Hot Folders.
