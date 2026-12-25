@@ -9,6 +9,7 @@
 )]
 
 mod chat_dock;
+mod corpus_ui;
 mod help;
 mod i18n;
 mod llm_chat;
@@ -26,6 +27,7 @@ use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
 use crate::chat_dock::{ChatDockAction, ChatDockState};
+use crate::corpus_ui::{CorpusAction, CorpusUiState};
 use crate::help::{HelpState, HelpTab};
 use crate::i18n::{Catalog, Locale};
 use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
@@ -109,6 +111,7 @@ struct OcrCraftApp {
     last_corpus_query: String,
     corpus_loaded: bool,
     corpus_results: Vec<CorpusDocument>,
+    corpus_ui: CorpusUiState,
     pages: Vec<PageCard>,
     active_page_idx: usize,
     drag_source_idx: Option<usize>,
@@ -183,6 +186,7 @@ impl OcrCraftApp {
             last_corpus_query: String::new(),
             corpus_loaded: false,
             corpus_results: Vec::new(),
+            corpus_ui: CorpusUiState::default(),
             pages: Vec::new(),
             active_page_idx: 0,
             drag_source_idx: None,
@@ -2270,30 +2274,155 @@ impl eframe::App for OcrCraftApp {
                     if !self.corpus_loaded {
                         self.refresh_corpus();
                     }
-                    let mut trigger_search = false;
-                    ui.horizontal(|ui| {
-                        let resp = ui.text_edit_singleline(&mut self.corpus_query);
-                        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            trigger_search = true;
-                        }
-                        if ui.button(self.catalog.tr("ui.action.search")).clicked() {
-                            trigger_search = true;
-                        }
-                    });
-                    if trigger_search || self.corpus_query != self.last_corpus_query {
+                    let act = self.corpus_ui.draw(
+                        ui,
+                        &palette,
+                        &self.catalog,
+                        &mut self.corpus_query,
+                        &self.corpus_results,
+                    );
+                    if self.corpus_query != self.last_corpus_query {
                         self.refresh_corpus();
                     }
-                    ui.separator();
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for doc in &self.corpus_results {
-                            ui.group(|ui| {
-                                ui.strong(format!("{} - {}", doc.id, doc.title));
-                                ui.small(&doc.source_path);
-                                let preview: String = doc.ocr_text.chars().take(180).collect();
-                                ui.label(preview);
+                    match act {
+                        CorpusAction::None => {}
+                        CorpusAction::Refresh => self.refresh_corpus(),
+                        CorpusAction::OpenInWorkspace(doc) => {
+                            let p = PathBuf::from(&doc.source_path);
+                            let id = self.next_page_id;
+                            self.next_page_id = self.next_page_id.saturating_add(1);
+                            let texture = if p.is_file() {
+                                Self::load_texture(&ctx, &p, id)
+                            } else {
+                                None
+                            };
+                            self.pages.push(PageCard {
+                                id,
+                                label: doc.title.clone(),
+                                file_path: if p.is_file() { Some(p) } else { None },
+                                selected: false,
+                                ocr_text: doc.ocr_text,
+                                texture,
                             });
+                            self.active_page_idx = self.pages.len().saturating_sub(1);
+                            self.active_view = ActiveView::Workspace;
+                            self.push_log("INFO", format!("Opened '{}' in Workspace", doc.title));
                         }
-                    });
+                        CorpusAction::SendToCompareLeft(doc) => {
+                            self.left_diff = doc.ocr_text;
+                            self.active_view = ActiveView::Compare;
+                            self.push_log("INFO", format!("Loaded '{}' into Compare (Left)", doc.title));
+                        }
+                        CorpusAction::SendToCompareRight(doc) => {
+                            self.right_diff = doc.ocr_text;
+                            self.active_view = ActiveView::Compare;
+                            self.push_log("INFO", format!("Loaded '{}' into Compare (Right)", doc.title));
+                        }
+                        CorpusAction::AskAi(doc) => {
+                            let id = self.next_page_id;
+                            self.next_page_id = self.next_page_id.saturating_add(1);
+                            self.pages.push(PageCard {
+                                id,
+                                label: doc.title.clone(),
+                                file_path: None,
+                                selected: false,
+                                ocr_text: doc.ocr_text,
+                                texture: None,
+                            });
+                            self.active_page_idx = self.pages.len().saturating_sub(1);
+                            self.chat_dock.open = true;
+                            self.prefs.chat_dock_open = true;
+                            self.persist_prefs();
+                            self.push_log("INFO", format!("Attached '{}' to AI Chat Dock", doc.title));
+                        }
+                        CorpusAction::ExportDocx(doc) => {
+                            if let Some(chosen) = rfd::FileDialog::new()
+                                .add_filter("Word Document", &["docx"])
+                                .set_file_name(format!("{}.docx", doc.title))
+                                .save_file()
+                            {
+                                match self.engine.dispatch(Command::ExportDocx {
+                                    text: doc.ocr_text,
+                                    output_path: chosen.to_string_lossy().into_owned(),
+                                    title: Some(doc.title),
+                                    overwrite: true,
+                                }) {
+                                    Ok(CommandResult::Export(rep)) => {
+                                        self.push_log("INFO", format!("Exported DOCX -> {}", rep.output_path));
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                        }
+                        CorpusAction::ExportRtf(doc) => {
+                            if let Some(chosen) = rfd::FileDialog::new()
+                                .add_filter("Rich Text", &["rtf"])
+                                .set_file_name(format!("{}.rtf", doc.title))
+                                .save_file()
+                            {
+                                match self.engine.dispatch(Command::ExportRtf {
+                                    text: doc.ocr_text,
+                                    output_path: chosen.to_string_lossy().into_owned(),
+                                    title: Some(doc.title),
+                                    overwrite: true,
+                                }) {
+                                    Ok(CommandResult::Export(rep)) => {
+                                        self.push_log("INFO", format!("Exported RTF -> {}", rep.output_path));
+                                    }
+                                    Err(err) => self.push_log("ERR", err.to_string()),
+                                    Ok(_) => {}
+                                }
+                            }
+                        }
+                        CorpusAction::ExportMd(doc) => {
+                            if let Some(chosen) = rfd::FileDialog::new()
+                                .add_filter("Markdown", &["md"])
+                                .set_file_name(format!("{}.md", doc.title))
+                                .save_file()
+                            {
+                                let body = format!("# {}\n\n{}\n", doc.title, doc.ocr_text);
+                                match std::fs::write(&chosen, body) {
+                                    Ok(()) => self.push_log(
+                                        "INFO",
+                                        format!("Exported MD -> {}", chosen.display()),
+                                    ),
+                                    Err(e) => self.push_log("ERR", format!("MD write failed: {e}")),
+                                }
+                            }
+                        }
+                        CorpusAction::PublishWikiCraft(doc) => {
+                            match self.engine.dispatch(Command::WikiCraftPublish {
+                                title: doc.title,
+                                ocr_text: doc.ocr_text,
+                                slug: None,
+                                source_path: if doc.source_path.is_empty() {
+                                    None
+                                } else {
+                                    Some(doc.source_path)
+                                },
+                                tags: doc.tags,
+                            }) {
+                                Ok(CommandResult::WikiPublish(rep)) => {
+                                    self.push_log(
+                                        "INFO",
+                                        format!("WikiCraft ({}) -> {}", rep.delivered_via, rep.slug),
+                                    );
+                                }
+                                Err(err) => self.push_log("ERR", err.to_string()),
+                                Ok(_) => {}
+                            }
+                        }
+                        CorpusAction::DeleteDoc(id) => match self.engine.delete_corpus_doc(&id) {
+                            Ok(true) => {
+                                self.refresh_corpus();
+                                self.cached_corpus_count = self.corpus_results.len();
+                                self.push_log("INFO", format!("Deleted corpus document {id}"));
+                            }
+                            Ok(false) => self.push_log("WARN", format!("Document not found: {id}")),
+                            Err(err) => self.push_log("ERR", err.to_string()),
+                        },
+                    }
                 }
                 ActiveView::Chat => {
                     if !self.chat_dock.open {

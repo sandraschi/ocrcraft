@@ -800,6 +800,10 @@ impl OcrCraftEngine {
         })
     }
 
+    pub fn delete_corpus_doc(&self, id: &str) -> Result<bool, CoreError> {
+        self.corpus.delete_by_id(id)
+    }
+
     pub fn engines(&self) -> Vec<EngineInfo> {
         let winrt_ready = is_winrt_ocr_available();
         vec![

@@ -151,6 +151,20 @@ impl CorpusStore {
         })
     }
 
+    pub fn delete_by_id(&self, id: &str) -> Result<bool, CoreError> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidParameter(
+                "document id must not be empty".to_string(),
+            ));
+        }
+        let rows = self
+            .conn
+            .execute("DELETE FROM documents WHERE id = ?1", params![trimmed])
+            .map_err(|e| CoreError::Storage(format!("corpus delete failed: {e}")))?;
+        Ok(rows > 0)
+    }
+
     pub fn list(&self) -> Result<Vec<CorpusDocument>, CoreError> {
         let mut stmt = self
             .conn
@@ -276,6 +290,11 @@ mod tests {
             assert_eq!(store.search("finanz").map_or(0, |v| v.len()), 1);
             assert_eq!(store.search("tax").map_or(0, |v| v.len()), 1);
             assert_eq!(store.search("missing").map_or(99, |v| v.len()), 0);
+            if let Ok(doc) = reg {
+                assert_eq!(store.delete_by_id(&doc.id).ok(), Some(true));
+                assert_eq!(store.len(), 0);
+                assert_eq!(store.search("finanz").map_or(99, |v| v.len()), 0);
+            }
         }
     }
 
