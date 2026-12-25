@@ -751,7 +751,9 @@ fn is_same_file_target(a: &str, b: &str) -> bool {
     }
     #[cfg(target_os = "windows")]
     {
-        a.trim().replace('/', "\\").eq_ignore_ascii_case(&b.trim().replace('/', "\\"))
+        a.trim()
+            .replace('/', "\\")
+            .eq_ignore_ascii_case(&b.trim().replace('/', "\\"))
     }
     #[cfg(not(target_os = "windows"))]
     {

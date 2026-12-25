@@ -309,7 +309,10 @@ mod tests {
             let res = h
                 .join()
                 .map_err(|_| CoreError::Storage("worker thread panicked".to_string()))??;
-            assert!(ids.insert(res), "every registered document id must be unique");
+            assert!(
+                ids.insert(res),
+                "every registered document id must be unique"
+            );
         }
         assert_eq!(ids.len(), 50);
 

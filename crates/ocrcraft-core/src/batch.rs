@@ -390,7 +390,8 @@ mod tests {
             .save(&tmp_img)
             .is_ok());
         let inbox = dir.join("inbox");
-        std::fs::create_dir_all(&inbox).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+        std::fs::create_dir_all(&inbox)
+            .map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
         let pdf_in = inbox.join("scan.pdf");
         let mut eng = OcrCraftEngine::new()?;
         eng.dispatch(Command::PdfCreateSearchable {

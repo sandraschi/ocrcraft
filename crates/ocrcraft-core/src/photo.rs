@@ -702,7 +702,9 @@ pub fn ir_clean_photo(
         }
     }
 
-    let dpi_val = src_dpi.map_or(300.0, |(x, y)| x.max(y)).clamp(150.0, 4800.0);
+    let dpi_val = src_dpi
+        .map_or(300.0, |(x, y)| x.max(y))
+        .clamp(150.0, 4800.0);
     let bg_r = ((dpi_val / 300.0) * 32.0).round().clamp(32.0, 96.0) as i32;
 
     let mut raw_mask = vec![false; wu * hu];
@@ -1101,8 +1103,7 @@ mod tests {
 
         // Clean image comes back completely unchanged
         let clean_p = dir.join("clean.png");
-        let clean_img =
-            image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
+        let clean_img = image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
         assert!(clean_img.save(&clean_p).is_ok());
         let clean_rep = ir_clean_photo(&clean_p.to_string_lossy(), None, "medium", true)?;
         let clean_out = image::open(&clean_rep.output_path)
@@ -1115,8 +1116,7 @@ mod tests {
         // All 5 dust spot sizes: 2x2, 5x5, 9x9, 15x15, 30x30
         for size in [2u32, 5, 9, 15, 30] {
             let p = dir.join(format!("spot_{size}.png"));
-            let mut img =
-                image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
+            let mut img = image::RgbaImage::from_pixel(120, 120, image::Rgba([180, 190, 200, 240]));
             let start = (120 - size) / 2;
             for y in start..(start + size) {
                 for x in start..(start + size) {
