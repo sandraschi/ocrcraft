@@ -36,6 +36,15 @@
 - **Auto-Organize & Corpus Depot:** Classifies documents by whole-word rules (`tax`, `invoice`, `receipt`, `contract`, `book_page`, `form`, `letter`), extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/`, and indexes into SQLite FTS5.
 - **Send to WikiCraft:** Generates YAML frontmatter + `[[ocr/<tag>]]` wiki-links and writes to the WikiCraft export inbox (or pushes directly via `wikicraft-mcp` when on `PATH`).
 
+### PDF Studio
+
+- Open a PDF with **Open PDF...**, `Ctrl + O` or by dropping it on the page.
+- Drag pages in the list or use **Move Up** and **Move Down** to change their order. **Turn Left**, **Turn Right** and **Remove Page** act on the page you see; **Keep Page** brings a removed page back.
+- Press **Black Out** and drag over the page to draw a black box. Click a box to remove it.
+- **Save as New PDF...** writes a new file. The opened file is never changed.
+- A PDF with black boxes is saved as pictures (150 dpi) on every page, so nothing can be recovered from under the boxes, but its text can no longer be searched or copied. Check the new file before you pass it on.
+- Password-protected PDFs cannot be changed.
+
 ## 5. Tips & Tricks
 
 - Use `Ctrl + Mouse Wheel` to zoom the entire GPU interface smoothly, or **View > Reset Zoom (100%)**.
@@ -53,7 +62,7 @@
 - Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass.
 - Local ONNX Runtime (`ort` Indra-OCR 1M) and an engine reporting real per-word confidence for the Confidence Verify loupe.
 - Linux/macOS SANE/eSCL scanner capture.
-- Irreversible PDF redaction (pixel burn-in + text-stream removal) and free Hot Folders.
+- A folder that is watched all the time (today you start each Hot Folder run yourself).
 
 ## 8. Project Files & Docs
 

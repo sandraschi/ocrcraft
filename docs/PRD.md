@@ -79,7 +79,8 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Photo & Slide** | 1-click lossless handoff to **PhotoCraft** (`photocraft.send`) & **LightCraft** (`lightcraft.send`) | **Shipped** |
 | **Photo & Slide** | Optional AI B&W photo colorization (ComfyUI/DDColor or PhotoCraft/LightCraft pipeline) | Planned |
 | **PDF Studio** | Word-aligned Unicode searchable PDF (single & multi-page batch, DPI-accurate MediaBox), `pdf.inspect`, `pdf.transform`, irreversible `pdf.redact` | **Shipped** |
-| **PDF Studio** | Interactive visual redaction-box drawing on the GUI canvas | Planned |
+| **PDF Studio** | PDF Studio page: page previews, reorder, turn, remove, draw redaction boxes, save as a new PDF | **Partial** (tested with made-up PDFs; no real documents yet) |
+| **PDF Studio** | Redaction above 150 DPI and text kept searchable on pages without redactions | Planned |
 | **Exports** | `.docx` (`craft-docx`), `.rtf` (`craft-rtf`), multi-sheet `.xlsx`, `.epub`, `.md`/`.txt`/`.json` | **Shipped** |
 | **Compare & Archive** | Side-by-side line diff, document classifier & category/year filer, SQLite FTS5 Corpus Depot, WikiCraft bridge | **Shipped** |
 | **Automation** | Free Hot Folders (`batch.process_folder`) with collision-safe output stems | **Shipped** |

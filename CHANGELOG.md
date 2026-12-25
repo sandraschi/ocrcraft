@@ -4,6 +4,10 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+- Added a PDF Studio page: open a PDF, change the page order, turn or remove pages and black out private parts with the mouse, then save a new PDF. The opened file is never changed.
+- Fixed `pdf.transform` keeping the content of dropped pages in the file when a bookmark or link still pointed at them.
+- Fixed `pdf.transform` losing page size, fonts and rotation that a PDF defines for a group of pages. Protected PDFs are now refused.
+- Fixed `pdf.redact` leaving temporary page pictures behind when it failed.
 - Added a before/after view to Photo Scan: drag the divider to compare a repaired photo with the picture as opened.
 - Added folder repair to Photo Scan (negatives, fading, dust, grain). Originals are never changed, and a stopped run can continue.
 - Photo repairs now run in the background, so the window no longer freezes on large scans.
