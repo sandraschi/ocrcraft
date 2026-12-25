@@ -271,3 +271,17 @@
 @id	ui.photo.slides	Diapositivas
 @id	ui.photo.colour_negatives	Negativos en color
 @id	ui.photo.bw_negatives	Negativos B/N
+@id	ui.nav.pdf	Estudio PDF
+@id	ui.pdf.open	Abrir PDF...
+@id	ui.pdf.save	Guardar como PDF nuevo...
+@id	ui.pdf.show_saved	Mostrar el PDF guardado
+@id	ui.pdf.hint	Abra un PDF para ordenar, girar o quitar páginas y tachar en negro partes privadas. El archivo abierto nunca se modifica; el resultado se guarda como un PDF nuevo.
+@id	ui.pdf.earlier	Subir
+@id	ui.pdf.later	Bajar
+@id	ui.pdf.turn_left	Girar a la izquierda
+@id	ui.pdf.turn_right	Girar a la derecha
+@id	ui.pdf.drop	Quitar página
+@id	ui.pdf.restore	Conservar página
+@id	ui.pdf.mark	Tachar en negro
+@id	ui.pdf.mark_hint	Arrastre sobre la página para dibujar un recuadro negro. Haga clic en un recuadro para quitarlo.
+@id	ui.pdf.mark_warning	Las partes tachadas no se pueden recuperar del PDF nuevo. Todas sus páginas se convierten en imágenes (150 dpi), por lo que su texto ya no se puede buscar ni copiar.

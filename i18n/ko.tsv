@@ -271,3 +271,17 @@
 @id	ui.photo.slides	슬라이드
 @id	ui.photo.colour_negatives	컬러 네거티브
 @id	ui.photo.bw_negatives	흑백 네거티브
+@id	ui.nav.pdf	PDF 스튜디오
+@id	ui.pdf.open	PDF 열기...
+@id	ui.pdf.save	새 PDF로 저장...
+@id	ui.pdf.show_saved	저장한 PDF 표시
+@id	ui.pdf.hint	PDF를 열어 페이지 순서를 바꾸고, 회전하거나 제거하고, 개인 정보를 검게 가릴 수 있습니다. 연 파일은 변경되지 않으며 결과는 새 PDF로 저장됩니다.
+@id	ui.pdf.earlier	위로 이동
+@id	ui.pdf.later	아래로 이동
+@id	ui.pdf.turn_left	왼쪽으로 회전
+@id	ui.pdf.turn_right	오른쪽으로 회전
+@id	ui.pdf.drop	페이지 제거
+@id	ui.pdf.restore	페이지 유지
+@id	ui.pdf.mark	검게 가리기
+@id	ui.pdf.mark_hint	페이지 위를 드래그하면 검은 상자를 그립니다. 상자를 클릭하면 제거됩니다.
+@id	ui.pdf.mark_warning	검게 가린 부분은 새 PDF에서 복구할 수 없습니다. 모든 페이지가 이미지(150 dpi)로 바뀌므로 텍스트를 검색하거나 복사할 수 없습니다.

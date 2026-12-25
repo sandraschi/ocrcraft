@@ -271,3 +271,17 @@
 @id	ui.photo.slides	幻灯片
 @id	ui.photo.colour_negatives	彩色负片
 @id	ui.photo.bw_negatives	黑白负片
+@id	ui.nav.pdf	PDF 工作室
+@id	ui.pdf.open	打开 PDF...
+@id	ui.pdf.save	另存为新 PDF...
+@id	ui.pdf.show_saved	显示已保存的 PDF
+@id	ui.pdf.hint	打开 PDF 后可以调整页面顺序、旋转或移除页面，并涂黑隐私内容。打开的文件不会被更改，结果会保存为新的 PDF。
+@id	ui.pdf.earlier	上移
+@id	ui.pdf.later	下移
+@id	ui.pdf.turn_left	向左旋转
+@id	ui.pdf.turn_right	向右旋转
+@id	ui.pdf.drop	移除页面
+@id	ui.pdf.restore	保留页面
+@id	ui.pdf.mark	涂黑
+@id	ui.pdf.mark_hint	在页面上拖动即可绘制黑框。点击黑框可将其移除。
+@id	ui.pdf.mark_warning	涂黑的内容无法从新 PDF 中恢复。所有页面都会变成图片 (150 dpi)，其中的文字无法再搜索或复制。

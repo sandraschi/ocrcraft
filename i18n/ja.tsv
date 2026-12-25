@@ -271,3 +271,17 @@
 @id	ui.photo.slides	スライド
 @id	ui.photo.colour_negatives	カラーネガ
 @id	ui.photo.bw_negatives	白黒ネガ
+@id	ui.nav.pdf	PDF スタジオ
+@id	ui.pdf.open	PDF を開く...
+@id	ui.pdf.save	新しい PDF として保存...
+@id	ui.pdf.show_saved	保存した PDF を表示
+@id	ui.pdf.hint	PDF を開くと、ページの並べ替え、回転、削除、非公開部分の黒塗りができます。開いたファイルは変更されず、結果は新しい PDF として保存されます。
+@id	ui.pdf.earlier	上へ移動
+@id	ui.pdf.later	下へ移動
+@id	ui.pdf.turn_left	左に回転
+@id	ui.pdf.turn_right	右に回転
+@id	ui.pdf.drop	ページを削除
+@id	ui.pdf.restore	ページを残す
+@id	ui.pdf.mark	黒塗り
+@id	ui.pdf.mark_hint	ページ上をドラッグすると黒い枠を描けます。枠をクリックすると削除できます。
+@id	ui.pdf.mark_warning	黒塗りした部分は新しい PDF から復元できません。すべてのページが画像 (150 dpi) になるため、文字の検索やコピーはできなくなります。

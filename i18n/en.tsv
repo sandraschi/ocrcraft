@@ -271,3 +271,17 @@
 @id	ui.photo.slides	Slides
 @id	ui.photo.colour_negatives	Colour negatives
 @id	ui.photo.bw_negatives	B&W negatives
+@id	ui.nav.pdf	PDF Studio
+@id	ui.pdf.open	Open PDF...
+@id	ui.pdf.save	Save as New PDF...
+@id	ui.pdf.show_saved	Show Saved PDF
+@id	ui.pdf.hint	Open a PDF to change the order of its pages, turn or remove pages and black out private parts. The opened file is never changed; the result is saved as a new PDF.
+@id	ui.pdf.earlier	Move Up
+@id	ui.pdf.later	Move Down
+@id	ui.pdf.turn_left	Turn Left
+@id	ui.pdf.turn_right	Turn Right
+@id	ui.pdf.drop	Remove Page
+@id	ui.pdf.restore	Keep Page
+@id	ui.pdf.mark	Black Out
+@id	ui.pdf.mark_hint	Drag over the page to draw a black box. Click a box to remove it.
+@id	ui.pdf.mark_warning	Blacked out parts cannot be recovered from the new PDF. All its pages become pictures (150 dpi), so no text in it can be searched or copied.

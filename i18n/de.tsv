@@ -271,3 +271,17 @@
 @id	ui.photo.slides	Dias
 @id	ui.photo.colour_negatives	Farbnegative
 @id	ui.photo.bw_negatives	SW-Negative
+@id	ui.nav.pdf	PDF-Studio
+@id	ui.pdf.open	PDF oeffnen...
+@id	ui.pdf.save	Als neues PDF speichern...
+@id	ui.pdf.show_saved	Gespeichertes PDF zeigen
+@id	ui.pdf.hint	Ein PDF oeffnen, um Seiten umzuordnen, zu drehen oder zu entfernen und private Stellen zu schwaerzen. Die geoeffnete Datei wird nie veraendert; das Ergebnis wird als neues PDF gespeichert.
+@id	ui.pdf.earlier	Nach oben
+@id	ui.pdf.later	Nach unten
+@id	ui.pdf.turn_left	Links drehen
+@id	ui.pdf.turn_right	Rechts drehen
+@id	ui.pdf.drop	Seite entfernen
+@id	ui.pdf.restore	Seite behalten
+@id	ui.pdf.mark	Schwaerzen
+@id	ui.pdf.mark_hint	Mit der Maus ueber die Seite ziehen, um ein schwarzes Feld zu zeichnen. Ein Klick auf ein Feld entfernt es.
+@id	ui.pdf.mark_warning	Geschwaerzte Stellen lassen sich aus dem neuen PDF nicht wiederherstellen. Alle Seiten werden zu Bildern (150 dpi), daher kann darin kein Text mehr gesucht oder kopiert werden.

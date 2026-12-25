@@ -271,3 +271,17 @@
 @id	ui.photo.slides	Diapositives
 @id	ui.photo.colour_negatives	Négatifs couleur
 @id	ui.photo.bw_negatives	Négatifs N&B
+@id	ui.nav.pdf	Studio PDF
+@id	ui.pdf.open	Ouvrir un PDF...
+@id	ui.pdf.save	Enregistrer comme nouveau PDF...
+@id	ui.pdf.show_saved	Afficher le PDF enregistré
+@id	ui.pdf.hint	Ouvrez un PDF pour réordonner, tourner ou retirer des pages et noircir les parties privées. Le fichier ouvert n'est jamais modifié ; le résultat est enregistré dans un nouveau PDF.
+@id	ui.pdf.earlier	Monter
+@id	ui.pdf.later	Descendre
+@id	ui.pdf.turn_left	Tourner à gauche
+@id	ui.pdf.turn_right	Tourner à droite
+@id	ui.pdf.drop	Retirer la page
+@id	ui.pdf.restore	Garder la page
+@id	ui.pdf.mark	Noircir
+@id	ui.pdf.mark_hint	Faites glisser la souris sur la page pour tracer un cadre noir. Cliquez sur un cadre pour le retirer.
+@id	ui.pdf.mark_warning	Les parties noircies ne peuvent pas être récupérées dans le nouveau PDF. Toutes ses pages deviennent des images (150 dpi) ; son texte ne peut plus être recherché ni copié.
