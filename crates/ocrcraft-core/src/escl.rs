@@ -341,8 +341,7 @@ pub fn capture_escl_scan(
     let actual_dpi = if first_path.is_empty() {
         None
     } else {
-        crate::pdf::read_file_dpi(Path::new(&first_path))
-            .map(|(dx, dy)| dx.max(dy).round() as u32)
+        crate::pdf::read_file_dpi(Path::new(&first_path)).map(|(dx, dy)| dx.max(dy).round() as u32)
     };
     if let Some(act) = actual_dpi {
         if act != requested_dpi {
