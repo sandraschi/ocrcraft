@@ -30,3 +30,7 @@ commands:
 
 build-release:
     {{cargo_env}}; cargo build --release --workspace
+
+# Checks, release build and installer in dist/. Nothing is published.
+release-dry:
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1
