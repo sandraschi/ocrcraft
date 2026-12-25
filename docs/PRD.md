@@ -1,7 +1,7 @@
 # OCRCraft - Product Requirements Document (PRD)
 
 - **Product:** OCRCraft (`ocrcraft`)
-- **Version:** `0.1.1` (pre-release; target `v0.4.0` FineReader parity -> `v1.0.0` StoryTold Community Release)
+- **Version:** `0.6.0` (pre-release; target `v0.4.0` FineReader parity -> `v1.0.0` StoryTold Community Release)
 - **Owner:** Sandra Schipal
 - **Status:** Active
 - **Last reviewed:** 2026-12-25

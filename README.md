@@ -8,7 +8,7 @@
 
 <p>
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-2b47b5?style=flat-square&logo=rust&logoColor=white">
-  <img alt="Pre-release 0.1.1" src="https://img.shields.io/badge/version-0.1.1%20(pre--release)-3b5bdb?style=flat-square">
+  <img alt="Pre-release 0.6.0" src="https://img.shields.io/badge/version-0.6.0%20(pre--release)-3b5bdb?style=flat-square">
   <img alt="Licensed MIT OR Apache-2.0" src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-3b5bdb?style=flat-square">
   <img alt="Agents: CLI and MCP" src="https://img.shields.io/badge/agents-CLI%20%7C%20MCP-3b5bdb?style=flat-square">
 </p>
@@ -81,6 +81,10 @@ Launcher switches in [start.ps1](./start.ps1):
 .\start.ps1 -Mcp                     # Launch stdio MCP server
 ```
 
+### Build the Windows installer
+
+`just release-dry` runs all checks and puts `ocrcraft-0.6.0-setup.exe` into `dist\` (needs NSIS). Nothing is published. The installer needs no administrator rights, installs into `%LOCALAPPDATA%\Programs\OCRCraft`, and uninstalling keeps your scans, depot and settings in `%LOCALAPPDATA%\ocrcraft`. It is not signed, so Windows may warn about an unknown publisher.
+
 ## For agents and scripts
 
 Every action is a typed command in `ocrcraft-core` (full list in [docs/commands.md](./docs/commands.md)):
@@ -117,7 +121,7 @@ Workspace-wide invariants enforced by compiler & CI gates:
 
 ## Status and what is missing
 
-OCRCraft is currently at **`v0.1.1` (pre-release)** and has **not yet passed daily-use acceptance or T2/T3 sign-off**. Core CLI/MCP pipelines are covered by automated unit tests, while GUI, real film-scanner transparency units, and cloud engines remain under active verification.
+OCRCraft is currently at **`v0.6.0` (pre-release)** and has **not yet passed daily-use acceptance or T2/T3 sign-off**. Core CLI/MCP pipelines are covered by automated unit tests, while GUI, real film-scanner transparency units, and cloud engines remain under active verification.
 
 Key items still open (full dated tracker in [docs/gaps.md](./docs/gaps.md)):
 - Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass ([plan](./docs/OPTICFILM_PLAN.md))

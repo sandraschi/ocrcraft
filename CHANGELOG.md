@@ -4,6 +4,10 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+- Added a Windows installer (`just release-dry`). It needs no administrator rights, and uninstalling keeps scans, depot and settings.
+- The installed app no longer opens a console window, and starts on a Windows without the Visual C++ runtime.
 - Fixed invoices being filed under tax because they mention VAT or a tax number. Documents are now sorted by what they are called, such as invoice, tax assessment or rental contract, and words mentioned in passing no longer become tags.
 - Added a watched folder to Doc Scan: while the app is open, new scans in a folder are read by themselves with Windows OCR, get a searchable PDF and go into the Corpus Depot. The scans stay where they are, and files that were already there are left alone.
 - Fixed tables being pulled apart by Windows OCR: invoices and price lists are now read row by row, with a tab between the cells. Text printed in columns stays as it was. The text field lines the cells up in columns, numbers at the decimal comma and headings above their numbers.
