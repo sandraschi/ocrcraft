@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	涂黑
 @id	ui.pdf.mark_hint	在页面上拖动即可绘制黑框。点击黑框可将其移除。
 @id	ui.pdf.mark_warning	涂黑的内容无法从新 PDF 中恢复。所有页面都会变成图片 (150 dpi)，其中的文字无法再搜索或复制。
+@id	ui.check.show_boxes	显示单词框
+@id	ui.check.legend	绿色：已更正的单词。红色：文本中已不存在的单词。
+@id	ui.check.zoom	缩放
+@id	ui.check.hint	点击单词可在文本中找到它。拖动选择区域可只读取该部分。
+@id	ui.check.no_places	此文本没有单词位置信息。要点击单词，请使用 winrt 运行 OCR。仍可拖动选择区域。
+@id	ui.check.read_as	识别为
+@id	ui.check.area_title	所选区域的文本
+@id	ui.check.area_empty	此区域未找到文本。
+@id	ui.check.area_copy	复制
+@id	ui.check.area_add	添加到文本
+@id	ui.check.area_only	只保留此文本
+@id	ui.check.area_close	关闭

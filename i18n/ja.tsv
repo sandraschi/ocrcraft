@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	黒塗り
 @id	ui.pdf.mark_hint	ページ上をドラッグすると黒い枠を描けます。枠をクリックすると削除できます。
 @id	ui.pdf.mark_warning	黒塗りした部分は新しい PDF から復元できません。すべてのページが画像 (150 dpi) になるため、文字の検索やコピーはできなくなります。
+@id	ui.check.show_boxes	単語の枠を表示
+@id	ui.check.legend	緑: 修正した単語。赤: テキストから削除された単語。
+@id	ui.check.zoom	ズーム
+@id	ui.check.hint	単語をクリックするとテキスト内の位置を表示します。範囲をドラッグすると、その部分だけを読み取ります。
+@id	ui.check.no_places	このテキストでは単語の位置が分かりません。単語をクリックするには winrt で OCR を実行してください。範囲のドラッグは使えます。
+@id	ui.check.read_as	読み取り結果
+@id	ui.check.area_title	選択範囲のテキスト
+@id	ui.check.area_empty	この範囲にテキストは見つかりませんでした。
+@id	ui.check.area_copy	コピー
+@id	ui.check.area_add	テキストに追加
+@id	ui.check.area_only	このテキストだけを残す
+@id	ui.check.area_close	閉じる

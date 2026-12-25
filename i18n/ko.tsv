@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	검게 가리기
 @id	ui.pdf.mark_hint	페이지 위를 드래그하면 검은 상자를 그립니다. 상자를 클릭하면 제거됩니다.
 @id	ui.pdf.mark_warning	검게 가린 부분은 새 PDF에서 복구할 수 없습니다. 모든 페이지가 이미지(150 dpi)로 바뀌므로 텍스트를 검색하거나 복사할 수 없습니다.
+@id	ui.check.show_boxes	단어 상자 표시
+@id	ui.check.legend	초록: 수정한 단어. 빨강: 텍스트에 더 이상 없는 단어.
+@id	ui.check.zoom	확대
+@id	ui.check.hint	단어를 클릭하면 텍스트에서 찾습니다. 영역을 드래그하면 그 부분만 읽습니다.
+@id	ui.check.no_places	이 텍스트는 단어 위치를 알 수 없습니다. 단어를 클릭하려면 winrt로 OCR을 실행하세요. 영역 드래그는 사용할 수 있습니다.
+@id	ui.check.read_as	읽은 결과
+@id	ui.check.area_title	선택한 영역의 텍스트
+@id	ui.check.area_empty	이 영역에서 텍스트를 찾지 못했습니다.
+@id	ui.check.area_copy	복사
+@id	ui.check.area_add	텍스트에 추가
+@id	ui.check.area_only	이 텍스트만 남기기
+@id	ui.check.area_close	닫기

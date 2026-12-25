@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	Schwaerzen
 @id	ui.pdf.mark_hint	Mit der Maus ueber die Seite ziehen, um ein schwarzes Feld zu zeichnen. Ein Klick auf ein Feld entfernt es.
 @id	ui.pdf.mark_warning	Geschwaerzte Stellen lassen sich aus dem neuen PDF nicht wiederherstellen. Alle Seiten werden zu Bildern (150 dpi), daher kann darin kein Text mehr gesucht oder kopiert werden.
+@id	ui.check.show_boxes	Wortrahmen zeigen
+@id	ui.check.legend	Gruen: dieses Wort wurde korrigiert. Rot: dieses Wort steht nicht mehr im Text.
+@id	ui.check.zoom	Zoom
+@id	ui.check.hint	Auf ein Wort klicken, um es im Text zu finden. Einen Bereich aufziehen, um nur diesen Teil zu lesen.
+@id	ui.check.no_places	Fuer diesen Text ist nicht bekannt, wo die Woerter stehen. OCR mit winrt starten, um Woerter anzuklicken. Einen Bereich aufziehen geht trotzdem.
+@id	ui.check.read_as	Gelesen als
+@id	ui.check.area_title	Text des markierten Bereichs
+@id	ui.check.area_empty	In diesem Bereich wurde kein Text gefunden.
+@id	ui.check.area_copy	Kopieren
+@id	ui.check.area_add	Zum Text hinzufuegen
+@id	ui.check.area_only	Nur diesen Text behalten
+@id	ui.check.area_close	Schliessen

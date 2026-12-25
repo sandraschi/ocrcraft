@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	Tachar en negro
 @id	ui.pdf.mark_hint	Arrastre sobre la página para dibujar un recuadro negro. Haga clic en un recuadro para quitarlo.
 @id	ui.pdf.mark_warning	Las partes tachadas no se pueden recuperar del PDF nuevo. Todas sus páginas se convierten en imágenes (150 dpi), por lo que su texto ya no se puede buscar ni copiar.
+@id	ui.check.show_boxes	Mostrar recuadros de palabras
+@id	ui.check.legend	Verde: usted corrigió esta palabra. Rojo: esta palabra ya no está en el texto.
+@id	ui.check.zoom	Zoom
+@id	ui.check.hint	Haga clic en una palabra para encontrarla en el texto. Arrastre sobre una zona para leer solo esa parte.
+@id	ui.check.no_places	No se conoce la posición de las palabras de este texto. Ejecute el OCR con winrt para hacer clic en palabras. Arrastrar sobre una zona funciona.
+@id	ui.check.read_as	Leído como
+@id	ui.check.area_title	Texto de la zona marcada
+@id	ui.check.area_empty	No se encontró texto en esta zona.
+@id	ui.check.area_copy	Copiar
+@id	ui.check.area_add	Añadir al texto
+@id	ui.check.area_only	Conservar solo este texto
+@id	ui.check.area_close	Cerrar

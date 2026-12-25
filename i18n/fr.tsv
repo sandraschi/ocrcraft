@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	Noircir
 @id	ui.pdf.mark_hint	Faites glisser la souris sur la page pour tracer un cadre noir. Cliquez sur un cadre pour le retirer.
 @id	ui.pdf.mark_warning	Les parties noircies ne peuvent pas être récupérées dans le nouveau PDF. Toutes ses pages deviennent des images (150 dpi) ; son texte ne peut plus être recherché ni copié.
+@id	ui.check.show_boxes	Afficher les cadres des mots
+@id	ui.check.legend	Vert : vous avez corrigé ce mot. Rouge : ce mot n'est plus dans le texte.
+@id	ui.check.zoom	Zoom
+@id	ui.check.hint	Cliquez sur un mot pour le trouver dans le texte. Tracez une zone pour ne lire que cette partie.
+@id	ui.check.no_places	La position des mots n'est pas connue pour ce texte. Lancez l'OCR avec winrt pour cliquer sur les mots. Tracer une zone fonctionne.
+@id	ui.check.read_as	Lu comme
+@id	ui.check.area_title	Texte de la zone marquée
+@id	ui.check.area_empty	Aucun texte trouvé dans cette zone.
+@id	ui.check.area_copy	Copier
+@id	ui.check.area_add	Ajouter au texte
+@id	ui.check.area_only	Garder seulement ce texte
+@id	ui.check.area_close	Fermer

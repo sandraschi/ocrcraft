@@ -285,3 +285,15 @@
 @id	ui.pdf.mark	Black Out
 @id	ui.pdf.mark_hint	Drag over the page to draw a black box. Click a box to remove it.
 @id	ui.pdf.mark_warning	Blacked out parts cannot be recovered from the new PDF. All its pages become pictures (150 dpi), so no text in it can be searched or copied.
+@id	ui.check.show_boxes	Show word boxes
+@id	ui.check.legend	Green: you corrected this word. Red: this word is no longer in the text.
+@id	ui.check.zoom	Zoom
+@id	ui.check.hint	Click a word to find it in the text. Drag over an area to read only that part.
+@id	ui.check.no_places	The places of the words are not known for this text. Run OCR with winrt to click words. Dragging over an area works.
+@id	ui.check.read_as	Read as
+@id	ui.check.area_title	Text of the marked area
+@id	ui.check.area_empty	No text was found in this area.
+@id	ui.check.area_copy	Copy
+@id	ui.check.area_add	Add to the text
+@id	ui.check.area_only	Keep only this text
+@id	ui.check.area_close	Close
