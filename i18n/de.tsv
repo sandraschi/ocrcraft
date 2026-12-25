@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	Schnellstart
 @id	ui.help.tab.book	Buch & Duplex
 @id	ui.help.tab.photo	Foto- & Filmlabor
+@id	ui.help.tab.slides	Dias scannen
+@id	ui.help.tab.scanners	Diascanner
 @id	ui.help.tab.shortcuts	Tastenkuerzel
 @id	ui.help.tab.commands	Befehle (39)
 @id	ui.help.tab.about	Ueber
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	Negativ invertieren entfernt die C-41-Orangemaske oder invertiert S/W-Negative. Fotos aufteilen schneidet mehrere Abzuege oder 35mm-Dias automatisch aus. IR-Reinigung entfernt Staub auf C-41/E-6-Farbfilmen per IR-Kanal. Farben auffrischen und Korn reduzieren restaurieren gealterte Dias.
 @id	ui.help.photo.s2_title	Uebergabe an PhotoCraft & LightCraft
 @id	ui.help.photo.s2_body	Klicken Sie auf In PhotoCraft oeffnen oder In LightCraft oeffnen, um eine verlustfreie Kopie samt JSON-Metadaten bereitzustellen und die installierte App direkt zu starten.
+@id	ui.help.slides.s1_title	1. Vor dem Scannen
+@id	ui.help.slides.s1_body	Zuerst sortieren und Dias nur am Rahmen anfassen. Losen Staub mit weichem Pinsel oder Blasebalg entfernen. Kein Wasser und keine Haushaltsreiniger verwenden. Schimmelige Dias getrennt lagern.
+@id	ui.help.slides.s2_title	2. Gute Einstellungen
+@id	ui.help.slides.s2_body	3600 dpi, 16 Bit pro Kanal, TIFF. Hoehere Werte ergeben meist nur groessere Dateien. Bei 3600 dpi mit Infrarot dauert ein Dia auf einem OpticFilm 8200i etwa 3 Minuten.
+@id	ui.help.slides.s3_title	3. Infrarot und Staub
+@id	ui.help.slides.s3_body	Infrarot findet Staub auf E-6-Dias und Farbnegativen. Bei Kodachrome ist es unzuverlaessig, bei klassischem Schwarzweissfilm funktioniert es nicht. Dort hilft Entstauben.
+@id	ui.help.scanners.s1_title	Filmscanner
+@id	ui.help.scanners.s1_body	Beste Details fuer wichtige Dias. Der Plustek OpticFilm 8200i wirbt mit 7200 dpi; ein Test hat etwa 3250 gemessen. Modelle mit i im Namen haben Infrarot. OCRCraft kann sie noch nicht steuern; das ist geplant.
+@id	ui.help.scanners.s2_title	Flachbett- und Magazinscanner
+@id	ui.help.scanners.s2_body	Ein Flachbettscanner braucht ein Filmlicht: Mit einem normalen Bueroscanner lassen sich Dias nicht richtig scannen. Magazinscanner verarbeiten etwa 50 Dias allein und eignen sich fuer sehr grosse Sammlungen.
+@id	ui.help.scanners.s3_title	Leuchtplatte und Handy
+@id	ui.help.scanners.s3_body	Gut zum Teilen und Sortieren. Ein Licht mit CRI 95 oder mehr verwenden, keinen Bildschirm. Raum abdunkeln, Handy gerade halten, Makromodus und Selbstausloeser nutzen. Etwa 4 Megapixel echte Details sind zu erwarten.
 @id	ui.help.keys.heading	Tastenkuerzel
 @id	ui.help.keys.f1	Hilfe-Center oeffnen
 @id	ui.help.keys.open	Bild- oder PDF-Datei oeffnen
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	Brief, Formular oder Beleg in den Scanner legen und auf Seite scannen klicken, oder vorhandene Dateien oeffnen. Scans werden automatisch gelesen; bei geoeffneten Dateien auf OCR starten klicken.
 @id	ui.scan.book_hint	Das offene Buch mit den Seiten nach unten auf das Glas legen und auf Doppelseite scannen klicken. Umblaettern und wieder scannen. Am Ende als E-Book oder PDF exportieren.
 @id	ui.scan.prints_hint	Ein oder mehrere Fotos mit etwas Abstand auf das Glas legen und auf Fotos scannen klicken. Mit Fotos trennen wird jedes Foto ein eigenes Bild.
-@id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden, und OCRCraft steuert das Filmlicht eines Scanners nicht. Bitte mit VueScan oder dem Programm des Diascanners scannen und die Dateien hier oeffnen.
+@id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden. OCRCraft kann noch keinen Filmscanner steuern; Unterstuetzung fuer den Plustek OpticFilm ist geplant. Bitte vorerst mit dem Programm des Scanners scannen und die Dateien hier oeffnen.
 @id	ui.scan.film_open_hint	Dia- oder Negativscans oeffnen, um Negative umzuwandeln, Staub zu entfernen und verblasste Farben aufzufrischen.
 @id	ui.action.invert_bw	SW-Negativ umkehren
 @id	ui.photo.before	Vorher

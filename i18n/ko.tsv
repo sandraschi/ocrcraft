@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	빠른 시작
 @id	ui.help.tab.book	도서 및 양면
 @id	ui.help.tab.photo	사진 및 필름
+@id	ui.help.tab.slides	슬라이드 스캔
+@id	ui.help.tab.scanners	슬라이드 스캐너
 @id	ui.help.tab.shortcuts	단축키
 @id	ui.help.tab.commands	명령어 (39)
 @id	ui.help.tab.about	정보
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	네거티브 반전은 C-41 오렌지 마스크 제거 또는 흑백 반전을 수행합니다. 사진 자동 분할은 여러 인화물이나 35mm 슬라이드를 자동 크롭합니다. IR 먼지 제거는 C-41/E-6 필름의 먼지를 제거하며 색바램 복원과 입자 감소로 오래된 슬라이드를 보정합니다.
 @id	ui.help.photo.s2_title	PhotoCraft / LightCraft로 전달
 @id	ui.help.photo.s2_body	PhotoCraft에서 열기 또는 LightCraft에서 열기를 클릭하면 무손실 사본과 JSON 메타데이터를 준비하고 설치된 앱을 자동 실행합니다.
+@id	ui.help.slides.s1_title	1. 스캔하기 전에
+@id	ui.help.slides.s1_body	먼저 분류하고 슬라이드는 마운트를 잡으세요. 먼지는 부드러운 붓이나 블로어로 제거하세요. 물이나 가정용 세제는 사용하지 마세요. 곰팡이가 핀 슬라이드는 따로 보관하세요.
+@id	ui.help.slides.s2_title	2. 권장 설정
+@id	ui.help.slides.s2_body	3600 dpi, 채널당 16비트, TIFF. 더 높은 설정은 대부분 파일만 커집니다. OpticFilm 8200i에서 적외선을 켠 3600 dpi 스캔은 한 장에 약 3분이 걸립니다.
+@id	ui.help.slides.s3_title	3. 적외선과 먼지
+@id	ui.help.slides.s3_body	적외선은 E-6 슬라이드와 컬러 네거티브의 먼지를 찾아냅니다. Kodachrome에서는 불확실하고 전통적인 흑백 필름에서는 작동하지 않습니다. 이 경우 먼지 제거를 사용하세요.
+@id	ui.help.scanners.s1_title	필름 스캐너
+@id	ui.help.scanners.s1_body	소중한 슬라이드에 가장 좋은 화질입니다. Plustek OpticFilm 8200i의 표기 해상도는 7200 dpi이지만 한 테스트의 측정값은 약 3250이었습니다. 이름에 i가 있는 모델은 적외선을 지원합니다. OCRCraft는 아직 제어할 수 없으며 지원할 예정입니다.
+@id	ui.help.scanners.s2_title	평판 및 매거진 스캐너
+@id	ui.help.scanners.s2_body	평판 스캐너에는 필름 조명이 필요합니다. 일반 사무용 스캐너로는 슬라이드를 제대로 스캔할 수 없습니다. 매거진 스캐너는 약 50장을 자동으로 처리하며 아주 많은 슬라이드에 적합합니다.
+@id	ui.help.scanners.s3_title	라이트 박스와 휴대폰
+@id	ui.help.scanners.s3_body	공유와 분류에 좋습니다. 화면이 아니라 CRI 95 이상의 조명을 사용하세요. 방을 어둡게 하고 휴대폰을 수평으로 유지하며 접사 모드와 타이머를 사용하세요. 실제 디테일은 약 400만 화소입니다.
 @id	ui.help.keys.heading	키보드 단축키
 @id	ui.help.keys.f1	도움말 센터 열기
 @id	ui.help.keys.open	이미지 또는 PDF 파일 열기
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	편지, 양식 또는 영수증을 스캐너에 놓고 스캔하거나 기존 파일을 여세요. 스캔한 텍스트는 자동으로 인식되며, 연 파일은 OCR을 실행하세요.
 @id	ui.scan.book_hint	펼친 책을 유리판에 엎어 놓고 펼침면을 스캔하세요. 페이지를 넘기며 반복한 뒤 전자책이나 PDF로 내보내세요.
 @id	ui.scan.prints_hint	사진을 조금 띄워 유리판에 놓고 스캔하세요. 그런 다음 사진 나누기로 한 장씩 분리하세요.
-@id	ui.scan.film_hint	슬라이드와 네거티브는 빛을 투과시켜야 하지만 OCRCraft는 스캐너의 필름 조명을 제어하지 않습니다. VueScan이나 슬라이드 스캐너의 전용 프로그램으로 스캔한 뒤 여기에서 파일을 여세요.
+@id	ui.scan.film_hint	슬라이드와 네거티브는 빛을 투과시켜야 합니다. OCRCraft는 아직 필름 스캐너를 제어할 수 없으며 Plustek OpticFilm 지원을 계획하고 있습니다. 지금은 스캐너와 함께 제공된 프로그램으로 스캔한 뒤 여기에서 파일을 여세요.
 @id	ui.scan.film_open_hint	슬라이드나 네거티브 스캔을 열어 네거티브를 반전하고 먼지를 제거하고 바랜 색을 복원하세요.
 @id	ui.action.invert_bw	흑백 네거티브 반전
 @id	ui.photo.before	복원 전

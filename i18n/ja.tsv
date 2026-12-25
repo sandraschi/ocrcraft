@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	クイックスタート
 @id	ui.help.tab.book	書籍・両面
 @id	ui.help.tab.photo	写真・フィルム
+@id	ui.help.tab.slides	スライドのスキャン
+@id	ui.help.tab.scanners	スライドスキャナー
 @id	ui.help.tab.shortcuts	ショートカット
 @id	ui.help.tab.commands	コマンド (39)
 @id	ui.help.tab.about	バージョン情報
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	ネガ反転はC-41オレンジマスク除去またはモノクロ反転を行います。写真自動切抜きは複数のプリントや35mmスライドを自動分割します。IRゴミ除去はC-41/E-6カラーフィルムのホコリを除去し、退色復元と粒状性低減で経年劣化を補正します。
 @id	ui.help.photo.s2_title	PhotoCraft / LightCraft への受け渡し
 @id	ui.help.photo.s2_body	PhotoCraftで開くまたはLightCraftで開くをクリックすると、無劣化コピーとJSONメタデータを作成しインストール済みアプリを自動起動します。
+@id	ui.help.slides.s1_title	1. スキャンの前に
+@id	ui.help.slides.s1_body	先に選別し、スライドはマウント部分を持ってください。ほこりは柔らかいブラシかブロワーで落とします。水や家庭用洗剤は使わないでください。カビのあるスライドは分けて保管します。
+@id	ui.help.slides.s2_title	2. おすすめの設定
+@id	ui.help.slides.s2_body	3600 dpi、各チャンネル16ビット、TIFF。これより高い設定は主にファイルが大きくなるだけです。OpticFilm 8200iで赤外線ありの3600 dpiは、1枚に約3分かかります。
+@id	ui.help.slides.s3_title	3. 赤外線とほこり
+@id	ui.help.slides.s3_body	赤外線はE-6スライドとカラーネガのほこりを検出します。Kodachromeでは不確実で、従来の白黒フィルムでは使えません。その場合はゴミ除去を使ってください。
+@id	ui.help.scanners.s1_title	フィルムスキャナー
+@id	ui.help.scanners.s1_body	大切なスライドに最適な画質です。Plustek OpticFilm 8200iの公称は7200 dpiですが、テストでの実測は約3250でした。名前にiが付く機種は赤外線対応です。OCRCraftからの制御はまだできず、対応を予定しています。
+@id	ui.help.scanners.s2_title	フラットベッドとマガジン式
+@id	ui.help.scanners.s2_body	フラットベッドには透過光源が必要です。普通のオフィス用スキャナーではスライドを正しくスキャンできません。マガジン式は約50枚を自動で処理し、大量のスライドに向いています。
+@id	ui.help.scanners.s3_title	ライトボックスとスマートフォン
+@id	ui.help.scanners.s3_body	共有や選別に向いています。画面ではなくCRI 95以上のライトを使ってください。部屋を暗くし、本体を水平に保ち、マクロモードとタイマーを使います。実際の解像感は約400万画素です。
 @id	ui.help.keys.heading	キーボードショートカット
 @id	ui.help.keys.f1	ヘルプセンターを開く
 @id	ui.help.keys.open	画像またはPDFファイルを開く
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	手紙、書類、領収書をスキャナーに置いてスキャンするか、既存のファイルを開いてください。スキャンの文字は自動で読み取られます。開いたファイルはOCRを実行してください。
 @id	ui.scan.book_hint	開いた本を下向きにガラス面に置き、見開きをスキャンします。ページをめくって繰り返し、最後に電子書籍またはPDFに出力します。
 @id	ui.scan.prints_hint	写真を少し離してガラス面に置き、スキャンします。その後、写真を分割すると1枚ずつの画像になります。
-@id	ui.scan.film_hint	スライドとネガは光を透過させる必要がありますが、OCRCraftはスキャナーの透過光源を制御しません。VueScanまたはスライドスキャナー付属のソフトでスキャンし、そのファイルをここで開いてください。
+@id	ui.scan.film_hint	スライドとネガは光を透過させる必要があります。OCRCraftはまだフィルムスキャナーを制御できません。Plustek OpticFilmへの対応を予定しています。それまではスキャナー付属のソフトでスキャンし、そのファイルをここで開いてください。
 @id	ui.scan.film_open_hint	スライドやネガのスキャンを開くと、ネガの反転、ホコリ除去、退色の復元ができます。
 @id	ui.action.invert_bw	白黒ネガを反転
 @id	ui.photo.before	修復前

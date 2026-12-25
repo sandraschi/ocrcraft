@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	Demarrage
 @id	ui.help.tab.book	Livre & Recto-Verso
 @id	ui.help.tab.photo	Labo Photo & Film
+@id	ui.help.tab.slides	Numériser des diapos
+@id	ui.help.tab.scanners	Scanners de diapos
 @id	ui.help.tab.shortcuts	Raccourcis
 @id	ui.help.tab.commands	Commandes (39)
 @id	ui.help.tab.about	A propos
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	Inverser negatif retire le masque orange C-41 ou inverse les negatifs N&B. Decouper photos recadre plusieurs tirages ou diapositives 35mm. Nettoyage IR supprime poussiere et rayures sur films C-41/E-6. Restaurer couleurs et Reduire le grain corrigent les diapositives anciennes.
 @id	ui.help.photo.s2_title	Transfert vers PhotoCraft & LightCraft
 @id	ui.help.photo.s2_body	Cliquez sur Ouvrir dans PhotoCraft ou Ouvrir dans LightCraft pour copier l'image sans perte avec ses metadonnees JSON et lancer l'application installee.
+@id	ui.help.slides.s1_title	1. Avant de numériser
+@id	ui.help.slides.s1_body	Triez d'abord et tenez les diapositives par le cadre. Retirez la poussière avec un pinceau doux ou une poire soufflante. N'utilisez ni eau ni produits ménagers. Isolez les diapositives moisies.
+@id	ui.help.slides.s2_title	2. Bons réglages
+@id	ui.help.slides.s2_body	3600 dpi, 16 bits par canal, TIFF. Des valeurs plus élevées donnent surtout des fichiers plus gros. À 3600 dpi avec infrarouge, comptez environ 3 minutes par diapositive sur un OpticFilm 8200i.
+@id	ui.help.slides.s3_title	3. Infrarouge et poussière
+@id	ui.help.slides.s3_body	L'infrarouge détecte la poussière sur les diapositives E-6 et les négatifs couleur. Il est peu fiable sur Kodachrome et ne fonctionne pas sur le film noir et blanc classique. Utilisez alors Depoussierer.
+@id	ui.help.scanners.s1_title	Scanners de film
+@id	ui.help.scanners.s1_body	Le meilleur détail pour les diapositives importantes. Le Plustek OpticFilm 8200i annonce 7200 dpi ; un test a mesuré environ 3250. Les modèles avec un i ont l'infrarouge. OCRCraft ne peut pas encore les commander ; c'est prévu.
+@id	ui.help.scanners.s2_title	Scanners à plat et à magasin
+@id	ui.help.scanners.s2_body	Un scanner à plat a besoin d'une lampe pour film : un scanner de bureau ordinaire ne convient pas aux diapositives. Les scanners à magasin traitent seuls environ 50 diapositives et conviennent aux très grandes collections.
+@id	ui.help.scanners.s3_title	Table lumineuse et téléphone
+@id	ui.help.scanners.s3_body	Bien pour partager et trier. Utilisez une lumière avec un IRC de 95 ou plus, pas un écran. Assombrissez la pièce, tenez le téléphone droit, utilisez le mode macro et le retardateur. Comptez environ 4 mégapixels de détail réel.
 @id	ui.help.keys.heading	Raccourcis clavier
 @id	ui.help.keys.f1	Ouvrir le centre d'aide
 @id	ui.help.keys.open	Ouvrir une image ou un PDF
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	Placez une lettre, un formulaire ou un reçu dans le scanner et lancez le scan, ou ouvrez des fichiers existants. Les scans sont lus automatiquement ; pour les fichiers ouverts, lancez l'OCR.
 @id	ui.scan.book_hint	Posez le livre ouvert face contre la vitre et scannez la double page. Tournez la page et recommencez. À la fin, exportez un ebook ou un PDF.
 @id	ui.scan.prints_hint	Posez une ou plusieurs photos sur la vitre, légèrement espacées, et lancez le scan. Séparez-les ensuite pour obtenir une image par photo.
-@id	ui.scan.film_hint	Les diapositives et négatifs doivent être éclairés par transparence, et OCRCraft ne commande pas la lampe film d'un scanner. Scannez-les avec VueScan ou le logiciel de votre scanner de diapositives, puis ouvrez les fichiers ici.
+@id	ui.scan.film_hint	Les diapositives et négatifs doivent être éclairés par transparence. OCRCraft ne peut pas encore commander un scanner de film ; la prise en charge du Plustek OpticFilm est prévue. Pour l'instant, numérisez avec le logiciel fourni avec votre scanner et ouvrez les fichiers ici.
 @id	ui.scan.film_open_hint	Ouvrez des scans de diapositives ou de négatifs pour les convertir, retirer la poussière et raviver les couleurs.
 @id	ui.action.invert_bw	Inverser négatif N&B
 @id	ui.photo.before	Avant

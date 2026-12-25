@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	Inicio rapido
 @id	ui.help.tab.book	Libro y Duplex
 @id	ui.help.tab.photo	Laboratorio Foto
+@id	ui.help.tab.slides	Escanear diapositivas
+@id	ui.help.tab.scanners	Escáneres
 @id	ui.help.tab.shortcuts	Atajos
 @id	ui.help.tab.commands	Comandos (39)
 @id	ui.help.tab.about	Acerca de
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	Invertir negativo elimina la mascara naranja C-41 o invierte negativos B/N. Separar fotos recorta varias copias o diapositivas de 35mm. Limpieza IR elimina polvo en peliculas C-41/E-6. Restaurar color y Reducir grano recuperan diapositivas antiguas.
 @id	ui.help.photo.s2_title	Transferencia a PhotoCraft y LightCraft
 @id	ui.help.photo.s2_body	Haga clic en Abrir en PhotoCraft o Abrir en LightCraft para guardar una copia sin perdida con metadatos JSON y abrir la aplicacion instalada.
+@id	ui.help.slides.s1_title	1. Antes de escanear
+@id	ui.help.slides.s1_body	Primero ordene y sujete las diapositivas por el marco. Quite el polvo suelto con un pincel suave o una pera de aire. No use agua ni limpiadores domésticos. Separe las diapositivas con moho.
+@id	ui.help.slides.s2_title	2. Buenos ajustes
+@id	ui.help.slides.s2_body	3600 dpi, 16 bits por canal, TIFF. Los valores más altos dan sobre todo archivos más grandes. A 3600 dpi con infrarrojo, calcule unos 3 minutos por diapositiva en un OpticFilm 8200i.
+@id	ui.help.slides.s3_title	3. Infrarrojo y polvo
+@id	ui.help.slides.s3_body	El infrarrojo detecta polvo en diapositivas E-6 y negativos en color. No es fiable con Kodachrome y no funciona con película clásica en blanco y negro. En esos casos use Quitar polvo.
+@id	ui.help.scanners.s1_title	Escáneres de película
+@id	ui.help.scanners.s1_body	El mejor detalle para diapositivas importantes. El Plustek OpticFilm 8200i anuncia 7200 dpi; una prueba midió unos 3250. Los modelos con una i tienen infrarrojo. OCRCraft aún no puede controlarlos; está previsto.
+@id	ui.help.scanners.s2_title	Escáneres planos y de cargador
+@id	ui.help.scanners.s2_body	Un escáner plano necesita luz para película: un escáner de oficina normal no sirve para diapositivas. Los de cargador procesan solos unas 50 diapositivas y convienen para colecciones muy grandes.
+@id	ui.help.scanners.s3_title	Mesa de luz y teléfono
+@id	ui.help.scanners.s3_body	Bien para compartir y ordenar. Use una luz con un CRI de 95 o más, no una pantalla. Oscurezca la sala, mantenga el teléfono recto y use el modo macro y el temporizador. Espere unos 4 megapíxeles de detalle real.
 @id	ui.help.keys.heading	Atajos de teclado
 @id	ui.help.keys.f1	Abrir centro de ayuda
 @id	ui.help.keys.open	Abrir archivo de imagen o PDF
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	Coloque una carta, un formulario o un recibo en el escáner e inicie el escaneo, o abra archivos existentes. Los escaneos se leen automáticamente; para archivos abiertos, inicie el OCR.
 @id	ui.scan.book_hint	Coloque el libro abierto boca abajo sobre el cristal y escanee la doble página. Pase la página y repita. Al final, exporte un ebook o un PDF.
 @id	ui.scan.prints_hint	Coloque una o varias fotos sobre el cristal, con algo de separación, y escanéelas. Después sepárelas para obtener una imagen por foto.
-@id	ui.scan.film_hint	Las diapositivas y los negativos necesitan luz a través de ellos, y OCRCraft no controla la luz de película de un escáner. Escanéelos con VueScan o con el programa de su escáner de diapositivas y abra los archivos aquí.
+@id	ui.scan.film_hint	Las diapositivas y los negativos necesitan luz a través de ellos. OCRCraft aún no puede controlar un escáner de película; está previsto admitir el Plustek OpticFilm. Por ahora, escanee con el programa que venía con su escáner y abra los archivos aquí.
 @id	ui.scan.film_open_hint	Abra escaneos de diapositivas o negativos para convertirlos, quitar el polvo y recuperar los colores.
 @id	ui.action.invert_bw	Invertir negativo B/N
 @id	ui.photo.before	Antes

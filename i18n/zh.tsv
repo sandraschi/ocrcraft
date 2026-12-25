@@ -145,6 +145,8 @@
 @id	ui.help.tab.quickstart	快速入门
 @id	ui.help.tab.book	书籍与双面
 @id	ui.help.tab.photo	照片与胶片
+@id	ui.help.tab.slides	扫描幻灯片
+@id	ui.help.tab.scanners	幻灯片扫描仪
 @id	ui.help.tab.shortcuts	快捷键
 @id	ui.help.tab.commands	命令 (39)
 @id	ui.help.tab.about	关于
@@ -168,6 +170,18 @@
 @id	ui.help.photo.s1_body	负片反转可去除 C-41 橙色片基或反转黑白负片；分割平板照片可自动裁切多张照片或 35mm 幻灯片；红外除尘可利用配对 IR 通道去除 C-41/E-6 彩色胶片灰尘；褪色修复与降颗粒可还原老旧幻灯片。
 @id	ui.help.photo.s2_title	发送到 PhotoCraft / LightCraft
 @id	ui.help.photo.s2_body	点击在 PhotoCraft 中打开或在 LightCraft 中打开，即可生成无损副本与 JSON 元数据并自动启动已安装的对应应用。
+@id	ui.help.slides.s1_title	1. 扫描之前
+@id	ui.help.slides.s1_body	先分类，拿幻灯片时只接触片框。用软刷或气吹清除浮尘。不要用水或家用清洁剂。发霉的幻灯片要分开存放。
+@id	ui.help.slides.s2_title	2. 推荐设置
+@id	ui.help.slides.s2_body	3600 dpi，每通道 16 位，TIFF。更高的设置大多只会让文件变大。在 OpticFilm 8200i 上以 3600 dpi 加红外扫描，每张约需 3 分钟。
+@id	ui.help.slides.s3_title	3. 红外与灰尘
+@id	ui.help.slides.s3_body	红外可以找出 E-6 幻灯片和彩色负片上的灰尘。对 Kodachrome 不可靠，对传统黑白胶片无效。这些胶片请使用去噪除尘。
+@id	ui.help.scanners.s1_title	胶片扫描仪
+@id	ui.help.scanners.s1_body	适合重要的幻灯片，细节最好。Plustek OpticFilm 8200i 标称 7200 dpi，一项测试实测约 3250。名称中带 i 的型号支持红外。OCRCraft 目前还不能控制它们，已在计划中。
+@id	ui.help.scanners.s2_title	平板与片盒式扫描仪
+@id	ui.help.scanners.s2_body	平板扫描仪需要胶片灯：普通办公扫描仪无法正确扫描幻灯片。片盒式扫描仪可自动处理约 50 张，适合非常大的收藏。
+@id	ui.help.scanners.s3_title	灯箱与手机
+@id	ui.help.scanners.s3_body	适合分享和筛选。请使用 CRI 95 以上的灯，不要用屏幕。调暗房间，保持手机水平，使用微距模式和定时器。实际细节约为 400 万像素。
 @id	ui.help.keys.heading	键盘快捷键
 @id	ui.help.keys.f1	打开帮助中心
 @id	ui.help.keys.open	打开图像或 PDF 文件
@@ -244,7 +258,7 @@
 @id	ui.scan.doc_hint	将信件、表格或收据放入扫描仪并开始扫描，或打开已有文件。扫描件会自动识别；打开的文件请运行 OCR。
 @id	ui.scan.book_hint	将打开的书面朝下放在玻璃板上并扫描跨页。翻页后重复扫描，最后导出电子书或 PDF。
 @id	ui.scan.prints_hint	将一张或多张照片稍微隔开放在玻璃板上并扫描，然后使用拆分照片得到单张图片。
-@id	ui.scan.film_hint	幻灯片和底片需要透射光，而 OCRCraft 不控制扫描仪的胶片灯。请用 VueScan 或幻灯片扫描仪自带的软件扫描，然后在此打开文件。
+@id	ui.scan.film_hint	幻灯片和底片需要透射光。OCRCraft 目前还不能控制胶片扫描仪，已计划支持 Plustek OpticFilm。目前请用扫描仪自带的软件扫描，然后在此打开文件。
 @id	ui.scan.film_open_hint	打开幻灯片或底片扫描件，可反转负片、去除灰尘并恢复褪色。
 @id	ui.action.invert_bw	反转黑白负片
 @id	ui.photo.before	修复前
