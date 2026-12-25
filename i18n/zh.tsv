@@ -1,0 +1,153 @@
+@id	language.name	中文
+@id	product.name	OCRCraft
+@id	product.tagline	离线优先的文档 OCR、书籍扫描、PDF 工作室与归档套件。
+@id	menu.file	文件
+@id	menu.file.welcome	显示欢迎界面
+@id	menu.file.quit	退出
+@id	menu.edit	编辑
+@id	menu.view	视图
+@id	menu.view.zoom_reset	重置缩放 (100%)
+@id	menu.view.theme	切换浅色 / 深色主题
+@id	menu.scan	扫描
+@id	menu.document	文档
+@id	menu.export	导出
+@id	menu.window	窗口
+@id	menu.help	帮助
+@id	menu.help.about	关于 OCRCraft
+@id	ui.welcome.title	欢迎使用 OCRCraft
+@id	ui.welcome.show_on_startup	启动时显示欢迎界面
+@id	ui.welcome.card_ocr	Quick OCR
+@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
+@id	ui.welcome.card_book	Book Scan Studio
+@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
+@id	ui.welcome.card_diff	Document Compare
+@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.nav.workspace	工作区
+@id	ui.nav.book_scan	书籍扫描
+@id	ui.nav.compare	对比
+@id	ui.nav.corpus	文档库
+@id	ui.nav.chat	AI 对话
+@id	ui.nav.log	活动日志
+@id	ui.nav.settings	设置
+@id	ui.settings.title	OCRCraft 设置
+@id	ui.settings.theme	主题 / 皮肤
+@id	ui.settings.language	语言
+@id	ui.settings.default_engine	默认 OCR 引擎
+@id	ui.settings.default_scan_mode	默认扫描模式
+@id	ui.settings.scan_source	扫描来源
+@id	ui.settings.duplex	双面扫描 (ADF)
+@id	ui.settings.auto_split_spread	扫描时自动分割书籍跨页
+@id	ui.settings.book_rtl	从右到左顺序 (RTL / 漫画)
+@id	ui.settings.auto_ocr	扫描后自动运行 OCR
+@id	ui.settings.llm_header	本地大模型 (Ollama)
+@id	ui.settings.ollama_host	Ollama 主机地址
+@id	ui.settings.ollama_model	Ollama 模型
+@id	ui.settings.test_ollama	测试 Ollama 并列出模型
+@id	ui.settings.escl_url	AirScan / eSCL 扫描仪地址
+@id	ui.settings.save	保存设置
+@id	ui.chat.send	发送
+@id	ui.chat.clear	清空对话
+@id	ui.chat.summarize	总结当前页
+@id	ui.chat.proofread	校对 OCR
+@id	ui.log.clear	清空日志
+@id	ui.log.open_scans	打开扫描文件夹
+@id	ui.pages.header	页面
+@id	ui.pages.add_sample	添加页面
+@id	ui.pages.drag_hint	拖动卡片以重排
+@id	ui.action.run_ocr	运行 OCR
+@id	ui.action.scan_page	扫描页面
+@id	ui.action.load_file	加载文件
+@id	ui.action.browse_file	浏览...
+@id	ui.action.hot_folder	热文件夹...
+@id	ui.action.rotate	旋转 90 度
+@id	ui.action.split_spread	分割跨页
+@id	ui.action.clean_shadow	去除阴影
+@id	ui.action.save_corpus	保存到文档库
+@id	ui.action.export_pdf	可搜索 PDF
+@id	ui.action.export_multi_pdf	多页 PDF
+@id	ui.action.remove_selected	移除选中
+@id	ui.action.clear_text	清空 OCR 文本
+@id	ui.action.export_docx	导出 DOCX
+@id	ui.action.export_rtf	导出 RTF
+@id	ui.action.export_xlsx	导出 XLSX
+@id	ui.action.export_epub	导出 EPUB
+@id	ui.action.auto_organize	自动归档
+@id	ui.action.send_wikicraft	发送到 WikiCraft
+@id	ui.action.invert_negative	负片反转
+@id	ui.action.split_bed	分割平板照片
+@id	ui.action.despeckle	去噪除尘
+@id	ui.action.ir_clean	红外除尘
+@id	ui.action.restore_fading	褪色修复
+@id	ui.action.reduce_grain	降颗粒
+@id	ui.action.send_photocraft	在 PhotoCraft 中打开
+@id	ui.action.send_lightcraft	在 LightCraft 中打开
+@id	ui.action.photocopy	复印
+@id	ui.action.search	搜索
+@id	ui.action.compare	对比文档
+@id	ui.action.close	关闭
+@id	ui.status.engines	OCR 引擎
+@id	ui.status.corpus	文档库数量
+@id	ui.status.scanner	WIA 扫描仪
+@id	system.status	Return app version, available OCR engines, and corpus stats
+@id	engine.list	List registered OCR engines and their availability
+@id	ocr.process	Run OCR on a document path using the selected engine
+@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
+@id	corpus.register	Register an OCR document in the local Corpus Depot
+@id	corpus.search	Search the Corpus Depot by text query or tag
+@id	corpus.list	List registered documents in the Corpus Depot
+@id	scan.list	List connected WIA/TWAIN/eSCL scanners
+@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
+@id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
+@id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
+@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
+@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
+@id	image.split_spread	Split a two-page book spread along the center spine gutter
+@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
+@id	image.check_blank	Detect whether a scanned page image is effectively blank
+@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
+@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
+@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
+@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
+@id	pdf.redact	Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)
+@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
+@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
+@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
+@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
+@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
+@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
+@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
+@id	wikicraft.search	Search related pages in a running WikiCraft instance
+@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
+@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
+@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
+@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
+@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
+@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
+@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
+@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
+@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
+@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	menu.view.nav_layout	切换侧边栏 / 顶部栏
+@id	menu.help.center	帮助中心 (F1)
+@id	menu.help.shortcuts	键盘快捷键
+@id	menu.help.commands	命令目录 (39)
+@id	ui.settings.nav_layout	导航布局
+@id	ui.welcome.subtitle	离线优先的 OCR、书籍扫描、PDF 工作室与胶片修复套件。
+@id	ui.welcome.card1.title	1. 扫描或复印
+@id	ui.welcome.card1.desc	从平板、双面 ADF 或 AirScan 扫描页面，或一键复印。
+@id	ui.welcome.card1.btn	立即扫描
+@id	ui.welcome.card2.title	2. 打开图像、PDF 或书籍
+@id	ui.welcome.card2.desc	拖放或选择 PNG、TIFF 或多页 PDF 进行 OCR、跨页分割与可搜索 PDF 导出。
+@id	ui.welcome.card2.btn	打开文件...
+@id	ui.welcome.card3.title	3. 快速入门与帮助
+@id	ui.welcome.card3.desc	探索书籍扫描、胶片红外除尘、快捷键以及全部 39 个 MCP 工具。
+@id	ui.welcome.card3.btn	打开帮助中心
+@id	ui.welcome.shortcuts_hint	Ctrl+O 打开  |  Ctrl+Shift+S 扫描  |  Ctrl+B 切换导航  |  F1 帮助
+@id	ui.welcome.enter	进入工作区 ->
+@id	ui.help.title	OCRCraft 帮助中心
+@id	ui.help.tab.quickstart	快速入门
+@id	ui.help.tab.book	书籍与双面
+@id	ui.help.tab.photo	照片与胶片
+@id	ui.help.tab.shortcuts	快捷键
+@id	ui.help.tab.commands	命令 (39)
+@id	ui.help.tab.about	关于

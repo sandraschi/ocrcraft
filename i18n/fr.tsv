@@ -1,0 +1,153 @@
+@id	language.name	Francais
+@id	product.name	OCRCraft
+@id	product.tagline	Suite OCR hors ligne, numerisation de livres, studio PDF et archivage.
+@id	menu.file	Fichier
+@id	menu.file.welcome	Afficher l'ecran d'accueil
+@id	menu.file.quit	Quitter
+@id	menu.edit	Edition
+@id	menu.view	Affichage
+@id	menu.view.zoom_reset	Reinitialiser le zoom (100%)
+@id	menu.view.theme	Basculer theme clair / sombre
+@id	menu.scan	Numeriser
+@id	menu.document	Document
+@id	menu.export	Exporter
+@id	menu.window	Fenetre
+@id	menu.help	Aide
+@id	menu.help.about	A propos d'OCRCraft
+@id	ui.welcome.title	Bienvenue dans OCRCraft
+@id	ui.welcome.show_on_startup	Afficher l'ecran d'accueil au demarrage
+@id	ui.welcome.card_ocr	Quick OCR
+@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
+@id	ui.welcome.card_book	Book Scan Studio
+@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
+@id	ui.welcome.card_diff	Document Compare
+@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.nav.workspace	Espace
+@id	ui.nav.book_scan	Scan Livre
+@id	ui.nav.compare	Comparer
+@id	ui.nav.corpus	Depot Corpus
+@id	ui.nav.chat	Chat IA
+@id	ui.nav.log	Journal
+@id	ui.nav.settings	Parametres
+@id	ui.settings.title	Parametres OCRCraft
+@id	ui.settings.theme	Theme / Apparence
+@id	ui.settings.language	Langue
+@id	ui.settings.default_engine	Moteur OCR par defaut
+@id	ui.settings.default_scan_mode	Mode de scan par defaut
+@id	ui.settings.scan_source	Source du scanner
+@id	ui.settings.duplex	Recto-verso (ADF Duplex)
+@id	ui.settings.auto_split_spread	Separer automatiquement les doubles pages
+@id	ui.settings.book_rtl	Ordre droite-a-gauche (RTL / Manga)
+@id	ui.settings.auto_ocr	Lancer l'OCR apres numerisation
+@id	ui.settings.llm_header	LLM Local (Ollama)
+@id	ui.settings.ollama_host	URL hote Ollama
+@id	ui.settings.ollama_model	Modele Ollama
+@id	ui.settings.test_ollama	Tester Ollama & lister les modeles
+@id	ui.settings.escl_url	URL Scanner AirScan / eSCL
+@id	ui.settings.save	Enregistrer
+@id	ui.chat.send	Envoyer
+@id	ui.chat.clear	Effacer le chat
+@id	ui.chat.summarize	Resumer la page
+@id	ui.chat.proofread	Corriger l'OCR
+@id	ui.log.clear	Effacer le journal
+@id	ui.log.open_scans	Ouvrir dossier scans
+@id	ui.pages.header	Pages
+@id	ui.pages.add_sample	Ajouter page
+@id	ui.pages.drag_hint	Glisser pour reordonner
+@id	ui.action.run_ocr	Lancer OCR
+@id	ui.action.scan_page	Numeriser
+@id	ui.action.load_file	Charger fichier
+@id	ui.action.browse_file	Parcourir...
+@id	ui.action.hot_folder	Dossier actif...
+@id	ui.action.rotate	Pivoter 90
+@id	ui.action.split_spread	Separer pages
+@id	ui.action.clean_shadow	Nettoyer ombre
+@id	ui.action.save_corpus	Enregistrer Depot
+@id	ui.action.export_pdf	PDF indexe
+@id	ui.action.export_multi_pdf	PDF multipages
+@id	ui.action.remove_selected	Supprimer selection
+@id	ui.action.clear_text	Effacer texte OCR
+@id	ui.action.export_docx	Exporter DOCX
+@id	ui.action.export_rtf	Exporter RTF
+@id	ui.action.export_xlsx	Exporter XLSX
+@id	ui.action.export_epub	Exporter EPUB
+@id	ui.action.auto_organize	Auto-classer
+@id	ui.action.send_wikicraft	Envoyer a WikiCraft
+@id	ui.action.invert_negative	Inverser negatif
+@id	ui.action.split_bed	Decouper photos
+@id	ui.action.despeckle	Depoussierer
+@id	ui.action.ir_clean	Nettoyage IR
+@id	ui.action.restore_fading	Restaurer couleurs
+@id	ui.action.reduce_grain	Reduire le grain
+@id	ui.action.send_photocraft	Ouvrir dans PhotoCraft
+@id	ui.action.send_lightcraft	Ouvrir dans LightCraft
+@id	ui.action.photocopy	Photocopier
+@id	ui.action.search	Rechercher
+@id	ui.action.compare	Comparer documents
+@id	ui.action.close	Fermer
+@id	ui.status.engines	Moteurs OCR
+@id	ui.status.corpus	Docs Corpus
+@id	ui.status.scanner	Scanner WIA
+@id	system.status	Return app version, available OCR engines, and corpus stats
+@id	engine.list	List registered OCR engines and their availability
+@id	ocr.process	Run OCR on a document path using the selected engine
+@id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
+@id	corpus.register	Register an OCR document in the local Corpus Depot
+@id	corpus.search	Search the Corpus Depot by text query or tag
+@id	corpus.list	List registered documents in the Corpus Depot
+@id	scan.list	List connected WIA/TWAIN/eSCL scanners
+@id	scan.capture	Capture a scan from a connected flatbed or feeder scanner
+@id	scan.escl_capabilities	Query capabilities of an AirScan / eSCL network scanner over HTTP
+@id	scan.escl_capture	Capture a scan over HTTP from an AirScan / eSCL network scanner
+@id	scan.interleave_duplex	Interleave odd and even page stacks from a manual duplex scan into reading order
+@id	image.rotate	Rotate a scanned page image by 90, 180, or 270 degrees
+@id	image.split_spread	Split a two-page book spread along the center spine gutter
+@id	image.clean_shadow	Normalize uneven book-spine lighting and gutter shadows
+@id	image.check_blank	Detect whether a scanned page image is effectively blank
+@id	pdf.create_searchable	Run OCR on an image or PDF and build a word-aligned searchable PDF
+@id	pdf.create_searchable_batch	Run OCR on multiple images or PDFs in order and combine them into one searchable PDF
+@id	pdf.inspect	Inspect a PDF and return page count, rotations, and text previews
+@id	pdf.transform	Reorder, drop, and rotate pages in a PDF
+@id	pdf.redact	Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)
+@id	export.docx	Export OCR text and Markdown tables to a Word .docx file
+@id	export.rtf	Export OCR text and Markdown tables to a Rich Text Format .rtf file
+@id	export.xlsx	Export OCR tables or structured lines to an Excel .xlsx workbook
+@id	export.epub	Assemble scanned book chapters into an EPUB 3 ebook
+@id	organize.classify	Classify an OCR document by category, date, amount, and suggested tags
+@id	organize.file	File a scanned document and Markdown sidecar into a category/year archive
+@id	wikicraft.publish	Publish an OCR document with wiki-links directly into WikiCraft
+@id	wikicraft.search	Search related pages in a running WikiCraft instance
+@id	photo.invert_negative	Invert a scanned C-41 color or B&W film negative into a positive image
+@id	photo.split_bed	Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan
+@id	photo.despeckle	Apply a median dust and scratch cleanup pass to a scanned photo or slide
+@id	photocraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft
+@id	lightcraft.send	Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft
+@id	photo.ir_clean	Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films
+@id	photo.restore_fading	Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing
+@id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
+@id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
+@id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	menu.view.nav_layout	Basculer barre laterale / barre superieure
+@id	menu.help.center	Centre d'aide (F1)
+@id	menu.help.shortcuts	Raccourcis clavier
+@id	menu.help.commands	Catalogue des commandes (39)
+@id	ui.settings.nav_layout	Disposition de navigation
+@id	ui.welcome.subtitle	Suite OCR hors ligne, numerisation de livres, studio PDF et restauration de films.
+@id	ui.welcome.card1.title	1. Numeriser ou photocopier
+@id	ui.welcome.card1.desc	Capturez des pages depuis un scanner a plat, chargeur recto-verso ou AirScan, ou photocopiez en 1 clic.
+@id	ui.welcome.card1.btn	Numeriser
+@id	ui.welcome.card2.title	2. Ouvrir image, PDF ou livre
+@id	ui.welcome.card2.desc	Deposez ou choisissez PNG, TIFF ou PDF multipages pour OCR, decoupe de doubles pages et PDF indexe.
+@id	ui.welcome.card2.btn	Ouvrir fichier...
+@id	ui.welcome.card3.title	3. Demarrage rapide & Aide
+@id	ui.welcome.card3.desc	Decouvrez le studio livre, le nettoyage IR photo/film, les raccourcis et les 39 outils MCP.
+@id	ui.welcome.card3.btn	Ouvrir l'aide
+@id	ui.welcome.shortcuts_hint	Ctrl+O Ouvrir  |  Ctrl+Shift+S Numeriser  |  Ctrl+B Navigation  |  F1 Aide
+@id	ui.welcome.enter	Ouvrir l'espace ->
+@id	ui.help.title	Centre d'aide OCRCraft
+@id	ui.help.tab.quickstart	Demarrage
+@id	ui.help.tab.book	Livre & Recto-Verso
+@id	ui.help.tab.photo	Labo Photo & Film
+@id	ui.help.tab.shortcuts	Raccourcis
+@id	ui.help.tab.commands	Commandes (39)
+@id	ui.help.tab.about	A propos

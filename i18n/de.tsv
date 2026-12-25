@@ -127,3 +127,27 @@
 @id	photo.reduce_grain	Kantenerhaltende Filmkorn-Reduktion (light, medium, heavy) anwenden
 @id	scan.photocopy	1-Klick-Fotokopie: scannen und direkt an den Standarddrucker senden
 @id	batch.process_folder	Hot-Folder Stapel-OCR, PDF-Export und Auto-Ablage ausfuehren
+@id	menu.view.nav_layout	Seitenleiste / Kopfleiste umschalten
+@id	menu.help.center	Hilfe-Center (F1)
+@id	menu.help.shortcuts	Tastenkuerzel
+@id	menu.help.commands	Befehlskatalog (39)
+@id	ui.settings.nav_layout	Navigations-Layout
+@id	ui.welcome.subtitle	Offline-OCR, Buchscan, PDF-Studio und Film-Restaurierung.
+@id	ui.welcome.card1.title	1. Scannen oder Fotokopieren
+@id	ui.welcome.card1.desc	Seiten vom Flachbett, Duplex-Einzug oder AirScan erfassen oder per 1-Klick fotokopieren.
+@id	ui.welcome.card1.btn	Jetzt scannen
+@id	ui.welcome.card2.title	2. Bild, PDF oder Buch oeffnen
+@id	ui.welcome.card2.desc	PNG, TIFF oder mehrseitige PDFs fuer OCR, Buchteilung und durchsuchbares PDF laden.
+@id	ui.welcome.card2.btn	Datei oeffnen...
+@id	ui.welcome.card3.title	3. Schnellstart & Hilfe
+@id	ui.welcome.card3.desc	Anleitungen fuer Buchscan, Foto/Film-IR-Reinigung, Kuerzel und alle 39 MCP-Befehle.
+@id	ui.welcome.card3.btn	Hilfe-Center oeffnen
+@id	ui.welcome.shortcuts_hint	Ctrl+O Oeffnen  |  Ctrl+Shift+S Scannen  |  Ctrl+B Navigation  |  F1 Hilfe
+@id	ui.welcome.enter	Arbeitsbereich oeffnen ->
+@id	ui.help.title	OCRCraft Hilfe-Center
+@id	ui.help.tab.quickstart	Schnellstart
+@id	ui.help.tab.book	Buch & Duplex
+@id	ui.help.tab.photo	Foto- & Filmlabor
+@id	ui.help.tab.shortcuts	Tastenkuerzel
+@id	ui.help.tab.commands	Befehle (39)
+@id	ui.help.tab.about	Ueber

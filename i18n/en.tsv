@@ -127,3 +127,27 @@
 @id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
 @id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
 @id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	menu.view.nav_layout	Toggle Sidebar / Topbar
+@id	menu.help.center	Help Center (F1)
+@id	menu.help.shortcuts	Keyboard Shortcuts
+@id	menu.help.commands	Command Catalog (39)
+@id	ui.settings.nav_layout	Navigation Layout
+@id	ui.welcome.subtitle	Offline-first OCR, book scanning, PDF studio, and film restoration suite.
+@id	ui.welcome.card1.title	1. Scan or Photocopy
+@id	ui.welcome.card1.desc	Capture pages from your flatbed, ADF duplex feeder, or AirScan scanner, or 1-click photocopy.
+@id	ui.welcome.card1.btn	Scan Now
+@id	ui.welcome.card2.title	2. Open Image, PDF or Book
+@id	ui.welcome.card2.desc	Drop or pick PNG, TIFF, or multi-page PDFs for OCR, spread splitting, and searchable PDF export.
+@id	ui.welcome.card2.btn	Open File...
+@id	ui.welcome.card3.title	3. Guided Quickstart & Help
+@id	ui.welcome.card3.desc	Explore workflows for Book Scan Studio, Photo/Film IR Clean, shortcuts, and all 39 MCP tools.
+@id	ui.welcome.card3.btn	Open Help Center
+@id	ui.welcome.shortcuts_hint	Ctrl+O Open  |  Ctrl+Shift+S Scan  |  Ctrl+B Switch Nav  |  F1 Help
+@id	ui.welcome.enter	Enter Workspace ->
+@id	ui.help.title	OCRCraft Help Center
+@id	ui.help.tab.quickstart	Quickstart
+@id	ui.help.tab.book	Book & Duplex
+@id	ui.help.tab.photo	Photo & Film Lab
+@id	ui.help.tab.shortcuts	Shortcuts
+@id	ui.help.tab.commands	Commands (39)
+@id	ui.help.tab.about	About
