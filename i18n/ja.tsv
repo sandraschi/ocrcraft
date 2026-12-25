@@ -247,3 +247,13 @@
 @id	ui.scan.film_hint	スライドとネガは光を透過させる必要がありますが、OCRCraftはスキャナーの透過光源を制御しません。VueScanまたはスライドスキャナー付属のソフトでスキャンし、そのファイルをここで開いてください。
 @id	ui.scan.film_open_hint	スライドやネガのスキャンを開くと、ネガの反転、ホコリ除去、退色の復元ができます。
 @id	ui.action.invert_bw	白黒ネガを反転
+@id	ui.photo.before	修復前
+@id	ui.photo.after	修復後
+@id	ui.photo.folder_title	フォルダー全体を修復
+@id	ui.photo.folder_hint	ヒント: まず1枚で修復を試してください。元の画像は変更されず、修復した画像は新しいサブフォルダーに保存されます。サブフォルダー内の画像は対象外です。いつでも停止して後で再開できます。
+@id	ui.photo.folder_start	フォルダーを選んで開始...
+@id	ui.photo.folder_stop	停止
+@id	ui.photo.folder_show	修復した画像を表示
+@id	ui.photo.slides	スライド
+@id	ui.photo.colour_negatives	カラーネガ
+@id	ui.photo.bw_negatives	白黒ネガ

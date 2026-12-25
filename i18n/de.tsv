@@ -247,3 +247,13 @@
 @id	ui.scan.film_hint	Dias und Negative muessen durchleuchtet werden, und OCRCraft steuert das Filmlicht eines Scanners nicht. Bitte mit VueScan oder dem Programm des Diascanners scannen und die Dateien hier oeffnen.
 @id	ui.scan.film_open_hint	Dia- oder Negativscans oeffnen, um Negative umzuwandeln, Staub zu entfernen und verblasste Farben aufzufrischen.
 @id	ui.action.invert_bw	SW-Negativ umkehren
+@id	ui.photo.before	Vorher
+@id	ui.photo.after	Nachher
+@id	ui.photo.folder_title	Ganzen Ordner reparieren
+@id	ui.photo.folder_hint	Tipp: Die Reparaturen zuerst an einem Bild ausprobieren. Die Originale werden nie veraendert; die reparierten Bilder kommen in einen neuen Unterordner. Unterordner werden nicht mitbearbeitet. Anhalten und spaeter fortsetzen ist jederzeit moeglich.
+@id	ui.photo.folder_start	Ordner waehlen und starten...
+@id	ui.photo.folder_stop	Anhalten
+@id	ui.photo.folder_show	Reparierte Bilder zeigen
+@id	ui.photo.slides	Dias
+@id	ui.photo.colour_negatives	Farbnegative
+@id	ui.photo.bw_negatives	SW-Negative

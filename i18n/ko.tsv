@@ -247,3 +247,13 @@
 @id	ui.scan.film_hint	슬라이드와 네거티브는 빛을 투과시켜야 하지만 OCRCraft는 스캐너의 필름 조명을 제어하지 않습니다. VueScan이나 슬라이드 스캐너의 전용 프로그램으로 스캔한 뒤 여기에서 파일을 여세요.
 @id	ui.scan.film_open_hint	슬라이드나 네거티브 스캔을 열어 네거티브를 반전하고 먼지를 제거하고 바랜 색을 복원하세요.
 @id	ui.action.invert_bw	흑백 네거티브 반전
+@id	ui.photo.before	복원 전
+@id	ui.photo.after	복원 후
+@id	ui.photo.folder_title	폴더 전체 복원
+@id	ui.photo.folder_hint	팁: 먼저 사진 한 장으로 시험해 보세요. 원본은 절대 변경되지 않으며 복원된 사진은 새 하위 폴더에 저장됩니다. 하위 폴더의 사진은 포함되지 않습니다. 언제든 멈췄다가 나중에 계속할 수 있습니다.
+@id	ui.photo.folder_start	폴더 선택 후 시작...
+@id	ui.photo.folder_stop	중지
+@id	ui.photo.folder_show	복원된 사진 보기
+@id	ui.photo.slides	슬라이드
+@id	ui.photo.colour_negatives	컬러 네거티브
+@id	ui.photo.bw_negatives	흑백 네거티브

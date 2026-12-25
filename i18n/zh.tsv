@@ -247,3 +247,13 @@
 @id	ui.scan.film_hint	幻灯片和底片需要透射光，而 OCRCraft 不控制扫描仪的胶片灯。请用 VueScan 或幻灯片扫描仪自带的软件扫描，然后在此打开文件。
 @id	ui.scan.film_open_hint	打开幻灯片或底片扫描件，可反转负片、去除灰尘并恢复褪色。
 @id	ui.action.invert_bw	反转黑白负片
+@id	ui.photo.before	修复前
+@id	ui.photo.after	修复后
+@id	ui.photo.folder_title	修复整个文件夹
+@id	ui.photo.folder_hint	提示：请先用一张图片试试修复效果。原图不会被更改，修复后的图片保存在新的子文件夹中。不处理子文件夹中的图片。可随时停止，稍后继续。
+@id	ui.photo.folder_start	选择文件夹并开始...
+@id	ui.photo.folder_stop	停止
+@id	ui.photo.folder_show	显示修复后的图片
+@id	ui.photo.slides	幻灯片
+@id	ui.photo.colour_negatives	彩色负片
+@id	ui.photo.bw_negatives	黑白负片

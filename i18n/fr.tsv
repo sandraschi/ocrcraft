@@ -247,3 +247,13 @@
 @id	ui.scan.film_hint	Les diapositives et négatifs doivent être éclairés par transparence, et OCRCraft ne commande pas la lampe film d'un scanner. Scannez-les avec VueScan ou le logiciel de votre scanner de diapositives, puis ouvrez les fichiers ici.
 @id	ui.scan.film_open_hint	Ouvrez des scans de diapositives ou de négatifs pour les convertir, retirer la poussière et raviver les couleurs.
 @id	ui.action.invert_bw	Inverser négatif N&B
+@id	ui.photo.before	Avant
+@id	ui.photo.after	Après
+@id	ui.photo.folder_title	Réparer un dossier entier
+@id	ui.photo.folder_hint	Conseil : essayez d'abord les réparations sur une image. Les originaux ne sont jamais modifiés ; les images réparées vont dans un nouveau sous-dossier. Les sous-dossiers ne sont pas traités. Vous pouvez arrêter et reprendre plus tard.
+@id	ui.photo.folder_start	Choisir un dossier et démarrer...
+@id	ui.photo.folder_stop	Arrêter
+@id	ui.photo.folder_show	Afficher les images réparées
+@id	ui.photo.slides	Diapositives
+@id	ui.photo.colour_negatives	Négatifs couleur
+@id	ui.photo.bw_negatives	Négatifs N&B
