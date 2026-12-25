@@ -394,27 +394,53 @@ pub fn despeckle_photo(path_str: &str, radius: u32) -> Result<PhotoProcessReport
     })
 }
 
-fn find_photocraft_bin() -> Option<PathBuf> {
-    if let Ok(env_bin) = std::env::var("PHOTOCRAFT_BIN") {
+fn find_installed_craft_bin(env_var: &str, folder_name: &str, exe_stem: &str) -> Option<PathBuf> {
+    if let Ok(env_bin) = std::env::var(env_var) {
         let p = PathBuf::from(env_bin.trim());
         if p.is_file() {
             return Some(p);
         }
     }
     let exe_name = if cfg!(windows) {
-        "photocraft.exe"
+        format!("{exe_stem}.exe")
     } else {
-        "photocraft"
+        exe_stem.to_string()
     };
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {
-            let cand = dir.join(exe_name);
+            let cand = dir.join(&exe_name);
             if cand.is_file() {
                 return Some(cand);
             }
         }
     }
+    #[cfg(target_os = "windows")]
+    {
+        for root_env in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Ok(pf) = std::env::var(root_env) {
+                let cand = PathBuf::from(pf).join(folder_name).join(&exe_name);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let cand = PathBuf::from(local)
+                .join("Programs")
+                .join(folder_name)
+                .join(&exe_name);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = folder_name;
     None
+}
+
+fn find_photocraft_bin() -> Option<PathBuf> {
+    find_installed_craft_bin("PHOTOCRAFT_BIN", "PhotoCraft", "photocraft")
 }
 
 /// Stage a scanned photo/slide and its capture metadata for StoryTold PhotoCraft,
@@ -516,26 +542,7 @@ pub fn send_to_photocraft(
 }
 
 fn find_lightcraft_bin() -> Option<PathBuf> {
-    if let Ok(env_bin) = std::env::var("LIGHTCRAFT_BIN") {
-        let p = PathBuf::from(env_bin.trim());
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    let exe_name = if cfg!(windows) {
-        "lightcraft.exe"
-    } else {
-        "lightcraft"
-    };
-    if let Ok(path_var) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            let cand = dir.join(exe_name);
-            if cand.is_file() {
-                return Some(cand);
-            }
-        }
-    }
-    None
+    find_installed_craft_bin("LIGHTCRAFT_BIN", "LightCraft", "lightcraft")
 }
 
 /// Stage a scanned photo or slide with metadata for StoryTold LightCraft,

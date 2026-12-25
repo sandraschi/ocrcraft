@@ -20,7 +20,8 @@ pub struct EsclCapabilities {
 pub struct EsclCaptureReport {
     pub base_url: String,
     pub source: String,
-    pub dpi: u32,
+    pub requested_dpi: u32,
+    pub actual_dpi: Option<u32>,
     pub color_mode: String,
     pub duplex: bool,
     pub output_path: String,
@@ -196,6 +197,14 @@ pub fn capture_escl_scan(
     duplex: bool,
 ) -> Result<EsclCaptureReport, CoreError> {
     let clean = validate_escl_base_url(base_url)?;
+    let src_norm = source.trim().to_ascii_lowercase();
+    let is_feeder = matches!(src_norm.as_str(), "feeder" | "adf");
+    if duplex && !is_feeder {
+        return Err(CoreError::InvalidParameter(
+            "eSCL duplex scanning requires source='feeder' (flatbed/platen cannot scan duplex)"
+                .to_string(),
+        ));
+    }
     let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
         Some(raw) => {
             if raw.contains("..") {
@@ -246,14 +255,21 @@ pub fn capture_escl_scan(
     let mut files = Vec::new();
     let mut total_bytes = 0usize;
     let mut warnings = Vec::new();
-    let is_feeder = matches!(
-        source.trim().to_ascii_lowercase().as_str(),
-        "feeder" | "adf"
-    ) || duplex;
     let max_pages = if is_feeder { 200usize } else { 1usize };
 
     for page_num in 1..=max_pages {
-        match agent.get(&doc_url).call() {
+        let mut attempt = 0u32;
+        let call_res = loop {
+            match agent.get(&doc_url).call() {
+                Err(ureq::Error::Status(503, _)) if attempt < 5 => {
+                    attempt += 1;
+                    std::thread::sleep(Duration::from_millis(150 * u64::from(attempt)));
+                    continue;
+                }
+                other => break other,
+            }
+        };
+        match call_res {
             Ok(doc_resp) => {
                 let content_type = doc_resp.content_type().to_ascii_lowercase();
                 let ext = if content_type.contains("png") {
@@ -321,10 +337,25 @@ pub fn capture_escl_scan(
     }
 
     let first_path = files.first().cloned().unwrap_or_default();
+    let requested_dpi = dpi.clamp(75, 4800);
+    let actual_dpi = if first_path.is_empty() {
+        None
+    } else {
+        crate::pdf::read_file_dpi(Path::new(&first_path))
+            .map(|(dx, dy)| dx.max(dy).round() as u32)
+    };
+    if let Some(act) = actual_dpi {
+        if act != requested_dpi {
+            warnings.push(format!(
+                "requested {requested_dpi} DPI, scanner image reports {act} DPI"
+            ));
+        }
+    }
     Ok(EsclCaptureReport {
         base_url: clean,
         source: source.to_string(),
-        dpi: dpi.clamp(75, 4800),
+        requested_dpi,
+        actual_dpi,
         color_mode: color_mode.to_string(),
         duplex,
         output_path: first_path,
@@ -463,6 +494,109 @@ mod tests {
         assert!(Path::new(&rep.files[0]).is_file());
         assert!(Path::new(&rep.files[1]).is_file());
         assert!(rep.size_bytes > 20);
+
+        let _ = server.join();
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn escl_rejects_duplex_on_flatbed_and_retries_503_and_reads_actual_dpi() -> Result<(), CoreError>
+    {
+        // B3: duplex on flatbed must be rejected
+        let err = capture_escl_scan("http://127.0.0.1:9", "flatbed", 300, "color", None, true);
+        assert!(matches!(err, Err(CoreError::InvalidParameter(_))));
+
+        // B2 + B4: 503 busy retry succeeds and actual DPI is read from returned PNG
+        let dir = std::env::temp_dir().join(format!("ocrcraft_escl_b2b4_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
+        let seed_png = dir.join("seed_600.png");
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            16,
+            16,
+            image::Rgb([200, 200, 200]),
+        ));
+        crate::pdf::save_png_preserving_dpi(&img, &seed_png, Some((600.0, 600.0)))?;
+        let png_bytes = std::fs::read(&seed_png)
+            .map_err(|e| CoreError::Processing(format!("read seed: {e}")))?;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| CoreError::Processing(format!("bind failed: {e}")))?;
+        let addr = listener
+            .local_addr()
+            .map_err(|e| CoreError::Processing(format!("local_addr: {e}")))?;
+        let base_url = format!("http://{addr}");
+
+        let server = std::thread::spawn(move || {
+            let mut next_calls = 0usize;
+            for _ in 0..3 {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut raw = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_len = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        raw.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let hdr_str = String::from_utf8_lossy(&raw[..pos]);
+                                for line in hdr_str.lines() {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.trim().eq_ignore_ascii_case("content-length") {
+                                            content_len = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if raw.len() >= end + content_len {
+                                break;
+                            }
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&raw);
+                    if req.starts_with("POST /eSCL/ScanJobs") {
+                        let resp = "HTTP/1.1 201 Created\r\nLocation: /eSCL/ScanJobs/99\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        let _ = stream.write_all(resp.as_bytes());
+                    } else if req.starts_with("GET /eSCL/ScanJobs/99/NextDocument") {
+                        next_calls += 1;
+                        if next_calls == 1 {
+                            let resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            let _ = stream.write_all(resp.as_bytes());
+                        } else {
+                            let hdr = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                png_bytes.len()
+                            );
+                            let _ = stream.write_all(hdr.as_bytes());
+                            let _ = stream.write_all(&png_bytes);
+                        }
+                    }
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                }
+            }
+        });
+
+        let out_dir = dir.join("out");
+        let rep = capture_escl_scan(
+            &base_url,
+            "flatbed",
+            300,
+            "color",
+            Some(&out_dir.to_string_lossy()),
+            false,
+        )?;
+        assert_eq!(rep.requested_dpi, 300);
+        assert_eq!(rep.actual_dpi, Some(600));
+        assert!(rep.warnings.iter().any(|w| w.contains("600 DPI")));
 
         let _ = server.join();
         let _ = std::fs::remove_dir_all(&dir);

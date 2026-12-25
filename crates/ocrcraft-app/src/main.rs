@@ -1706,13 +1706,18 @@ impl eframe::App for OcrCraftApp {
                                     film_mode: None,
                                 }) {
                                     Ok(CommandResult::PhotoCraftHandoff(rep)) => {
-                                        self.push_log(
-                                            "INFO",
+                                        let msg = if rep.delivered_via == "photocraft-app" {
                                             format!(
-                                                "PhotoCraft ({}) -> {}",
-                                                rep.delivered_via, rep.staged_image_path
-                                            ),
-                                        );
+                                                "Launched PhotoCraft with {}",
+                                                rep.staged_image_path
+                                            )
+                                        } else {
+                                            format!(
+                                                "PhotoCraft not installed; staged in handoff folder: {}",
+                                                rep.staged_image_path
+                                            )
+                                        };
+                                        self.push_log("INFO", msg);
                                     }
                                     Err(err) => self.push_log("ERR", err.to_string()),
                                     Ok(_) => {}
@@ -1729,13 +1734,18 @@ impl eframe::App for OcrCraftApp {
                                     film_mode: None,
                                 }) {
                                     Ok(CommandResult::PhotoCraftHandoff(rep)) => {
-                                        self.push_log(
-                                            "INFO",
+                                        let msg = if rep.delivered_via == "lightcraft-app" {
                                             format!(
-                                                "LightCraft ({}) -> {}",
-                                                rep.delivered_via, rep.staged_image_path
-                                            ),
-                                        );
+                                                "Launched LightCraft with {}",
+                                                rep.staged_image_path
+                                            )
+                                        } else {
+                                            format!(
+                                                "LightCraft not installed; staged in handoff folder: {}",
+                                                rep.staged_image_path
+                                            )
+                                        };
+                                        self.push_log("INFO", msg);
                                     }
                                     Err(err) => self.push_log("ERR", err.to_string()),
                                     Ok(_) => {}
