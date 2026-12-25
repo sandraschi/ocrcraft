@@ -1,5 +1,6 @@
 //! Lines up the cells of table rows in the text field. The text itself is not changed: cells
-//! are separated by tabs, and only the space in front of a cell grows.
+//! are separated by tabs, and only the space in front of a cell grows. Numbers stand with their
+//! decimal commas below each other.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -9,6 +10,14 @@ use egui::text::{ByteIndex, LayoutJob, LayoutSection, TextFormat};
 
 /// A piece of the text and the space in front of it.
 type Piece = (Range<usize>, f32);
+
+/// A cell with the tab behind it.
+struct Cell {
+    range: Range<usize>,
+    size: f32,
+    /// Width up to the decimal comma, if the cell is a number.
+    whole: Option<f32>,
+}
 
 fn style(ui: &egui::Ui) -> (egui::FontId, egui::Color32) {
     let visuals = ui.visuals();
@@ -84,8 +93,7 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
             i += 1;
             continue;
         }
-        // Widths of the cells of each row, with the tab behind them.
-        let mut rows: Vec<Vec<(Range<usize>, f32)>> = Vec::new();
+        let mut rows: Vec<Vec<Cell>> = Vec::new();
         let mut starts: Vec<f32> = vec![0.0];
         while i < lines.len() {
             let more = lines[i + 1..].first().is_some_and(has_cells);
@@ -97,15 +105,22 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
                 if !more || content.is_empty() || width(content) > first {
                     break;
                 }
-                rows.push(vec![(line, 0.0)]);
+                rows.push(vec![Cell {
+                    range: line,
+                    size: 0.0,
+                    whole: None,
+                }]);
                 i += 1;
                 continue;
             }
             let mut at = line.start;
             let mut row = Vec::new();
             for cell in text[line].split_inclusive('\t') {
-                let size = width(cell.trim_end_matches('\n'));
-                row.push((at..at + cell.len(), size));
+                row.push(Cell {
+                    range: at..at + cell.len(),
+                    size: width(cell.trim_end_matches('\n')),
+                    whole: decimal_place(cell).map(|end| width(&cell[..end])),
+                });
                 at += cell.len();
             }
             starts.resize(starts.len().max(row.len() + 1), 0.0);
@@ -114,11 +129,14 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
             i += 1;
         }
         widest = starts.iter().copied().fold(widest, f32::max);
+        let columns = 0..starts.len();
+        let wholes: Vec<f32> = columns.map(|column| widest_whole(&rows, column)).collect();
         for row in rows {
             let mut x = 0.0;
-            for (column, (range, size)) in row.into_iter().enumerate() {
-                out.push((range, (starts[column] - x).max(0.0)));
-                x = starts[column] + size;
+            for (column, cell) in row.into_iter().enumerate() {
+                let start = starts[column] + cell.shift(wholes[column]);
+                out.push((cell.range, (start - x).max(0.0)));
+                x = start + cell.size;
             }
         }
     }
@@ -126,12 +144,65 @@ fn cells(text: &str, mut width: impl FnMut(&str) -> f32) -> (Vec<Piece>, f32) {
 }
 
 /// Start every column behind the widest cell of the column before it.
-fn widen(starts: &mut [f32], rows: &[Vec<(Range<usize>, f32)>]) {
+fn widen(starts: &mut [f32], rows: &[Vec<Cell>]) {
     for column in 1..starts.len() {
-        let sizes = rows.iter().filter_map(|r| r.get(column - 1)).map(|c| c.1);
-        let widest = sizes.fold(0.0, f32::max);
+        let whole = widest_whole(rows, column - 1);
+        let cells = rows.iter().filter_map(|r| r.get(column - 1));
+        let widest = cells.map(|c| c.shift(whole) + c.size).fold(0.0, f32::max);
         starts[column] = starts[column].max(starts[column - 1] + widest);
     }
+}
+
+fn widest_whole(rows: &[Vec<Cell>], column: usize) -> f32 {
+    let cells = rows.iter().filter_map(|r| r.get(column));
+    cells.filter_map(|c| c.whole).fold(0.0, f32::max)
+}
+
+impl Cell {
+    /// Space that brings the decimal comma to the place of the widest number.
+    fn shift(&self, widest: f32) -> f32 {
+        self.whole.map_or(0.0, |whole| widest - whole)
+    }
+}
+
+/// Where the decimal comma or point of a number is, or where its digits end if it has none.
+/// Nothing for other texts, such as dates and invoice numbers.
+fn decimal_place(cell: &str) -> Option<usize> {
+    let is_digit = |c: char| c.is_ascii_digit();
+    let start = cell.find(is_digit)?;
+    let end = cell.rfind(is_digit)? + 1;
+    let is_unit = |part: &str| {
+        let part = part.trim_matches(|c: char| c.is_whitespace() || "+-(),".contains(c));
+        let units = [
+            "", "%", "$", "\u{20ac}", "\u{a3}", "EUR", "USD", "GBP", "CHF",
+        ];
+        units.contains(&part)
+    };
+    if !is_unit(&cell[..start]) || !is_unit(&cell[end..]) {
+        return None;
+    }
+
+    let number = &cell[start..end];
+    let groups: Vec<&str> = number.split(|c: char| !is_digit(c)).collect();
+    let marks: Vec<char> = number.chars().filter(|c| !is_digit(*c)).collect();
+    let (Some(first), Some(last), Some(mark)) = (groups.first(), groups.last(), marks.last())
+    else {
+        return Some(end);
+    };
+    let thousands = &marks[..marks.len() - 1];
+    let known = marks.iter().all(|c| ".,' \u{a0}\u{2019}".contains(*c));
+    let same = thousands.windows(2).all(|m| m[0] == m[1]);
+    let grouped = groups[1..groups.len() - 1].iter().all(|g| g.len() == 3);
+    let short = first.len() <= 3;
+    if !known || !same || !grouped || last.is_empty() || (!thousands.is_empty() && !short) {
+        return None;
+    }
+    // "1.234" is a thousand, "0.125" and "1,234.567" are not.
+    let whole = last.len() == 3 && short && *first != "0";
+    if thousands.first().map_or(whole, |m| m == mark) {
+        return (last.len() == 3).then_some(end);
+    }
+    ".,".contains(*mark).then(|| end - last.len() - 1)
 }
 
 #[cfg(test)]
@@ -168,11 +239,56 @@ mod tests {
     fn cells_stand_below_each_other() {
         let text = "Hello, a long first line\nItem\tQty\tPrice\nChair, oak\t3\t35,00\nand a rug\nLamp\t\t5,00\n\t\tSum\nBye";
         let lines = starts(text);
-        for row in [1, 2, 4, 5] {
+        for row in [1, 2, 5] {
             assert_eq!(at(&lines[row]), [0.0, 12.0, 17.0], "{lines:?}");
         }
+        assert_eq!(at(&lines[4]), [0.0, 12.0, 18.0], "one digit less");
         for row in [0, 3, 6] {
             assert_eq!(at(&lines[row]), [0.0]);
+        }
+    }
+
+    #[test]
+    fn numbers_stand_with_their_commas_below_each_other() {
+        let lines = starts("A\tPrice\tB\nx\t1.234,50\ty\nx\t7\ty\nx\t-0,125\ty\nx\t03.03.2026\ty");
+        let prices: Vec<f32> = lines.iter().map(|line| at(line)[1]).collect();
+        assert_eq!(prices, [3.0, 3.0, 7.0, 6.0, 3.0]);
+        assert!(lines.iter().all(|line| at(line)[2] == 15.0), "{lines:?}");
+    }
+
+    #[test]
+    fn numbers_are_told_from_other_texts() {
+        let whole = |cell: &'static str| decimal_place(cell).map(|end| &cell[..end]);
+        for (cell, expected) in [
+            ("35,00", "35"),
+            ("35.0\t", "35"),
+            ("12\n", "12"),
+            ("1.234,50", "1.234"),
+            ("1,234,567.891", "1,234,567"),
+            ("1 234,5", "1 234"),
+            ("1.234", "1.234"),
+            ("0.125", "0"),
+            ("2024,5", "2024"),
+            ("EUR 1.000,--", "EUR 1.000"),
+            ("-5,5 %", "-5"),
+            ("9,90 \u{20ac}", "9"),
+        ] {
+            assert_eq!(whole(cell), Some(expected), "{cell}");
+        }
+        for cell in [
+            "",
+            "Price",
+            "03.03.2026",
+            "2026-0417",
+            "10:30",
+            "20 0/0",
+            "VAT 20 %",
+            "3 pcs",
+            "1 2",
+            "1,,5",
+            "1.2.3",
+        ] {
+            assert_eq!(whole(cell), None, "{cell}");
         }
     }
 
@@ -194,6 +310,7 @@ mod tests {
     fn real_letters_line_up() {
         let ctx = egui::Context::default();
         let text = "Garden Chair, oak\t3\t35,00\nTable\t1\t249,90\n\t\tNet\t1";
+        let mut commas: Vec<f32> = Vec::new();
         let mut found: Vec<Vec<f32>> = Vec::new();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let galley = layout(ui, text, 600.0);
@@ -204,12 +321,19 @@ mod tests {
                 cells.map(|g| g[1].pos.x).collect()
             };
             found = galley.rows.iter().map(after_tab).collect();
+            let tail = galley
+                .rows
+                .iter()
+                .flat_map(|r| r.glyphs.iter().rev().take(3));
+            commas = tail.filter(|g| g.chr == ',').map(|g| g.pos.x).collect();
         });
         output.textures_delta.clear();
         let same = |a: f32, b: f32| (a - b).abs() < 1.0;
         assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2, 2]);
         assert!(same(found[0][0], found[1][0]), "{found:?}");
-        assert!(same(found[0][1], found[1][1]), "{found:?}");
-        assert!(same(found[0][1], found[2][0]), "{found:?}");
+        assert!(same(found[1][1], found[2][0]), "{found:?}");
+        assert!(found[0][1] > found[1][1] + 3.0, "{found:?}");
+        assert_eq!(commas.len(), 2);
+        assert!(same(commas[0], commas[1]), "{commas:?}");
     }
 }
