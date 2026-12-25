@@ -37,7 +37,7 @@ OCRCraft follows the layered architecture and conventions of the Craft family an
 - **Your files stay plain files.** Searchable PDFs, `.docx`, `.rtf`, `.xlsx`, `.epub`, lossless PNG crops, Markdown sidecars, and a local SQLite FTS5 index live in folders you own.
 - **Native Rust, zero webview bloat.** No Electron, no Python runtime, no Node.js, no localhost HTTP ports.
 - **Documents AND photos/slides.** Built-in book-spread splitting and gutter-shadow cleanup for books, plus C-41 / B&W film negative inversion, flatbed multi-photo auto-crop, and 1-click handoff to StoryTold PhotoCraft.
-- **Scriptable by design.** All 28 commands run identically in the desktop window, from the CLI (`--json`), and over MCP stdio.
+- **Scriptable by design.** All 39 commands run identically in the desktop window, from the CLI (`--json`), and over MCP stdio.
 - **Honest about gaps.** Everything unfinished is tracked in [docs/gaps.md](./docs/gaps.md) and [docs/TIERED_PLAN.md](./docs/TIERED_PLAN.md). Unimplemented paths return explicit errors instead of fake results.
 
 ## What works today
@@ -53,7 +53,7 @@ OCRCraft follows the layered architecture and conventions of the Craft family an
 | **Office & ebook export** | `export.docx` and `export.rtf` via `storytold/craft-libs` (`craft-docx`, `craft-rtf`, `craft-wordmodel`); multi-worksheet `export.xlsx`; EPUB 3 ebook assembly (`export.epub`) with unique book ID and `dcterms:modified`. |
 | **Compare, Organizer & WikiCraft** | Line-level Document Diff (`diff.compare`), whole-word category/date/amount classifier and non-overwriting `<category>/<YYYY>/` archival (`organize.classify`, `organize.file`), persistent SQLite FTS5 Corpus Depot (`corpus.*`), and WikiCraft publishing/search (`wikicraft.publish`, `wikicraft.search`). |
 | **Desktop app (`ocrcraft-app`)** | Native `egui 0.37` GPU UI with 3-3-1 Welcome screen, Menu Bar, draggable & multi-selectable page-card rail, GPU page previews, `Ctrl+Wheel` zoom, Light/Dark theme, and compile-time i18n (`en`, `en-XA`, `ar-XB`). |
-| **CLI & MCP (`ocrcraft-mcp`)** | 28 commands over `clap` (`commands --json`, `run <id> --params <json>`) and stdio MCP via `craft-mcp-server` + `craft-jsonrpc` (bounded 16 MiB lines, real per-tool `inputSchema`, `isError` on failure, `ping`, silent notifications). |
+| **CLI & MCP (`ocrcraft-mcp`)** | 39 commands over `clap` (`commands --json`, `run <id> --params <json>`) and stdio MCP via `craft-mcp-server` + `craft-jsonrpc` (bounded 16 MiB lines, real per-tool `inputSchema`, `isError` on failure, `ping`, silent notifications). |
 
 ## Quick start
 
@@ -83,7 +83,7 @@ Launcher switches in [start.ps1](./start.ps1):
 Every action is a typed command in `ocrcraft-core` (full list in [docs/commands.md](./docs/commands.md)):
 
 ```powershell
-# List all 28 commands as JSON
+# List all 39 commands as JSON
 cargo run -q -p ocrcraft-mcp -- commands --json
 
 # Run OCR on an image or PDF
@@ -125,7 +125,7 @@ Key items still open (full dated tracker in [docs/gaps.md](./docs/gaps.md)):
 ## Documentation
 
 - [HELP.md](./HELP.md) -- In-app Help Center and workflow guide
-- [docs/commands.md](./docs/commands.md) -- Complete 28-command CLI & MCP catalog
+- [docs/commands.md](./docs/commands.md) -- Complete 39-command CLI & MCP catalog
 - [docs/PRD.md](./docs/PRD.md) -- Product Requirements Document
 - [docs/TIERED_PLAN.md](./docs/TIERED_PLAN.md) -- Tiered delivery roadmap (T0--T3)
 - [docs/gaps.md](./docs/gaps.md) -- Honest dated gap tracker

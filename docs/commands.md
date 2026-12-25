@@ -26,7 +26,7 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `pdf.create_searchable_batch` | Run OCR on multiple images or PDFs in order and combine them into one searchable PDF |
 | `pdf.inspect` | Inspect a PDF and return page count, rotations, and text previews |
 | `pdf.transform` | Reorder, drop, and rotate pages in a PDF |
-| `pdf.redact` | Irreversibly burn solid black redaction boxes into PDF pages and strip hidden text |
+| `pdf.redact` | Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages) |
 | `export.docx` | Export OCR text and Markdown tables to a Word .docx file |
 | `export.rtf` | Export OCR text and Markdown tables to a Rich Text Format .rtf file |
 | `export.xlsx` | Export OCR tables or structured lines to an Excel .xlsx workbook |

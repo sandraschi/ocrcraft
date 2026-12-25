@@ -5,7 +5,7 @@
 ## 1. Getting Started
 
 - **Desktop App:** Run `.\start.ps1` (or `cargo run -p ocrcraft-app`) to launch the native GPU studio.
-- **CLI & MCP Server:** Run `.\start.ps1 -Mcp` (or `ocrcraft-mcp mcp`) to expose all 28 commands over stdio MCP to Claude Desktop, Cursor, or Antigravity.
+- **CLI & MCP Server:** Run `.\start.ps1 -Mcp` (or `ocrcraft-mcp mcp`) to expose all 39 commands over stdio MCP to Claude Desktop, Cursor, or Antigravity.
 
 ## 2. Document & Book Scanning
 
@@ -51,7 +51,7 @@
 ## 8. Project Files & Docs
 
 - [README.md](./README.md) -- Overview, quick start, and architecture
-- [docs/commands.md](./docs/commands.md) -- Full 28-command CLI & MCP catalog
+- [docs/commands.md](./docs/commands.md) -- Full 39-command CLI & MCP catalog
 - [docs/PRD.md](./docs/PRD.md) -- Product Requirements Document
 - [docs/TIERED_PLAN.md](./docs/TIERED_PLAN.md) -- Tiered delivery roadmap
 - [docs/gaps.md](./docs/gaps.md) -- Dated known gaps

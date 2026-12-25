@@ -603,7 +603,7 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         CommandSpec {
             id: "pdf.redact".to_string(),
             description:
-                "Irreversibly burn solid black redaction boxes into PDF pages and strip hidden text"
+                "Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)"
                     .to_string(),
         },
         CommandSpec {

@@ -58,6 +58,8 @@ pub struct PdfRedactReport {
     pub output_path: String,
     pub page_count: usize,
     pub redactions_applied: usize,
+    pub raster_dpi: u32,
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -962,6 +964,8 @@ pub fn redact_pdf(
         output_path: rep.output_path,
         page_count: rep.page_count,
         redactions_applied: applied,
+        raster_dpi: 150,
+        notes: "All pages rasterized to 150 DPI images and all text layers removed, including pages without redactions.".to_string(),
     })
 }
 
