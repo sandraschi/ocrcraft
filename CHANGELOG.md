@@ -4,6 +4,9 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+- Added a before/after view to Photo Scan: drag the divider to compare a repaired photo with the picture as opened.
+- Added folder repair to Photo Scan (negatives, fading, dust, grain). Originals are never changed, and a stopped run can continue.
+- Photo repairs now run in the background, so the window no longer freezes on large scans.
 - Dropped direct film scanner control (TWAIN, OpticFilm) from the plan. The docs and the Slides & Negatives section now recommend VueScan for scanning film.
 - Replaced Workspace with three scan pages, each with its own page list: Doc Scan, Book Scan and Photo Scan (Prints, Slides & Negatives).
 - Fixed the book auto-split setting also splitting ordinary document scans. It now applies to Book Scan only and is on by default for new installs.

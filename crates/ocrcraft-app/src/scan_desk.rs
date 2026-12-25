@@ -80,6 +80,8 @@ pub struct PageCard {
     /// Engine that produced `ocr_text`, if known ("auto" is a setting, not an engine).
     pub ocr_engine: Option<String>,
     pub texture: Option<egui::TextureHandle>,
+    /// The photo before it was repaired, for the before/after view.
+    pub before: Option<egui::TextureHandle>,
 }
 
 impl PageCard {
@@ -156,6 +158,7 @@ mod tests {
             ocr_text: String::new(),
             ocr_engine: None,
             texture: None,
+            before: None,
         }
     }
 

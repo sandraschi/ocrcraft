@@ -13,6 +13,8 @@ mod corpus_ui;
 mod help;
 mod i18n;
 mod llm_chat;
+mod photo_repair;
+mod photo_ui;
 mod prefs;
 mod scan_desk;
 mod scan_ui;
@@ -61,6 +63,13 @@ enum BgResult {
         res: Result<CommandResult, String>,
     },
     PhotocopyDone(Result<CommandResult, String>),
+    PhotoDone {
+        page_id: u64,
+        res: Result<CommandResult, String>,
+    },
+    /// Finished pictures, total and the current file name.
+    FolderProgress(usize, usize, String),
+    FolderDone(Result<photo_repair::RepairReport, String>),
     BatchDone(Result<CommandResult, String>),
     PdfRasterized {
         desk: ScanDesk,
@@ -116,6 +125,7 @@ struct OcrCraftApp {
     /// The scan page in use, or the last one used while another view is open.
     desk: ScanDesk,
     photo_kind: PhotoKind,
+    photo: photo_ui::PhotoState,
     piles: [PagePile; 3],
     scanning: bool,
     ocr_pending: usize,
@@ -191,6 +201,7 @@ impl OcrCraftApp {
             selected_engine,
             desk: ScanDesk::Doc,
             photo_kind: PhotoKind::Prints,
+            photo: photo_ui::PhotoState::default(),
             piles: Default::default(),
             scanning: false,
             ocr_pending: 0,
@@ -455,6 +466,11 @@ impl OcrCraftApp {
                         Ok(_) => {}
                     }
                 }
+                BgResult::PhotoDone { page_id, res } => self.photo_done(ctx, page_id, res),
+                BgResult::FolderProgress(done, total, name) => {
+                    self.photo.folder_progress = Some((done, total, name));
+                }
+                BgResult::FolderDone(res) => self.folder_done(res),
                 BgResult::BatchDone(res) => {
                     self.busy_label = None;
                     match res {
@@ -533,6 +549,8 @@ impl OcrCraftApp {
         if self.busy_label.is_some()
             || self.scanning
             || self.ocr_pending > 0
+            || self.photo.busy
+            || self.photo.folder_progress.is_some()
             || self.chat_dock.streaming
         {
             ctx.request_repaint();
@@ -685,6 +703,7 @@ impl OcrCraftApp {
                 .unwrap_or("page.png")
                 .to_string(),
             texture: Self::load_texture(ctx, &path, id),
+            before: None,
             file_path: Some(path),
             selected: false,
             ocr_text: String::new(),
@@ -1976,6 +1995,76 @@ mod tests {
     }
 
     #[test]
+    fn a_repaired_photo_is_compared_with_the_picture_as_opened(
+    ) -> Result<(), ocrcraft_core::CoreError> {
+        let mut app = app(AppPrefs::default())?;
+        let ctx = egui::Context::default();
+        let dir = std::env::temp_dir().join(format!("ocrcraft_compare_{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let file = dir.join("slide.png");
+        let img = image::RgbImage::from_fn(40, 30, |x, _| image::Rgb([100 + x as u8; 3]));
+        assert!(img.save(&file).is_ok());
+        app.show_desk(ScanDesk::Photo);
+        app.add_page_from_path(&ctx, ScanDesk::Photo, file);
+        let opened = app.pile().active().and_then(|p| p.texture.clone());
+        assert!(opened.is_some());
+
+        // Two repairs in a row still compare with the first picture.
+        for _ in 0..2 {
+            let Some(page) = app.pile().active() else {
+                break;
+            };
+            let page_id = page.id;
+            let command = photo_repair::restore_fading(page.path_or_label());
+            let res = app.engine.dispatch(command).map_err(|e| e.to_string());
+            app.photo_done(&ctx, page_id, res);
+        }
+        assert_eq!(app.pile().pages.len(), 3);
+        let before = app.pile().active().and_then(|p| p.before.clone());
+        assert_eq!(before.map(|t| t.id()), opened.map(|t| t.id()));
+
+        // Turned, the two pictures would no longer lie on top of each other.
+        app.edit_active_image(&ctx, |path| Command::ImageRotate { path, degrees: 90 });
+        assert!(app.pile().active().is_some_and(|p| p.before.is_none()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn folder_repair_reports_back_to_the_page() -> Result<(), ocrcraft_core::CoreError> {
+        let mut app = app(AppPrefs::default())?;
+        let ctx = egui::Context::default();
+        let dir = std::env::temp_dir().join(format!("ocrcraft_folder_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        for name in ["a.png", "b.png"] {
+            let img = image::RgbImage::from_fn(40, 30, |x, _| image::Rgb([100 + x as u8; 3]));
+            assert!(img.save(dir.join(name)).is_ok());
+        }
+        app.show_desk(ScanDesk::Photo);
+        // Chosen under Slides & Negatives, so it must not count under Prints.
+        app.photo.steps.negative = Some(photo_repair::Negative::Colour);
+        app.start_folder_repair(dir.clone());
+        assert!(app.photo.folder_progress.is_some());
+        for _ in 0..200 {
+            app.poll_background(&ctx);
+            if app.photo.folder_progress.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(app.photo.last_output, Some(dir.join("repaired-fading")));
+        assert!(
+            app.last_status.contains("2 repaired"),
+            "{}",
+            app.last_status
+        );
+        assert!(dir.join("repaired-fading").join("b.png").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
     fn right_to_left_books_get_the_right_half_first() -> Result<(), ocrcraft_core::CoreError> {
         let mut first_labels = Vec::new();
         for rtl in [false, true] {
@@ -2015,6 +2104,8 @@ mod tests {
     fn glyph_allowlist_forbids_tofu_symbols() {
         let src = concat!(
             include_str!("main.rs"),
+            include_str!("photo_repair.rs"),
+            include_str!("photo_ui.rs"),
             include_str!("scan_desk.rs"),
             include_str!("scan_ui.rs")
         );

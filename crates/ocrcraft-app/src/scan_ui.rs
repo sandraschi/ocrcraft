@@ -6,6 +6,8 @@ use eframe::egui;
 use ocrcraft_core::export::EpubChapter;
 use ocrcraft_core::{Command, CommandResult};
 
+use crate::photo_repair::{despeckle, invert, reduce_grain, restore_fading};
+use crate::photo_ui::{draw_compare, photo_room};
 use crate::scan_desk::{PageCard, PhotoKind, ScanDesk};
 use crate::theme::{skin_card, SkinPalette};
 use crate::{open_worker_engine, BgResult, OcrCraftApp};
@@ -21,6 +23,18 @@ const ENGINES: [&str; 6] = [
 
 impl OcrCraftApp {
     pub(crate) fn draw_scan_desk(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        if self.desk == ScanDesk::Photo {
+            // The folder panel can push the picture below a small window.
+            egui::ScrollArea::vertical()
+                .id_salt("photo_page")
+                .auto_shrink(false)
+                .show(ui, |ui| self.draw_desk_content(ui, palette));
+        } else {
+            self.draw_desk_content(ui, palette);
+        }
+    }
+
+    fn draw_desk_content(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
         skin_card(ui, palette, |ui| self.draw_capture_row(ui, palette));
         ui.add_space(8.0);
         if self.pile().active().is_none() {
@@ -120,6 +134,10 @@ impl OcrCraftApp {
         if film {
             ui.add_space(4.0);
             ui.label(self.catalog.tr("ui.scan.film_hint"));
+        }
+        if self.desk == ScanDesk::Photo {
+            ui.add_space(4.0);
+            self.draw_folder_repair(ui);
         }
     }
 
@@ -234,11 +252,13 @@ impl OcrCraftApp {
     }
 
     fn draw_photo_actions(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
+        if self.photo.busy {
+            ui.disable();
+        }
         match self.photo_kind {
             PhotoKind::Prints => {
                 if ui.button(self.catalog.tr("ui.action.split_bed")).clicked() {
-                    self.split_active_bed(&ctx);
+                    self.split_active_bed(ui.ctx());
                 }
             }
             PhotoKind::Film => {
@@ -247,11 +267,7 @@ impl OcrCraftApp {
                     ("ui.action.invert_bw", "bw"),
                 ] {
                     if ui.button(self.catalog.tr(key)).clicked() {
-                        self.add_photo_version(&ctx, |path| Command::PhotoInvertNegative {
-                            path,
-                            color_mode: color_mode.to_string(),
-                            gamma: 1.0,
-                        });
+                        self.add_photo_version(|path| invert(path, color_mode));
                     }
                 }
                 if ui.button(self.catalog.tr("ui.action.ir_clean")).clicked() {
@@ -262,7 +278,7 @@ impl OcrCraftApp {
                         )
                         .pick_file()
                     {
-                        self.add_photo_version(&ctx, |path| Command::PhotoIrClean {
+                        self.add_photo_version(|path| Command::PhotoIrClean {
                             path,
                             ir_path: Some(ir.to_string_lossy().into_owned()),
                             strength: "medium".to_string(),
@@ -274,10 +290,7 @@ impl OcrCraftApp {
                     .button(self.catalog.tr("ui.action.reduce_grain"))
                     .clicked()
                 {
-                    self.add_photo_version(&ctx, |path| Command::PhotoReduceGrain {
-                        path,
-                        strength: "medium".to_string(),
-                    });
+                    self.add_photo_version(reduce_grain);
                 }
             }
         }
@@ -285,13 +298,10 @@ impl OcrCraftApp {
             .button(self.catalog.tr("ui.action.restore_fading"))
             .clicked()
         {
-            self.add_photo_version(&ctx, |path| Command::PhotoRestoreFading {
-                path,
-                strength: 0.8,
-            });
+            self.add_photo_version(restore_fading);
         }
         if ui.button(self.catalog.tr("ui.action.despeckle")).clicked() {
-            self.add_photo_version(&ctx, |path| Command::PhotoDespeckle { path, radius: 1 });
+            self.add_photo_version(despeckle);
         }
         self.draw_rotate(ui);
         ui.separator();
@@ -338,6 +348,16 @@ impl OcrCraftApp {
     /// The image, with its text beside it on the pages that read text.
     fn draw_preview(&mut self, ui: &mut egui::Ui) {
         let reads_text = self.desk.reads_text();
+        if !reads_text {
+            let active = self.pile().active();
+            if let Some((before, after)) =
+                active.and_then(|p| Some((p.before.clone()?, p.texture.clone()?)))
+            {
+                let labels = ["ui.photo.before", "ui.photo.after"].map(|k| self.catalog.tr(k));
+                draw_compare(ui, &before, &after, &mut self.photo.split, labels);
+                return;
+            }
+        }
         let Some(page) = self.pile_mut().active_mut() else {
             return;
         };
@@ -357,8 +377,9 @@ impl OcrCraftApp {
                         .desired_rows(20),
                 );
             });
-        } else {
-            draw_image(ui, page);
+        } else if let Some(tex) = &page.texture {
+            let room = photo_room(ui);
+            ui.add(egui::Image::new(tex).max_size(room).shrink_to_fit());
         }
     }
 
@@ -407,7 +428,11 @@ impl OcrCraftApp {
     }
 
     /// Run a rotate or shadow command and show its result in place of the old image.
-    fn edit_active_image(&mut self, ctx: &egui::Context, make: impl FnOnce(String) -> Command) {
+    pub(crate) fn edit_active_image(
+        &mut self,
+        ctx: &egui::Context,
+        make: impl FnOnce(String) -> Command,
+    ) {
         let Some(path) = self.active_path() else {
             return;
         };
@@ -421,23 +446,9 @@ impl OcrCraftApp {
         if let Some(page) = self.pile_mut().active_mut() {
             page.texture = Self::load_texture(ctx, &file, page.id);
             page.file_path = Some(file);
+            page.before = None;
         }
         self.push_log("INFO", format!("Saved -> {output}"));
-    }
-
-    /// Run a photo command and add its result as a new page, so the original stays visible.
-    fn add_photo_version(&mut self, ctx: &egui::Context, make: impl FnOnce(String) -> Command) {
-        let Some(path) = self.active_path() else {
-            return;
-        };
-        match self.engine.dispatch(make(path)) {
-            Ok(CommandResult::PhotoProcess(rep)) => {
-                self.add_page_from_path(ctx, self.desk, PathBuf::from(&rep.output_path));
-                self.push_log("INFO", format!("{} -> {}", rep.operation, rep.output_path));
-            }
-            Ok(_) => {}
-            Err(err) => self.push_log("ERR", err.to_string()),
-        }
     }
 
     fn split_active_bed(&mut self, ctx: &egui::Context) {

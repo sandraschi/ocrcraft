@@ -73,6 +73,7 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **OCR Engines** | Local ONNX Runtime (`ort` Indra-OCR 1M) & engines reporting real per-word confidence | Planned |
 | **Book Scan** | Book Scan page, paperback auto-split on scan + RTL order toggle, gutter-shadow cleanup, blank-page check, EPUB 3 | **Shipped** |
 | **Photo & Slide** | High-DPI photo/slide/negative modes, C-41/B&W negative inversion, flatbed multi-frame auto-crop, median despeckle | **Shipped** |
+| **Photo & Slide** | Before/after view and repair of a whole folder, originals never changed | **Partial** (tested with made-up pictures; no real slides yet) |
 | **Photo & Slide** | IR dust/scratch cleaning (`photo.ir_clean`), fade restoration (`photo.restore_fading`), grain reduction (`photo.reduce_grain`) | **Partial** (synthetic tests; no real film scan yet) |
 | **Photo & Slide** | 1-click lossless handoff to **PhotoCraft** (`photocraft.send`) & **LightCraft** (`lightcraft.send`) | **Shipped** |
 | **Photo & Slide** | Optional AI B&W photo colorization (ComfyUI/DDColor or PhotoCraft/LightCraft pipeline) | Planned |
