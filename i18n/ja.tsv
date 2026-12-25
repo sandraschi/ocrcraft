@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	比較 (右)
 @id	ui.corpus.delete	削除
 @id	ui.corpus.confirm_del	本当に削除?
+@id	ui.corpus.sort_newest	新しい順
+@id	ui.corpus.sort_oldest	古い順
+@id	ui.corpus.sort_title_az	タイトル A-Z
+@id	ui.corpus.sort_title_za	タイトル Z-A
+@id	ui.corpus.sort_best	関連度順
+@id	ui.corpus.all_engines	すべてのエンジン
+@id	ui.corpus.date_any	全期間
+@id	ui.corpus.date_today	今日
+@id	ui.corpus.date_week	過去7日間
+@id	ui.corpus.date_month	過去30日間
+@id	ui.corpus.date_year	今年
+@id	ui.corpus.clear_filters	フィルターを解除
+@id	ui.corpus.prev	前へ
+@id	ui.corpus.next	次へ
+@id	ui.corpus.page_of	{page} / {pages} ページ
+@id	ui.corpus.per_page	{count} 件ずつ

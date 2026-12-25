@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	비교 (오른쪽)
 @id	ui.corpus.delete	삭제
 @id	ui.corpus.confirm_del	삭제 확인?
+@id	ui.corpus.sort_newest	최신순
+@id	ui.corpus.sort_oldest	오래된순
+@id	ui.corpus.sort_title_az	제목 A-Z
+@id	ui.corpus.sort_title_za	제목 Z-A
+@id	ui.corpus.sort_best	관련도순
+@id	ui.corpus.all_engines	모든 엔진
+@id	ui.corpus.date_any	전체 기간
+@id	ui.corpus.date_today	오늘
+@id	ui.corpus.date_week	최근 7일
+@id	ui.corpus.date_month	최근 30일
+@id	ui.corpus.date_year	올해
+@id	ui.corpus.clear_filters	필터 지우기
+@id	ui.corpus.prev	이전
+@id	ui.corpus.next	다음
+@id	ui.corpus.page_of	{page} / {pages} 페이지
+@id	ui.corpus.per_page	{count}개씩

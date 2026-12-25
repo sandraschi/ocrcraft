@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	Compare Right
 @id	ui.corpus.delete	Delete
 @id	ui.corpus.confirm_del	Confirm Delete?
+@id	ui.corpus.sort_newest	Newest first
+@id	ui.corpus.sort_oldest	Oldest first
+@id	ui.corpus.sort_title_az	Title A-Z
+@id	ui.corpus.sort_title_za	Title Z-A
+@id	ui.corpus.sort_best	Best match
+@id	ui.corpus.all_engines	All engines
+@id	ui.corpus.date_any	Any time
+@id	ui.corpus.date_today	Today
+@id	ui.corpus.date_week	Last 7 days
+@id	ui.corpus.date_month	Last 30 days
+@id	ui.corpus.date_year	This year
+@id	ui.corpus.clear_filters	Clear filters
+@id	ui.corpus.prev	Previous
+@id	ui.corpus.next	Next
+@id	ui.corpus.page_of	Page {page} of {pages}
+@id	ui.corpus.per_page	{count} per page

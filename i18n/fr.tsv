@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	Comparer Droite
 @id	ui.corpus.delete	Supprimer
 @id	ui.corpus.confirm_del	Confirmer ?
+@id	ui.corpus.sort_newest	Plus récents
+@id	ui.corpus.sort_oldest	Plus anciens
+@id	ui.corpus.sort_title_az	Titre A-Z
+@id	ui.corpus.sort_title_za	Titre Z-A
+@id	ui.corpus.sort_best	Pertinence
+@id	ui.corpus.all_engines	Tous les moteurs
+@id	ui.corpus.date_any	Toutes les dates
+@id	ui.corpus.date_today	Aujourd'hui
+@id	ui.corpus.date_week	7 derniers jours
+@id	ui.corpus.date_month	30 derniers jours
+@id	ui.corpus.date_year	Cette année
+@id	ui.corpus.clear_filters	Effacer les filtres
+@id	ui.corpus.prev	Précédent
+@id	ui.corpus.next	Suivant
+@id	ui.corpus.page_of	Page {page} sur {pages}
+@id	ui.corpus.per_page	{count} par page

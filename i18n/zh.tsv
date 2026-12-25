@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	对比（右）
 @id	ui.corpus.delete	删除
 @id	ui.corpus.confirm_del	确认删除？
+@id	ui.corpus.sort_newest	最新优先
+@id	ui.corpus.sort_oldest	最旧优先
+@id	ui.corpus.sort_title_az	标题 A-Z
+@id	ui.corpus.sort_title_za	标题 Z-A
+@id	ui.corpus.sort_best	最佳匹配
+@id	ui.corpus.all_engines	所有引擎
+@id	ui.corpus.date_any	任何时间
+@id	ui.corpus.date_today	今天
+@id	ui.corpus.date_week	最近7天
+@id	ui.corpus.date_month	最近30天
+@id	ui.corpus.date_year	今年
+@id	ui.corpus.clear_filters	清除筛选
+@id	ui.corpus.prev	上一页
+@id	ui.corpus.next	下一页
+@id	ui.corpus.page_of	第 {page} / {pages} 页
+@id	ui.corpus.per_page	每页 {count} 条

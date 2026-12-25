@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	Vergleich Rechts
 @id	ui.corpus.delete	Loeschen
 @id	ui.corpus.confirm_del	Wirklich loeschen?
+@id	ui.corpus.sort_newest	Neueste zuerst
+@id	ui.corpus.sort_oldest	Aelteste zuerst
+@id	ui.corpus.sort_title_az	Titel A-Z
+@id	ui.corpus.sort_title_za	Titel Z-A
+@id	ui.corpus.sort_best	Beste Treffer
+@id	ui.corpus.all_engines	Alle Engines
+@id	ui.corpus.date_any	Jederzeit
+@id	ui.corpus.date_today	Heute
+@id	ui.corpus.date_week	Letzte 7 Tage
+@id	ui.corpus.date_month	Letzte 30 Tage
+@id	ui.corpus.date_year	Dieses Jahr
+@id	ui.corpus.clear_filters	Filter loeschen
+@id	ui.corpus.prev	Zurueck
+@id	ui.corpus.next	Weiter
+@id	ui.corpus.page_of	Seite {page} von {pages}
+@id	ui.corpus.per_page	{count} pro Seite

@@ -221,3 +221,19 @@
 @id	ui.corpus.cmp_right	Comparar Der.
 @id	ui.corpus.delete	Eliminar
 @id	ui.corpus.confirm_del	Confirmar?
+@id	ui.corpus.sort_newest	Más recientes
+@id	ui.corpus.sort_oldest	Más antiguos
+@id	ui.corpus.sort_title_az	Título A-Z
+@id	ui.corpus.sort_title_za	Título Z-A
+@id	ui.corpus.sort_best	Relevancia
+@id	ui.corpus.all_engines	Todos los motores
+@id	ui.corpus.date_any	Cualquier fecha
+@id	ui.corpus.date_today	Hoy
+@id	ui.corpus.date_week	Últimos 7 días
+@id	ui.corpus.date_month	Últimos 30 días
+@id	ui.corpus.date_year	Este año
+@id	ui.corpus.clear_filters	Borrar filtros
+@id	ui.corpus.prev	Anterior
+@id	ui.corpus.next	Siguiente
+@id	ui.corpus.page_of	Página {page} de {pages}
+@id	ui.corpus.per_page	{count} por página
