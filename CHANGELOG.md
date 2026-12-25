@@ -4,7 +4,7 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
-- Fixed tables being pulled apart by Windows OCR: invoices and price lists are now read row by row, with a tab between the cells. Text printed in columns stays as it was.
+- Fixed tables being pulled apart by Windows OCR: invoices and price lists are now read row by row, with a tab between the cells. Text printed in columns stays as it was. The text field lines the cells up in columns.
 - Excel export puts the cells of such rows into columns of their own.
 - Added text checking to Doc Scan and Book Scan: boxes show the words found on the scan, a click on a word selects it in the text, and the scan can be enlarged.
 - Added reading only one area: drag over a part of the scan, then copy its text, add it or keep only it.

@@ -20,6 +20,7 @@ mod photo_ui;
 mod prefs;
 mod scan_desk;
 mod scan_ui;
+mod table_layout;
 mod theme;
 mod welcome;
 
@@ -2100,7 +2101,8 @@ mod tests {
             include_str!("photo_repair.rs"),
             include_str!("photo_ui.rs"),
             include_str!("scan_desk.rs"),
-            include_str!("scan_ui.rs")
+            include_str!("scan_ui.rs"),
+            include_str!("table_layout.rs")
         );
         for ch in src.chars() {
             assert!(

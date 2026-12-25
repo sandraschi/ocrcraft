@@ -12,7 +12,7 @@ use ocrcraft_core::CommandResult;
 use crate::i18n::Catalog;
 use crate::scan_desk::PageCard;
 use crate::theme::{skin_card, SkinPalette};
-use crate::{open_worker_engine, BgResult, OcrCraftApp};
+use crate::{open_worker_engine, table_layout, BgResult, OcrCraftApp};
 
 /// Longest side of the picture used for checking; the page cards only hold a small one.
 const VIEW_MAX: usize = 2600;
@@ -447,15 +447,29 @@ fn draw_area(
 fn draw_text(ui: &mut egui::Ui, check: &mut TextCheck, page: &mut PageCard, find: Option<usize>) {
     let id = egui::Id::unique(("page_text", page.id));
     let range = find.and_then(|word| page.checked.range_of(&page.ocr_text, word));
-    egui::ScrollArea::vertical()
+    let has_table = page.ocr_text.contains('\t');
+    let mut width = ui.available_width() - ui.spacing().scroll.allocated_width();
+    if has_table {
+        // Wide tables scroll sideways, as wrapped rows cannot be read. 24: margins and frame.
+        width = width.max(table_layout::table_width(ui, &page.ocr_text) + 24.0);
+    }
+    egui::ScrollArea::both()
         .id_salt(("text_scroll", page.id))
         .auto_shrink(false)
         .show(ui, |ui| {
-            let output = egui::TextEdit::multiline(&mut page.ocr_text)
+            let mut lined_up = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
+                table_layout::layout(ui, text.as_str(), wrap_width)
+            };
+            let mut field = egui::TextEdit::multiline(&mut page.ocr_text)
                 .id(id)
-                .desired_width(f32::INFINITY)
-                .desired_rows(20)
-                .show(ui);
+                .desired_width(width)
+                // The desired width alone never exceeds what is visible.
+                .min_size(egui::vec2(width, 0.0))
+                .desired_rows(20);
+            if has_table {
+                field = field.layouter(&mut lined_up);
+            }
+            let output = field.show(ui);
             if output.response.changed() {
                 page.text_changed();
             }
@@ -627,6 +641,35 @@ mod tests {
         app.spawn_read_area([0.0, 0.0, 0.5, 0.5]);
         wait(&mut app, &ctx, |a| !a.check.reading_area);
         assert!(app.check.area.is_none() && text(&app).contains("demo OCR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn rows_of_a_wide_table_are_not_wrapped() -> Result<(), ocrcraft_core::CoreError> {
+        let ctx = egui::Context::default();
+        let (mut app, dir) = open_sample("wide", &ctx)?;
+        let table = "Table with folding legs\t1\t1.000.249,90\t249,90\nShipping\t1\t23,50\t23,50";
+        if let Some(page) = app.pile_mut().active_mut() {
+            page.set_text(table.to_string(), Vec::new(), "winrt".to_string());
+        }
+        let palette = app.skin.palette();
+        for _ in 0..3 {
+            let size = egui::vec2(400.0, 600.0);
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.draw_text_check(ui, &palette));
+            });
+            output.textures_delta.clear();
+            let rows = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == table => Some(t.galley.rows.len()),
+                _ => None,
+            });
+            assert_eq!(rows, Some(2));
+        }
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
