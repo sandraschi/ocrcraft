@@ -9,10 +9,13 @@
 )]
 
 use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use craft_jsonrpc::{error_response, process_legacy, RpcError};
 use craft_mcp_server::{read_message, Incoming, SUPPORTED_VERSIONS};
+use ocrcraft_core::roots::Roots;
 use ocrcraft_core::{command_catalog, Command, OcrCraftEngine};
 use serde_json::{json, Value};
 
@@ -38,14 +41,28 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Run a single command by id with JSON params
+    /// Run a single command by id with JSON params. Ends with 0 if the command worked, 1 if it
+    /// failed and 2 if the params are no JSON
     Run {
         id: String,
         #[arg(long, default_value = "{}")]
         params: String,
     },
-    /// Run pure JSON-RPC 2.0 MCP server over stdio
-    Mcp,
+    /// Serve an agent over stdio (MCP). It may only use the folders given here; both kinds are
+    /// required and can be repeated
+    Mcp {
+        /// Folder whose files the agent may read
+        #[arg(long = "automation-read-root", value_name = "DIR")]
+        read_roots: Vec<PathBuf>,
+        /// Folder in which the agent may read and write
+        #[arg(long = "automation-write-root", value_name = "DIR")]
+        write_roots: Vec<PathBuf>,
+    },
+}
+
+/// Agents get "ocr_process" for "ocr.process", as several of them refuse dots in names.
+fn tool_name(id: &str) -> String {
+    id.replace('.', "_")
 }
 
 fn dispatch_json(engine: &mut OcrCraftEngine, id: &str, params: Value) -> Value {
@@ -70,7 +87,7 @@ fn parse_cli_params(raw: &str) -> Result<Value, String> {
 
 fn tool_input_schema(id: &str) -> Value {
     match id {
-        "system.status" | "engine.list" | "corpus.list" | "scan.list" => json!({
+        "system.status" | "engine.list" | "ocr.languages" | "corpus.list" | "scan.list" => json!({
             "type": "object",
             "properties": {},
             "additionalProperties": false
@@ -78,8 +95,9 @@ fn tool_input_schema(id: &str) -> Value {
         "ocr.process" => json!({
             "type": "object",
             "properties": {
-                "path": { "type": "string", "description": "Path to input image file" },
-                "engine": { "type": "string", "default": "auto", "description": "OCR engine id (auto, winrt, ollama-vlm, mistral-ocr, deepseek-api, demo)" }
+                "path": { "type": "string", "description": "Picture, multi-page TIFF or PDF" },
+                "engine": { "type": "string", "default": "auto", "description": "auto and winrt read on this PC; ollama-vlm asks the Ollama server set in OLLAMA_HOST; mistral-ocr and deepseek-api send the page to that cloud service" },
+                "language": { "type": "string", "description": "Language of the text for the Windows reader, such as en, de or ja; see ocr_languages. Without it the languages of the Windows user are taken" }
             },
             "required": ["path"],
             "additionalProperties": false
@@ -201,6 +219,7 @@ fn tool_input_schema(id: &str) -> Value {
                 "image_path": { "type": "string" },
                 "output_path": { "type": "string" },
                 "engine": { "type": "string", "default": "auto" },
+                "language": { "type": "string", "description": "Language of the text, see ocr_languages" },
                 "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["image_path", "output_path"],
@@ -212,6 +231,7 @@ fn tool_input_schema(id: &str) -> Value {
                 "image_paths": { "type": "array", "items": { "type": "string" } },
                 "output_path": { "type": "string" },
                 "engine": { "type": "string", "default": "auto" },
+                "language": { "type": "string", "description": "Language of the text, see ocr_languages" },
                 "overwrite": { "type": "boolean", "default": false }
             },
             "required": ["image_paths", "output_path"],
@@ -449,6 +469,7 @@ fn tool_input_schema(id: &str) -> Value {
                 "inbox_dir": { "type": "string" },
                 "output_dir": { "type": "string" },
                 "engine": { "type": "string", "default": "auto" },
+                "language": { "type": "string", "description": "Language of the text, see ocr_languages" },
                 "create_searchable_pdf": { "type": "boolean", "default": true },
                 "organize": { "type": "boolean", "default": true },
                 "move_processed": { "type": "boolean", "default": true }
@@ -490,7 +511,7 @@ fn dispatch_mcp_method(
                 .into_iter()
                 .map(|spec| {
                     json!({
-                        "name": spec.id,
+                        "name": tool_name(&spec.id),
                         "description": spec.description,
                         "inputSchema": tool_input_schema(&spec.id)
                     })
@@ -499,12 +520,16 @@ fn dispatch_mcp_method(
             Ok(json!({ "tools": tools }))
         }
         "tools/call" => {
-            let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let asked = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let id = command_catalog()
+                .into_iter()
+                .map(|spec| spec.id)
+                .find(|id| id == asked || tool_name(id) == asked);
             let args = params
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            let out = dispatch_json(engine, tool_name, args);
+            let out = dispatch_json(engine, id.as_deref().unwrap_or(asked), args);
             let is_error = !out.get("ok").and_then(Value::as_bool).unwrap_or(false);
             let text = serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".to_string());
             Ok(json!({
@@ -583,45 +608,62 @@ fn open_engine() -> OcrCraftEngine {
     }
 }
 
-fn main() {
-    let cli = Cli::parse();
-    let mut engine = open_engine();
+fn print_json(value: &Value) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).unwrap_or_else(|_| "{}".to_string())
+    );
+}
 
-    match cli.cmd {
+fn main() -> ExitCode {
+    match Cli::parse().cmd {
         CliCommand::Commands { json: as_json } => {
             let catalog = command_catalog();
             if as_json {
-                let out =
-                    serde_json::to_string_pretty(&catalog).unwrap_or_else(|_| "[]".to_string());
-                println!("{out}");
+                print_json(&json!(catalog));
             } else {
                 for spec in catalog {
                     println!("{} - {}", spec.id, spec.description);
                 }
             }
+            ExitCode::SUCCESS
         }
         CliCommand::Run { id, params } => match parse_cli_params(&params) {
-            Ok(parsed_params) => {
-                let res = dispatch_json(&mut engine, &id, parsed_params);
-                let out = serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".to_string());
-                println!("{out}");
+            Ok(params) => {
+                let res = dispatch_json(&mut open_engine(), &id, params);
+                print_json(&res);
+                if res["ok"] == true {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(1)
+                }
             }
             Err(err) => {
-                let res = json!({ "ok": false, "error": err });
-                let out = serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".to_string());
-                println!("{out}");
-                std::process::exit(2);
+                print_json(&json!({ "ok": false, "error": err }));
+                ExitCode::from(2)
             }
         },
-        CliCommand::Mcp => {
+        CliCommand::Mcp {
+            read_roots,
+            write_roots,
+        } => {
+            let roots = match Roots::new(&read_roots, &write_roots) {
+                Ok(roots) => roots,
+                Err(err) => {
+                    eprintln!("ocrcraft-mcp does not start: {err}");
+                    return ExitCode::from(2);
+                }
+            };
+            let mut engine = open_engine();
+            engine.limit_to(roots);
             if let Err(err) = run_mcp_stdio(&mut engine) {
                 eprintln!("ocrcraft-mcp stdio error: {err}");
-                std::process::exit(1);
+                return ExitCode::from(1);
             }
+            ExitCode::SUCCESS
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -677,7 +719,7 @@ mod tests {
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
         let ocr = tools
             .iter()
-            .find(|t| t["name"] == "ocr.process")
+            .find(|t| t["name"] == "ocr_process")
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("missing ocr.process".into()))?;
         assert!(ocr["inputSchema"]["properties"]["path"].is_object());
         assert_eq!(ocr["inputSchema"]["required"], json!(["path"]));
@@ -727,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn mcp_tools_list_covers_all_twenty_nine_commands_with_batch_schema(
+    fn mcp_tools_list_covers_every_command_with_batch_schema(
     ) -> Result<(), ocrcraft_core::CoreError> {
         let mut engine = OcrCraftEngine::new()?;
         let list = handle_mcp_request(
@@ -738,10 +780,10 @@ mod tests {
         let tools = list["result"]["tools"]
             .as_array()
             .ok_or_else(|| ocrcraft_core::CoreError::Processing("tools not array".into()))?;
-        assert_eq!(tools.len(), 39);
+        assert_eq!(tools.len(), command_catalog().len());
         let batch = tools
             .iter()
-            .find(|t| t["name"] == "batch.process_folder")
+            .find(|t| t["name"] == "batch_process_folder")
             .ok_or_else(|| {
                 ocrcraft_core::CoreError::Processing("missing batch.process_folder".into())
             })?;
@@ -813,6 +855,57 @@ mod tests {
             }
             _ => json!("sample"),
         }
+    }
+
+    /// Every parameter that names a file is checked: found by its name in the schemas, so a new
+    /// command cannot be forgotten.
+    #[test]
+    fn no_file_parameter_leads_out_of_the_folders() -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("ocrcraft_roots_{}", std::process::id()));
+        let home = base.join("home");
+        std::fs::create_dir_all(&home)?;
+        let inside = home.join("page.png");
+        std::fs::write(&inside, b"stub")?;
+        let outside = base.join("page.png");
+        std::fs::write(&outside, b"stub")?;
+        let mut engine = OcrCraftEngine::new()?;
+        let folder = [home.clone()];
+        engine.limit_to(Roots::new(&folder, &folder)?);
+
+        let is_file = |name: &str| {
+            ["path", "paths", "dir", "root"]
+                .iter()
+                .any(|end| name == *end || name.ends_with(&format!("_{end}")))
+        };
+        let mut checked = 0;
+        for spec in command_catalog() {
+            let schema = tool_input_schema(&spec.id);
+            let Some(props) = schema["properties"].as_object() else {
+                continue;
+            };
+            let files: Vec<&String> = props.keys().filter(|name| is_file(name)).collect();
+            for bad in &files {
+                let mut params = synthesize_from_schema(&schema);
+                for name in &files {
+                    let path = if name == bad { &outside } else { &inside };
+                    params[name.as_str()] = if props[name.as_str()]["type"] == "array" {
+                        json!([path])
+                    } else {
+                        json!(path)
+                    };
+                }
+                let error = dispatch_json(&mut engine, &spec.id, params)["error"].to_string();
+                assert!(
+                    error.contains("not allowed to"),
+                    "{} {bad}: {error}",
+                    spec.id
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 30, "only {checked} parameters were found");
+        std::fs::remove_dir_all(&base)?;
+        Ok(())
     }
 
     #[test]

@@ -1,0 +1,211 @@
+{
+  "manifest_version": "0.2",
+  "name": "ocrcraft",
+  "display_name": "OCRCraft",
+  "version": "__VERSION__",
+  "description": "OCRCraft MCP server: read scans, multi-page TIFFs and PDFs, make searchable PDFs, sort paper. It uses only the two folders you choose.",
+  "author": {
+    "name": "Sandra Schipal",
+    "url": "https://github.com/sandraschi"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sandraschi/ocrcraft"
+  },
+  "license": "MIT OR Apache-2.0",
+  "server": {
+    "type": "binary",
+    "entry_point": "ocrcraft-mcp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/ocrcraft-mcp.exe",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "${user_config.read_folder}",
+        "--automation-write-root",
+        "${user_config.write_folder}"
+      ]
+    }
+  },
+  "user_config": {
+    "read_folder": {
+      "type": "directory",
+      "title": "Folder to read",
+      "description": "Claude may open scans and documents in this folder.",
+      "required": true
+    },
+    "write_folder": {
+      "type": "directory",
+      "title": "Folder to write",
+      "description": "Claude may read and write files in this folder: searchable PDFs, exports, the sorted archive. A folder that is scanned and emptied by batch_process_folder must be in here.",
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  },
+  "tools": [
+    {
+      "name": "system_status",
+      "description": "Return app version, available OCR engines, and corpus stats"
+    },
+    {
+      "name": "engine_list",
+      "description": "List registered OCR engines and their availability"
+    },
+    {
+      "name": "ocr_process",
+      "description": "Read all text of a picture, multi-page TIFF or PDF; turned pages are recognized, and warnings say when the result cannot be trusted"
+    },
+    {
+      "name": "ocr_languages",
+      "description": "List the languages that the Windows reader can read on this PC"
+    },
+    {
+      "name": "diff_compare",
+      "description": "Compare two texts and return similarity, summary, hunks, and unified diff"
+    },
+    {
+      "name": "corpus_register",
+      "description": "Register an OCR document in the local Corpus Depot"
+    },
+    {
+      "name": "corpus_search",
+      "description": "Search the Corpus Depot by text query or tag"
+    },
+    {
+      "name": "corpus_list",
+      "description": "List registered documents in the Corpus Depot"
+    },
+    {
+      "name": "scan_list",
+      "description": "List connected WIA/TWAIN/eSCL scanners"
+    },
+    {
+      "name": "scan_capture",
+      "description": "Capture a scan from a connected flatbed or feeder scanner"
+    },
+    {
+      "name": "scan_escl_capabilities",
+      "description": "Query capabilities of an AirScan / eSCL network scanner over HTTP"
+    },
+    {
+      "name": "scan_escl_capture",
+      "description": "Capture a scan over HTTP from an AirScan / eSCL network scanner"
+    },
+    {
+      "name": "scan_interleave_duplex",
+      "description": "Interleave odd and even page stacks from a manual duplex scan into reading order"
+    },
+    {
+      "name": "image_rotate",
+      "description": "Rotate a scanned page image by 90, 180, or 270 degrees"
+    },
+    {
+      "name": "image_split_spread",
+      "description": "Split a two-page book spread along the center spine gutter"
+    },
+    {
+      "name": "image_clean_shadow",
+      "description": "Normalize uneven book-spine lighting and gutter shadows"
+    },
+    {
+      "name": "image_check_blank",
+      "description": "Detect whether a scanned page image is effectively blank"
+    },
+    {
+      "name": "pdf_create_searchable",
+      "description": "Run OCR on an image or PDF and build a word-aligned searchable PDF"
+    },
+    {
+      "name": "pdf_create_searchable_batch",
+      "description": "Run OCR on multiple images or PDFs in order and combine them into one searchable PDF"
+    },
+    {
+      "name": "pdf_inspect",
+      "description": "Inspect a PDF and return page count, rotations, and text previews"
+    },
+    {
+      "name": "pdf_transform",
+      "description": "Reorder, drop, and rotate pages in a PDF"
+    },
+    {
+      "name": "pdf_redact",
+      "description": "Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)"
+    },
+    {
+      "name": "export_docx",
+      "description": "Export OCR text and Markdown tables to a Word .docx file"
+    },
+    {
+      "name": "export_rtf",
+      "description": "Export OCR text and Markdown tables to a Rich Text Format .rtf file"
+    },
+    {
+      "name": "export_xlsx",
+      "description": "Export OCR tables or structured lines to an Excel .xlsx workbook"
+    },
+    {
+      "name": "export_epub",
+      "description": "Assemble scanned book chapters into an EPUB 3 ebook"
+    },
+    {
+      "name": "organize_classify",
+      "description": "Classify an OCR document by category, date, amount, and suggested tags"
+    },
+    {
+      "name": "organize_file",
+      "description": "File a scanned document and Markdown sidecar into a category/year archive"
+    },
+    {
+      "name": "wikicraft_publish",
+      "description": "Publish an OCR document with wiki-links directly into WikiCraft"
+    },
+    {
+      "name": "wikicraft_search",
+      "description": "Search related pages in a running WikiCraft instance"
+    },
+    {
+      "name": "photo_invert_negative",
+      "description": "Invert a scanned C-41 color or B&W film negative into a positive image"
+    },
+    {
+      "name": "photo_split_bed",
+      "description": "Auto-crop multiple photos or mounted 35mm slides from a single flatbed scan"
+    },
+    {
+      "name": "photo_despeckle",
+      "description": "Apply a median dust and scratch cleanup pass to a scanned photo or slide"
+    },
+    {
+      "name": "photocraft_send",
+      "description": "Stage a scanned photo or slide with metadata and open it in StoryTold PhotoCraft"
+    },
+    {
+      "name": "lightcraft_send",
+      "description": "Stage a scanned photo or slide with metadata and open it in StoryTold LightCraft"
+    },
+    {
+      "name": "photo_ir_clean",
+      "description": "Remove dust and scratches using an infrared channel (RGBI 4-channel or paired IR scan) for C-41/E-6 dye films"
+    },
+    {
+      "name": "photo_restore_fading",
+      "description": "Correct archival color-fade cast on aged slides and prints via per-channel black/white point rebalancing"
+    },
+    {
+      "name": "photo_reduce_grain",
+      "description": "Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative"
+    },
+    {
+      "name": "scan_photocopy",
+      "description": "1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer"
+    },
+    {
+      "name": "batch_process_folder",
+      "description": "Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder"
+    }
+  ]
+}
