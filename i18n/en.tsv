@@ -87,6 +87,7 @@
 @id	ui.status.scanner	WIA Scanner
 @id	system.status	Return app version, available OCR engines, and corpus stats
 @id	engine.list	List registered OCR engines and their availability
+@id	ocr.languages	List the languages Windows can read on this PC
 @id	ocr.process	Run OCR on a document path using the selected engine
 @id	diff.compare	Compare two texts and return similarity, summary, hunks, and unified diff
 @id	corpus.register	Register an OCR document in the local Corpus Depot

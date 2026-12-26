@@ -87,6 +87,7 @@
 @id	ui.status.scanner	WIA 스캐너
 @id	system.status	앱 버전, 사용 가능한 OCR 엔진 및 보관함 통계 반환
 @id	engine.list	등록된 OCR 엔진과 사용 가능 여부 나열
+@id	ocr.languages	이 PC의 Windows가 읽을 수 있는 언어 나열
 @id	ocr.process	선택한 엔진으로 이미지 또는 PDF에 OCR 실행
 @id	diff.compare	두 텍스트를 비교하여 유사도, 요약, 변경 블록 및 통합 diff 반환
 @id	corpus.register	OCR 문서를 로컬 문서 보관함에 등록

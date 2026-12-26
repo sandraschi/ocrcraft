@@ -87,6 +87,7 @@
 @id	ui.status.scanner	[!! WIA Scaanneer !!]
 @id	system.status	[!! Reetuurn aapp veersiioon aand staats !!]
 @id	engine.list	[!! Liist reegiisteereed OOCR eengiinees !!]
+@id	ocr.languages	[!! Liist thee laanguuaagees Wiindoows caan reeaad oon thiis PC !!]
 @id	ocr.process	[!! Ruun OOCR oon aa doocuumeent paath !!]
 @id	diff.compare	[!! Coompaaree twoo teexts !!]
 @id	corpus.register	[!! Reegiisteer doocuumeent iin Coorpuus Deepoot !!]

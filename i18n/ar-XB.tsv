@@ -87,6 +87,7 @@
 @id	ui.status.scanner	[RTL WIA Scanner]
 @id	system.status	[RTL Return app version, available OCR engines, and corpus stats]
 @id	engine.list	[RTL List registered OCR engines and their availability]
+@id	ocr.languages	[RTL List the languages Windows can read on this PC]
 @id	ocr.process	[RTL Run OCR on a document path using the selected engine]
 @id	diff.compare	[RTL Compare two texts and return similarity, summary, hunks, and unified diff]
 @id	corpus.register	[RTL Register an OCR document in the local Corpus Depot]

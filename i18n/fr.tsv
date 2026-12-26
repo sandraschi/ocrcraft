@@ -87,6 +87,7 @@
 @id	ui.status.scanner	Scanner WIA
 @id	system.status	Afficher la version, les moteurs OCR disponibles et les statistiques du depot
 @id	engine.list	Lister les moteurs OCR enregistres et leur disponibilite
+@id	ocr.languages	Lister les langues que Windows peut lire sur ce PC
 @id	ocr.process	Executer l'OCR sur une image ou un PDF avec le moteur choisi
 @id	diff.compare	Comparer deux textes et retourner similarite, blocs et diff unifie
 @id	corpus.register	Enregistrer un document OCR dans le depot Corpus local

@@ -87,6 +87,7 @@
 @id	ui.status.scanner	WIAスキャナー
 @id	system.status	アプリバージョン、利用可能なOCRエンジン、保管庫統計を取得
 @id	engine.list	登録済みOCRエンジンと利用可否を一覧表示
+@id	ocr.languages	このPCのWindowsが読み取れる言語を一覧表示
 @id	ocr.process	指定したエンジンで画像またはPDFにOCRを実行
 @id	diff.compare	2つのテキストを比較し類似度・差分ハンク・統一diffを返す
 @id	corpus.register	OCR文書をローカルコーパス保管庫に登録

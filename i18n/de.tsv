@@ -87,6 +87,7 @@
 @id	ui.status.scanner	WIA-Scanner
 @id	system.status	App-Version, OCR-Engines und Depot-Statistik abrufen
 @id	engine.list	Verfuegbare OCR-Engines auflisten
+@id	ocr.languages	Sprachen auflisten, die Windows auf diesem PC lesen kann
 @id	ocr.process	OCR auf Bild oder PDF ausfuehren
 @id	diff.compare	Zwei Texte zeilenweise vergleichen
 @id	corpus.register	Dokument im lokalen Depot registrieren

@@ -87,6 +87,7 @@
 @id	ui.status.scanner	WIA 扫描仪
 @id	system.status	返回应用版本、可用 OCR 引擎与文档库统计
 @id	engine.list	列出已注册的 OCR 引擎及其可用状态
+@id	ocr.languages	列出此电脑上 Windows 可识别的语言
 @id	ocr.process	使用指定引擎对图像或 PDF 执行 OCR
 @id	diff.compare	对比两段文本并返回相似度、摘要、差异块和统一 diff
 @id	corpus.register	将 OCR 文档注册到本地文档库
