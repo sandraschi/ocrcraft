@@ -2004,8 +2004,10 @@ fn install_system_fallback_fonts(ctx: &egui::Context) {
 }
 
 fn main() -> eframe::Result<()> {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon.unwrap_or_default())
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([960.0, 620.0]),
         ..Default::default()
@@ -2081,6 +2083,12 @@ mod tests {
         assert_eq!(scan_one_spread(&mut app, ScanDesk::Book, "book"), [1, 2, 1]);
         assert_eq!(app.active_view, ActiveView::Scan(ScanDesk::Book));
         Ok(())
+    }
+
+    #[test]
+    fn the_icon_is_a_picture() {
+        let icon = include_bytes!("../../../assets/icon.png");
+        assert!(eframe::icon_data::from_png_bytes(icon).is_ok());
     }
 
     #[test]
