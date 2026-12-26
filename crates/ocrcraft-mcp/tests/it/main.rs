@@ -56,7 +56,12 @@ fn a_script_can_tell_success_from_failure() {
 fn a_byte_order_mark_before_the_first_message_is_no_error() {
     let profile = Profile::new("bom");
     let dir = profile.0.to_str().unwrap();
-    let folders = ["--automation-read-root", dir, "--automation-write-root", dir];
+    let folders = [
+        "--automation-read-root",
+        dir,
+        "--automation-write-root",
+        dir,
+    ];
     let args: Vec<&str> = std::iter::once("mcp").chain(folders).collect();
     let hello = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
     let out = profile.start(&args, &format!("\u{feff}{hello}"));
