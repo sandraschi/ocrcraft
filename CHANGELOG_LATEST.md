@@ -24,6 +24,8 @@ OCRCraft turns scans into searchable PDFs, text and spreadsheets on your own Win
 
 **Also new**
 
+- Photocopies are printed in their real size, straight through Windows. No other program opens any more.
+- Screen readers hear the names of the page buttons, lists and fields. `ACCESSIBILITY.md` says what is still missing.
 - A specially made PDF could end the program. This is fixed.
 - An app icon, a portable zip and a bundle for Claude Desktop.
 - The `demo` engine, which only makes up text for tests, is no longer offered.

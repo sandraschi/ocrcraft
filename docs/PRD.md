@@ -67,7 +67,7 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
 | **Scan pages** | **Confidence Verify** (Tab-step low-confidence words); needs an engine that reports confidence | Planned |
 | **Scanning** | Windows WinRT `ImageScanner` (flatbed verified on Canon LiDE 400; ADF feeder & duplex built) | **Partial** (flatbed verified; ADF/duplex unverified) |
 | **Scanning** | Cross-platform AirScan / eSCL HTTP (`scan.escl_capabilities`, `scan.escl_capture` with ADF/duplex loop) | **Partial** (mock-tested, no real AirScan run) |
-| **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Partial** (dry-run tested, no real print yet) |
+| **Scanning** | Manual duplex stack interleaving (`scan.interleave_duplex`) & **1-click Photocopy** (`scan.photocopy` + GUI button) | **Partial** (printed into a PDF file, not yet on paper) |
 | **Scanning** | Linux/macOS SANE | Planned |
 | **Scanning** | Plustek OpticFilm control: prescan, scan area, automatic edge removal, light, infrared pass ([plan](./OPTICFILM_PLAN.md)) | Planned |
 | **Scanning** | Other dedicated film scanners | **Not planned** |

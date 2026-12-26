@@ -1,7 +1,7 @@
 # Storytold Beta Request - OCRCraft
 
 **Target:** https://getartcraft.com/beta (four fields: app name, email, repo, description)
-**Prepared:** 2026-12-26 for version 0.7.0, which is committed locally, not pushed and not released.
+**Prepared:** 2026-12-26 for version 0.7.0, which is on GitHub as source, but not released.
 
 ## The request (ready to paste after the release)
 
@@ -29,7 +29,8 @@ If someone only wants one PDF made searchable, PdfCraft is the better tool, and 
 
 ## Ready
 
-- [x] Both licence files, `NOTICE`, `ATTRIBUTION.md`, `PRIVACY.md`, `SECURITY.md`, `deny.toml`
+- [x] Both licence files, `NOTICE`, `ATTRIBUTION.md`, `PRIVACY.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `deny.toml`
+- [x] The app starts no PowerShell or command window; photocopies are printed through the Windows print system
 - [x] No unsafe code, no path dependencies outside the repo
 - [x] Welcome screen on the 3-3-1 pattern, Help Center, Ctrl + mouse wheel zoom
 - [x] Agent folders required, with a test that starts the real program
@@ -39,10 +40,13 @@ If someone only wants one PDF made searchable, PdfCraft is the better tool, and 
 
 ## Open
 
-- [ ] Push, release 0.7.0 and the first run of the CI workflow (Sandra). The only release on GitHub is the pre-release 0.5.0.
-- [ ] GitHub description. It still says "(FOSS ABBYY FineReader replacement)". Suggested: `Paper intake for Windows: scans, faxes and PDFs become searchable PDFs, Word and Excel files, read on your own PC. Pure Rust, CLI and MCP.`
+- [x] Pushed, and the first CI run passed (2026-12-26).
+- [ ] Release 0.7.0 (Sandra). The files in `dist/` have to be built again first, because printing and the names for screen readers changed since. The only release on GitHub is the pre-release 0.5.0.
+- [x] GitHub description, changed on 2026-12-26 to: `Paper intake for Windows: scans, faxes and PDFs become searchable PDFs, Word and Excel files, read on your own PC. Pure Rust, CLI and MCP.`
 - [ ] Email and Submit (Sandra)
 - [ ] A PC without development tools
+- [ ] Someone who uses a screen reader
+- [ ] Start `explorer.exe` by its full path (four places in the app). The rules ask for that with programs of Windows
 - [ ] A real document feeder, a network scanner, a real photocopy, real slides
 - [ ] The scanner guides in `docs/help/` name scanners and scanner programs. They are buying and compatibility advice; a reviewer may still want the program names out.
 - [ ] The Storytold standards themselves are not kept in this repo. The points above were judged from the fleet's summary of them.

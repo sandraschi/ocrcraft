@@ -24,6 +24,10 @@ All notable changes to `ocrcraft` are documented here.
 - The scan page shows a note while an engine is selected that sends pages to a web service.
 - Fixed a specially made PDF ending the program (RUSTSEC-2026-0187), and updated the libraries for PDF, zip and SQLite.
 - Added an app icon, a portable zip, a bundle for Claude Desktop, `PRIVACY.md`, `SECURITY.md`, `NOTICE`, `ATTRIBUTION.md`, `deny.toml` and a CI workflow.
+- Photocopies are printed through the Windows print system, in their real size. Until now, PowerShell opened the program that prints pictures, which could show a window of its own.
+- Added `ACCESSIBILITY.md`, help for common problems and more pictures; the README now starts with what a user needs.
+- Screen readers now hear the names of the page buttons, page lists, depot entries, choice lists and settings fields. Before, most of them had none.
+
 ## [0.6.0] - 2026-12-25
 
 - Added a Windows installer (`just release-dry`). It needs no administrator rights, and uninstalling keeps scans, depot and settings.
