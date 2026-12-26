@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	사이드바 / 상단바 전환
 @id	menu.help.center	도움말 센터 (F1)
 @id	menu.help.shortcuts	키보드 단축키
-@id	menu.help.commands	명령 카탈로그 (39)
+@id	menu.help.commands	명령 카탈로그 (40)
 @id	ui.settings.nav_layout	탐색 레이아웃
 @id	ui.welcome.subtitle	오프라인 OCR, 도서 스캔, PDF 스튜디오 및 필름 복원 스위트.
 @id	ui.welcome.card1.title	1. 스캔 또는 복사
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	PNG, TIFF 또는 다중 페이지 PDF를 열어 OCR, 펼침면 분할, 검색 가능 PDF 생성.
 @id	ui.welcome.card2.btn	파일 열기...
 @id	ui.welcome.card3.title	3. 빠른 시작 및 도움말
-@id	ui.welcome.card3.desc	도서 스캔, 필름 IR 먼지 제거, 단축키 및 39개 MCP 도구 안내.
+@id	ui.welcome.card3.desc	도서 스캔, 필름 IR 먼지 제거, 단축키 및 40개 MCP 도구 안내.
 @id	ui.welcome.card3.btn	도움말 열기
 @id	ui.welcome.shortcuts_hint	Ctrl+O 열기  |  Ctrl+Shift+S 스캔  |  Ctrl+B 탐색 전환  |  F1 도움말
 @id	ui.welcome.enter	시작하기 ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	슬라이드 스캔
 @id	ui.help.tab.scanners	슬라이드 스캐너
 @id	ui.help.tab.shortcuts	단축키
-@id	ui.help.tab.commands	명령어 (39)
+@id	ui.help.tab.commands	명령어 (40)
 @id	ui.help.tab.about	정보
 @id	ui.chat.apply_ocr	OCR에 적용
 @id	ui.chat.dock_open_title	AI 채팅이 오른쪽 사이드바에 열려 있습니다
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	AI 채팅 도크(오른쪽 사이드바) 전환
 @id	ui.help.keys.theme	라이트 / 다크 테마 전환
 @id	ui.help.keys.esc	환영 화면 또는 도움말 닫기
-@id	ui.help.cmds.heading	명령 카탈로그 (39개 CLI 및 MCP 도구)
+@id	ui.help.cmds.heading	명령 카탈로그 (40개 CLI 및 MCP 도구)
 @id	ui.help.cmds.filter	필터:
 @id	ui.help.about.desc	오프라인 우선 순수 Rust 데스크톱 OCR, 스캔, 도서 디지털화, PDF 스튜디오 및 사진/슬라이드 복원 스위트.
-@id	ui.help.about.arch	아키텍처: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39개 도구) + ocrcraft-app (L3 egui 0.37 GPU 데스크톱).
+@id	ui.help.about.arch	아키텍처: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40개 도구) + ocrcraft-app (L3 egui 0.37 GPU 데스크톱).
 @id	ui.help.about.notice	Sandra Schipal이 개발한 독립 커뮤니티 Craft 앱입니다. StoryTold / ArtCraft Studio와 무관합니다.
 @id	ui.chat.persona	페르소나:
 @id	ui.chat.model	모델:
@@ -310,3 +310,4 @@
 @id	ui.scan.language	언어
 @id	ui.scan.language_any	Windows 언어
 @id	ui.scan.language_hint	이 컴퓨터에서 읽을 텍스트의 언어입니다. 여기에 없는 언어는 Windows 설정의 시간 및 언어, 언어 및 지역에서 추가하면 선택할 수 있습니다.
+@id	ui.scan.sends_pages	페이지를 이 웹 서비스로 보냅니다.

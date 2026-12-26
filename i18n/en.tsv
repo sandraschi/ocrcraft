@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	Toggle Sidebar / Topbar
 @id	menu.help.center	Help Center (F1)
 @id	menu.help.shortcuts	Keyboard Shortcuts
-@id	menu.help.commands	Command Catalog (39)
+@id	menu.help.commands	Command Catalog (40)
 @id	ui.settings.nav_layout	Navigation Layout
 @id	ui.welcome.subtitle	Offline-first OCR, book scanning, PDF studio, and film restoration suite.
 @id	ui.welcome.card1.title	1. Scan or Photocopy
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	Drop or pick PNG, TIFF, or multi-page PDFs for OCR, spread splitting, and searchable PDF export.
 @id	ui.welcome.card2.btn	Open File...
 @id	ui.welcome.card3.title	3. Guided Quickstart & Help
-@id	ui.welcome.card3.desc	Explore workflows for Book Scan Studio, Photo/Film IR Clean, shortcuts, and all 39 MCP tools.
+@id	ui.welcome.card3.desc	Explore workflows for Book Scan Studio, Photo/Film IR Clean, shortcuts, and all 40 MCP tools.
 @id	ui.welcome.card3.btn	Open Help Center
 @id	ui.welcome.shortcuts_hint	Ctrl+O Open  |  Ctrl+Shift+S Scan  |  Ctrl+B Switch Nav  |  F1 Help
 @id	ui.welcome.enter	Start ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	Scanning Slides
 @id	ui.help.tab.scanners	Slide Scanners
 @id	ui.help.tab.shortcuts	Shortcuts
-@id	ui.help.tab.commands	Commands (39)
+@id	ui.help.tab.commands	Commands (40)
 @id	ui.help.tab.about	About
 @id	ui.chat.apply_ocr	Apply to OCR
 @id	ui.chat.dock_open_title	AI Chat Dock is Open in the Right Sidebar
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	Toggle AI Chat Dock (right sidebar)
 @id	ui.help.keys.theme	Toggle Light / Dark theme
 @id	ui.help.keys.esc	Close Welcome Screen or Help Center
-@id	ui.help.cmds.heading	Command Catalog (39 CLI & MCP Tools)
+@id	ui.help.cmds.heading	Command Catalog (40 CLI & MCP Tools)
 @id	ui.help.cmds.filter	Filter:
 @id	ui.help.about.desc	Offline-first, pure-Rust desktop OCR, scanning, book digitization, PDF studio, and photo/slide restoration suite.
-@id	ui.help.about.arch	Architecture: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 tools) + ocrcraft-app (L3 egui 0.37 GPU desktop).
+@id	ui.help.about.arch	Architecture: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40 tools) + ocrcraft-app (L3 egui 0.37 GPU desktop).
 @id	ui.help.about.notice	Independent community Craft app by Sandra Schipal. Not affiliated with or endorsed by StoryTold / ArtCraft Studio.
 @id	ui.chat.persona	Persona:
 @id	ui.chat.model	Model:
@@ -310,3 +310,4 @@
 @id	ui.scan.language	Language
 @id	ui.scan.language_any	Languages of Windows
 @id	ui.scan.language_hint	Language of the text, for reading on this PC. A language is missing here until it is added in the Windows settings under Time and language, Language and region.
+@id	ui.scan.sends_pages	Sends the page to this web service.

@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	Seitenleiste / Kopfleiste umschalten
 @id	menu.help.center	Hilfe-Center (F1)
 @id	menu.help.shortcuts	Tastenkuerzel
-@id	menu.help.commands	Befehlskatalog (39)
+@id	menu.help.commands	Befehlskatalog (40)
 @id	ui.settings.nav_layout	Navigations-Layout
 @id	ui.welcome.subtitle	Offline-OCR, Buchscan, PDF-Studio und Film-Restaurierung.
 @id	ui.welcome.card1.title	1. Scannen oder Fotokopieren
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	PNG, TIFF oder mehrseitige PDFs fuer OCR, Buchteilung und durchsuchbares PDF laden.
 @id	ui.welcome.card2.btn	Datei oeffnen...
 @id	ui.welcome.card3.title	3. Schnellstart & Hilfe
-@id	ui.welcome.card3.desc	Anleitungen fuer Buchscan, Foto/Film-IR-Reinigung, Kuerzel und alle 39 MCP-Befehle.
+@id	ui.welcome.card3.desc	Anleitungen fuer Buchscan, Foto/Film-IR-Reinigung, Kuerzel und alle 40 MCP-Befehle.
 @id	ui.welcome.card3.btn	Hilfe-Center oeffnen
 @id	ui.welcome.shortcuts_hint	Ctrl+O Oeffnen  |  Ctrl+Shift+S Scannen  |  Ctrl+B Navigation  |  F1 Hilfe
 @id	ui.welcome.enter	Starten ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	Dias scannen
 @id	ui.help.tab.scanners	Diascanner
 @id	ui.help.tab.shortcuts	Tastenkuerzel
-@id	ui.help.tab.commands	Befehle (39)
+@id	ui.help.tab.commands	Befehle (40)
 @id	ui.help.tab.about	Ueber
 @id	ui.chat.apply_ocr	In OCR uebernehmen
 @id	ui.chat.dock_open_title	KI-Chat ist in der rechten Seitenleiste geoeffnet
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	KI-Chat-Dock (rechte Seitenleiste) umschalten
 @id	ui.help.keys.theme	Helles / dunkles Design umschalten
 @id	ui.help.keys.esc	Willkommensbildschirm oder Hilfe schliessen
-@id	ui.help.cmds.heading	Befehlskatalog (39 CLI- & MCP-Werkzeuge)
+@id	ui.help.cmds.heading	Befehlskatalog (40 CLI- & MCP-Werkzeuge)
 @id	ui.help.cmds.filter	Filter:
 @id	ui.help.about.desc	Offline-faehige, reine Rust-Desktop-Suite fuer OCR, Scannen, Buchdigitalisierung, PDF-Studio und Foto-/Dia-Restaurierung.
-@id	ui.help.about.arch	Architektur: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 Tools) + ocrcraft-app (L3 egui 0.37 GPU-Desktop).
+@id	ui.help.about.arch	Architektur: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40 Tools) + ocrcraft-app (L3 egui 0.37 GPU-Desktop).
 @id	ui.help.about.notice	Unabhaengige Community-Craft-App von Sandra Schipal. Nicht verbunden mit oder unterstuetzt von StoryTold / ArtCraft Studio.
 @id	ui.chat.persona	Persoenlichkeit:
 @id	ui.chat.model	Modell:
@@ -310,3 +310,4 @@
 @id	ui.scan.language	Sprache
 @id	ui.scan.language_any	Sprachen von Windows
 @id	ui.scan.language_hint	Sprache des Textes, fuer das Lesen auf diesem PC. Eine Sprache fehlt hier, bis sie in den Windows-Einstellungen unter Zeit und Sprache, Sprache und Region hinzugefuegt wird.
+@id	ui.scan.sends_pages	Sendet die Seite an diesen Webdienst.

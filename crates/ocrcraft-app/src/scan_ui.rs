@@ -112,7 +112,14 @@ impl OcrCraftApp {
                             ui.selectable_value(&mut self.selected_engine, eng.to_string(), eng);
                         }
                     });
-                self.draw_language_choice(ui, "scan_language");
+                match self.selected_engine.as_str() {
+                    "auto" | "winrt" => self.draw_language_choice(ui, "scan_language"),
+                    "mistral-ocr" | "deepseek-api" => {
+                        let note = self.catalog.tr("ui.scan.sends_pages");
+                        ui.colored_label(ui.visuals().warn_fg_color, note);
+                    }
+                    _ => {}
+                }
             }
         });
         if self.desk == ScanDesk::Doc {

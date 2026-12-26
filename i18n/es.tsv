@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	Alternar barra lateral / barra superior
 @id	menu.help.center	Centro de ayuda (F1)
 @id	menu.help.shortcuts	Atajos de teclado
-@id	menu.help.commands	Catalogo de comandos (39)
+@id	menu.help.commands	Catalogo de comandos (40)
 @id	ui.settings.nav_layout	Diseno de navegacion
 @id	ui.welcome.subtitle	Suite OCR sin conexion, escaneo de libros, estudio PDF y restauracion de peliculas.
 @id	ui.welcome.card1.title	1. Escanear o fotocopiar
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	Arrastre o elija PNG, TIFF o PDF multipagina para OCR, division de paginas y PDF buscable.
 @id	ui.welcome.card2.btn	Abrir archivo...
 @id	ui.welcome.card3.title	3. Inicio rapido y ayuda
-@id	ui.welcome.card3.desc	Explore el estudio de libros, limpieza IR de pelicula, atajos y las 39 herramientas MCP.
+@id	ui.welcome.card3.desc	Explore el estudio de libros, limpieza IR de pelicula, atajos y las 40 herramientas MCP.
 @id	ui.welcome.card3.btn	Abrir centro de ayuda
 @id	ui.welcome.shortcuts_hint	Ctrl+O Abrir  |  Ctrl+Shift+S Escanear  |  Ctrl+B Navegacion  |  F1 Ayuda
 @id	ui.welcome.enter	Empezar ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	Escanear diapositivas
 @id	ui.help.tab.scanners	Escáneres
 @id	ui.help.tab.shortcuts	Atajos
-@id	ui.help.tab.commands	Comandos (39)
+@id	ui.help.tab.commands	Comandos (40)
 @id	ui.help.tab.about	Acerca de
 @id	ui.chat.apply_ocr	Aplicar a OCR
 @id	ui.chat.dock_open_title	El chat IA esta abierto en la barra lateral derecha
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	Alternar panel de Chat IA (barra derecha)
 @id	ui.help.keys.theme	Alternar tema claro / oscuro
 @id	ui.help.keys.esc	Cerrar bienvenida o centro de ayuda
-@id	ui.help.cmds.heading	Catalogo de comandos (39 herramientas CLI y MCP)
+@id	ui.help.cmds.heading	Catalogo de comandos (40 herramientas CLI y MCP)
 @id	ui.help.cmds.filter	Filtro:
 @id	ui.help.about.desc	Suite de escritorio en Rust sin conexion para OCR, escaneo, digitalizacion de libros, estudio PDF y restauracion de fotos y diapositivas.
-@id	ui.help.about.arch	Arquitectura: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 herramientas) + ocrcraft-app (L3 escritorio GPU egui 0.37).
+@id	ui.help.about.arch	Arquitectura: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40 herramientas) + ocrcraft-app (L3 escritorio GPU egui 0.37).
 @id	ui.help.about.notice	Aplicacion comunitaria Craft independiente de Sandra Schipal. No afiliada ni respaldada por StoryTold / ArtCraft Studio.
 @id	ui.chat.persona	Personalidad:
 @id	ui.chat.model	Modelo:
@@ -310,3 +310,4 @@
 @id	ui.scan.language	Idioma
 @id	ui.scan.language_any	Idiomas de Windows
 @id	ui.scan.language_hint	Idioma del texto, para la lectura en este ordenador. Un idioma falta aquí hasta que se añade en la configuración de Windows, en Hora e idioma, Idioma y región.
+@id	ui.scan.sends_pages	Envía la página a este servicio web.

@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	切换侧边栏 / 顶部栏
 @id	menu.help.center	帮助中心 (F1)
 @id	menu.help.shortcuts	键盘快捷键
-@id	menu.help.commands	命令目录 (39)
+@id	menu.help.commands	命令目录 (40)
 @id	ui.settings.nav_layout	导航布局
 @id	ui.welcome.subtitle	离线优先的 OCR、书籍扫描、PDF 工作室与胶片修复套件。
 @id	ui.welcome.card1.title	1. 扫描或复印
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	拖放或选择 PNG、TIFF 或多页 PDF 进行 OCR、跨页分割与可搜索 PDF 导出。
 @id	ui.welcome.card2.btn	打开文件...
 @id	ui.welcome.card3.title	3. 快速入门与帮助
-@id	ui.welcome.card3.desc	探索书籍扫描、胶片红外除尘、快捷键以及全部 39 个 MCP 工具。
+@id	ui.welcome.card3.desc	探索书籍扫描、胶片红外除尘、快捷键以及全部 40 个 MCP 工具。
 @id	ui.welcome.card3.btn	打开帮助中心
 @id	ui.welcome.shortcuts_hint	Ctrl+O 打开  |  Ctrl+Shift+S 扫描  |  Ctrl+B 切换导航  |  F1 帮助
 @id	ui.welcome.enter	开始使用 ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	扫描幻灯片
 @id	ui.help.tab.scanners	幻灯片扫描仪
 @id	ui.help.tab.shortcuts	快捷键
-@id	ui.help.tab.commands	命令 (39)
+@id	ui.help.tab.commands	命令 (40)
 @id	ui.help.tab.about	关于
 @id	ui.chat.apply_ocr	应用到 OCR
 @id	ui.chat.dock_open_title	AI 对话栏已在右侧边栏打开
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	切换 AI 对话栏（右侧边栏）
 @id	ui.help.keys.theme	切换浅色 / 深色主题
 @id	ui.help.keys.esc	关闭欢迎界面或帮助中心
-@id	ui.help.cmds.heading	命令目录（39 个 CLI 与 MCP 工具）
+@id	ui.help.cmds.heading	命令目录（40 个 CLI 与 MCP 工具）
 @id	ui.help.cmds.filter	筛选：
 @id	ui.help.about.desc	离线优先的纯 Rust 桌面 OCR、扫描、书籍数字化、PDF 工作室与照片/幻灯片修复套件。
-@id	ui.help.about.arch	架构：ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 工具) + ocrcraft-app (L3 egui 0.37 GPU 桌面端)。
+@id	ui.help.about.arch	架构：ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40 工具) + ocrcraft-app (L3 egui 0.37 GPU 桌面端)。
 @id	ui.help.about.notice	由 Sandra Schipal 开发的独立社区 Craft 应用，与 StoryTold / ArtCraft Studio 无关。
 @id	ui.chat.persona	角色：
 @id	ui.chat.model	模型：
@@ -310,3 +310,4 @@
 @id	ui.scan.language	语言
 @id	ui.scan.language_any	Windows 的语言
 @id	ui.scan.language_hint	本机读取时文字所用的语言。这里没有的语言，可在 Windows 设置的“时间和语言”、“语言和区域”中添加后选择。
+@id	ui.scan.sends_pages	会把页面发送到这个网络服务。

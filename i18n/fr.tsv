@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	Basculer barre laterale / barre superieure
 @id	menu.help.center	Centre d'aide (F1)
 @id	menu.help.shortcuts	Raccourcis clavier
-@id	menu.help.commands	Catalogue des commandes (39)
+@id	menu.help.commands	Catalogue des commandes (40)
 @id	ui.settings.nav_layout	Disposition de navigation
 @id	ui.welcome.subtitle	Suite OCR hors ligne, numerisation de livres, studio PDF et restauration de films.
 @id	ui.welcome.card1.title	1. Numeriser ou photocopier
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	Deposez ou choisissez PNG, TIFF ou PDF multipages pour OCR, decoupe de doubles pages et PDF indexe.
 @id	ui.welcome.card2.btn	Ouvrir fichier...
 @id	ui.welcome.card3.title	3. Demarrage rapide & Aide
-@id	ui.welcome.card3.desc	Decouvrez le studio livre, le nettoyage IR photo/film, les raccourcis et les 39 outils MCP.
+@id	ui.welcome.card3.desc	Decouvrez le studio livre, le nettoyage IR photo/film, les raccourcis et les 40 outils MCP.
 @id	ui.welcome.card3.btn	Ouvrir l'aide
 @id	ui.welcome.shortcuts_hint	Ctrl+O Ouvrir  |  Ctrl+Shift+S Numeriser  |  Ctrl+B Navigation  |  F1 Aide
 @id	ui.welcome.enter	Commencer ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	Numériser des diapos
 @id	ui.help.tab.scanners	Scanners de diapos
 @id	ui.help.tab.shortcuts	Raccourcis
-@id	ui.help.tab.commands	Commandes (39)
+@id	ui.help.tab.commands	Commandes (40)
 @id	ui.help.tab.about	A propos
 @id	ui.chat.apply_ocr	Appliquer a l'OCR
 @id	ui.chat.dock_open_title	Le chat IA est ouvert dans la barre laterale droite
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	Basculer le panneau Chat IA (barre droite)
 @id	ui.help.keys.theme	Basculer theme clair / sombre
 @id	ui.help.keys.esc	Fermer l'accueil ou le centre d'aide
-@id	ui.help.cmds.heading	Catalogue des commandes (39 outils CLI & MCP)
+@id	ui.help.cmds.heading	Catalogue des commandes (40 outils CLI & MCP)
 @id	ui.help.cmds.filter	Filtre :
 @id	ui.help.about.desc	Suite bureau Rust hors ligne pour OCR, numerisation, numerisation de livres, studio PDF et restauration photo/diapositive.
-@id	ui.help.about.arch	Architecture : ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39 outils) + ocrcraft-app (L3 bureau GPU egui 0.37).
+@id	ui.help.about.arch	Architecture : ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40 outils) + ocrcraft-app (L3 bureau GPU egui 0.37).
 @id	ui.help.about.notice	Application communautaire Craft independante par Sandra Schipal. Non affiliee a StoryTold / ArtCraft Studio.
 @id	ui.chat.persona	Personnalite :
 @id	ui.chat.model	Modele :
@@ -310,3 +310,4 @@
 @id	ui.scan.language	Langue
 @id	ui.scan.language_any	Langues de Windows
 @id	ui.scan.language_hint	Langue du texte, pour la lecture sur cet ordinateur. Une langue manque ici tant qu'elle n'est pas ajoutée dans les paramètres Windows, sous Heure et langue, Langue et région.
+@id	ui.scan.sends_pages	Envoie la page à ce service web.

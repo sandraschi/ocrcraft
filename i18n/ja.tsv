@@ -127,7 +127,7 @@
 @id	menu.view.nav_layout	サイドバー / トップバー切替
 @id	menu.help.center	ヘルプセンター (F1)
 @id	menu.help.shortcuts	キーボードショートカット
-@id	menu.help.commands	コマンド一覧 (39)
+@id	menu.help.commands	コマンド一覧 (40)
 @id	ui.settings.nav_layout	ナビゲーション配置
 @id	ui.welcome.subtitle	オフラインOCR・書籍スキャン・PDFスタジオ・フィルム修復スイート。
 @id	ui.welcome.card1.title	1. スキャン・コピー
@@ -137,7 +137,7 @@
 @id	ui.welcome.card2.desc	PNG、TIFF、複数ページPDFを開いてOCR、見開き分割、検索可能PDFを作成。
 @id	ui.welcome.card2.btn	ファイルを開く...
 @id	ui.welcome.card3.title	3. クイックスタートとヘルプ
-@id	ui.welcome.card3.desc	書籍スキャン、フィルムIRゴミ除去、ショートカット、全39個のMCPツールを確認。
+@id	ui.welcome.card3.desc	書籍スキャン、フィルムIRゴミ除去、ショートカット、全40個のMCPツールを確認。
 @id	ui.welcome.card3.btn	ヘルプを開く
 @id	ui.welcome.shortcuts_hint	Ctrl+O 開く  |  Ctrl+Shift+S スキャン  |  Ctrl+B ナビ切替  |  F1 ヘルプ
 @id	ui.welcome.enter	はじめる ->
@@ -148,7 +148,7 @@
 @id	ui.help.tab.slides	スライドのスキャン
 @id	ui.help.tab.scanners	スライドスキャナー
 @id	ui.help.tab.shortcuts	ショートカット
-@id	ui.help.tab.commands	コマンド (39)
+@id	ui.help.tab.commands	コマンド (40)
 @id	ui.help.tab.about	バージョン情報
 @id	ui.chat.apply_ocr	OCRに適用
 @id	ui.chat.dock_open_title	AIチャットは右サイドバーで開いています
@@ -190,10 +190,10 @@
 @id	ui.help.keys.chat	AIチャットドック(右サイドバー)を切替
 @id	ui.help.keys.theme	ライト / ダークテーマ切替
 @id	ui.help.keys.esc	ウェルカム画面またはヘルプを閉じる
-@id	ui.help.cmds.heading	コマンド一覧 (全39個のCLI & MCPツール)
+@id	ui.help.cmds.heading	コマンド一覧 (全40個のCLI & MCPツール)
 @id	ui.help.cmds.filter	絞り込み:
 @id	ui.help.about.desc	オフライン優先の純Rust製デスクトップOCR・スキャン・書籍電子化・PDFスタジオ・写真/スライド修復スイート。
-@id	ui.help.about.arch	構成: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 39ツール) + ocrcraft-app (L3 egui 0.37 GPUデスクトップ)。
+@id	ui.help.about.arch	構成: ocrcraft-core (L1) + ocrcraft-mcp (L2 CLI/MCP, 40ツール) + ocrcraft-app (L3 egui 0.37 GPUデスクトップ)。
 @id	ui.help.about.notice	Sandra Schipalによる独立系コミュニティCraftアプリ。StoryTold / ArtCraft Studioとは提携していません。
 @id	ui.chat.persona	ペルソナ:
 @id	ui.chat.model	モデル:
@@ -310,3 +310,4 @@
 @id	ui.scan.language	言語
 @id	ui.scan.language_any	Windows の言語
 @id	ui.scan.language_hint	このコンピューターで読み取る文章の言語です。ここにない言語は、Windows の設定の「時刻と言語」、「言語と地域」で追加すると選べます。
+@id	ui.scan.sends_pages	ページをこの Web サービスに送信します。
