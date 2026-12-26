@@ -27,12 +27,15 @@ mod theme;
 mod watch_ui;
 mod welcome;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
 use ocrcraft_core::corpus::CorpusDocument;
+use ocrcraft_core::ocr_winrt::OcrLanguage;
+use ocrcraft_core::page_images::page_images;
+use ocrcraft_core::page_text::save_upright;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
 use crate::chat_dock::{ChatDockAction, ChatDockState};
@@ -57,11 +60,14 @@ struct LogEntry {
 enum BgResult {
     StartupProbe {
         avail_engines: usize,
+        languages: Vec<OcrLanguage>,
         scanner_count: usize,
         corpus_count: usize,
     },
     OcrDone {
         page_id: u64,
+        /// Copy of a page that was read lying on its side, turned upright.
+        upright: Option<PathBuf>,
         res: Result<CommandResult, String>,
     },
     ScanDone {
@@ -79,7 +85,7 @@ enum BgResult {
     BatchDone(Result<CommandResult, String>),
     /// Watched folder: number of the watch and what happened.
     Watch(u64, watch_ui::WatchMsg),
-    PdfRasterized {
+    PagesOpened {
         desk: ScanDesk,
         stem: String,
         res: Result<Vec<PathBuf>, String>,
@@ -93,6 +99,12 @@ enum BgResult {
     ChatDone(Result<(), String>),
 }
 
+/// Upright copies are kept, as documents in the depot point to them.
+fn upright_folder() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
+    base.join("ocrcraft").join("pages")
+}
+
 fn open_worker_engine() -> Result<OcrCraftEngine, String> {
     if let Ok(base) = std::env::var("LOCALAPPDATA") {
         let db = PathBuf::from(base).join("ocrcraft").join("corpus.db");
@@ -101,6 +113,34 @@ fn open_worker_engine() -> Result<OcrCraftEngine, String> {
         }
     }
     OcrCraftEngine::new().map_err(|e| e.to_string())
+}
+
+/// A page that was read lying on its side is shown upright from now on: a turned copy among
+/// the app's own files takes its place, with the places of its words. The scan is not changed.
+fn upright_copy(
+    done: &mut CommandResult,
+    folder: &Path,
+    page_id: u64,
+) -> Result<Option<PathBuf>, String> {
+    let CommandResult::Ocr {
+        source_path,
+        rotation,
+        words,
+        ..
+    } = done
+    else {
+        return Ok(None);
+    };
+    if *rotation == 0 {
+        return Ok(None);
+    }
+    let source = Path::new(source_path.as_str());
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    let time = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let name = format!("{stem}_upright_{time}_{page_id}.png");
+    let copy = folder.join(name);
+    save_upright(source, *rotation, words, &copy).map_err(|e| e.to_string())?;
+    Ok(Some(copy))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +175,8 @@ struct OcrCraftApp {
     show_welcome: bool,
     active_view: ActiveView,
     selected_engine: String,
+    /// Languages that Windows can read on this PC.
+    ocr_languages: Vec<OcrLanguage>,
     /// The scan page in use, or the last one used while another view is open.
     desk: ScanDesk,
     photo_kind: PhotoKind,
@@ -192,6 +234,7 @@ impl OcrCraftApp {
                 };
                 let _ = probe_tx.send(BgResult::StartupProbe {
                     avail_engines,
+                    languages: ocrcraft_core::ocr_winrt::ocr_languages(),
                     scanner_count,
                     corpus_count,
                 });
@@ -215,6 +258,7 @@ impl OcrCraftApp {
             show_welcome,
             active_view: ActiveView::Scan(ScanDesk::Doc),
             selected_engine,
+            ocr_languages: Vec::new(),
             desk: ScanDesk::Doc,
             photo_kind: PhotoKind::Prints,
             photo: photo_ui::PhotoState::default(),
@@ -356,15 +400,21 @@ impl OcrCraftApp {
             match msg {
                 BgResult::StartupProbe {
                     avail_engines,
+                    languages,
                     scanner_count,
                     corpus_count,
                 } => {
+                    self.ocr_languages = languages;
                     self.cached_avail_engines = avail_engines;
                     self.scanner_count = scanner_count;
                     self.cached_corpus_count = corpus_count;
                     self.probe_done = true;
                 }
-                BgResult::OcrDone { page_id, res } => {
+                BgResult::OcrDone {
+                    page_id,
+                    upright,
+                    res,
+                } => {
                     self.ocr_pending = self.ocr_pending.saturating_sub(1);
                     if self.ocr_pending == 0 && !self.scanning {
                         self.busy_label = None;
@@ -375,9 +425,12 @@ impl OcrCraftApp {
                             engine,
                             words,
                             source_path,
+                            readable,
+                            warnings,
                             ..
                         }) => {
                             let count = words.len();
+                            let mut name = String::new();
                             if let Some(p) = self
                                 .piles
                                 .iter_mut()
@@ -388,10 +441,22 @@ impl OcrCraftApp {
                                 let same = p.path_or_label() == source_path;
                                 let words = if same { words } else { Vec::new() };
                                 p.set_text(text, words, engine.clone());
+                                p.notes.clone_from(&warnings);
+                                if let (true, Some(file)) = (same, upright) {
+                                    p.texture = Self::load_texture(ctx, &file, p.id);
+                                    p.file_path = Some(file);
+                                }
+                                name.clone_from(&p.label);
                             }
-                            self.last_status = format!("OCR complete via {engine} ({count} words)");
+                            for warning in &warnings {
+                                self.push_log("WARN", format!("{name}: {warning}"));
+                            }
+                            if readable {
+                                self.last_status =
+                                    format!("OCR complete via {engine} ({count} words)");
+                            }
                         }
-                        Err(err) => self.last_status = err,
+                        Err(err) => self.push_log("ERR", err),
                         Ok(_) => {}
                     }
                 }
@@ -499,9 +564,16 @@ impl OcrCraftApp {
                     match res {
                         Ok(CommandResult::Batch(rep)) => {
                             self.corpus_changed();
+                            for item in rep.items.iter().filter(|i| i.status != "ok") {
+                                let why = item.error.iter().chain(&item.warnings);
+                                let why: Vec<&str> = why.map(String::as_str).collect();
+                                let line = format!("{}: {}", item.source_file, why.join("; "));
+                                self.push_log("WARN", line);
+                            }
                             self.last_status = format!(
-                                "Hot Folder: {} processed, {} failed, {} skipped -> {}",
+                                "Hot Folder: {} processed, {} without usable text (left in the folder), {} failed, {} skipped -> {}",
                                 rep.processed_count,
+                                rep.review_count,
                                 rep.failed_count,
                                 rep.skipped_count,
                                 rep.output_dir
@@ -511,20 +583,21 @@ impl OcrCraftApp {
                         Ok(_) => {}
                     }
                 }
-                BgResult::PdfRasterized { desk, stem, res } => {
+                BgResult::PagesOpened { desk, stem, res } => {
                     self.busy_label = None;
                     match res {
                         Ok(rendered_pages) => {
                             let count = rendered_pages.len();
                             for (idx, png_path) in rendered_pages.into_iter().enumerate() {
                                 let mut card = self.new_card(ctx, png_path);
-                                card.label = format!("{stem} p.{}", idx + 1);
+                                if count > 1 {
+                                    card.label = format!("{stem} p.{}", idx + 1);
+                                }
                                 self.piles[desk.index()].push(card);
                             }
-                            self.last_status =
-                                format!("Rasterized {count} PDF page(s) from {stem}.pdf");
+                            self.last_status = format!("Opened {count} page(s) of {stem}");
                         }
-                        Err(err) => self.last_status = format!("PDF load failed: {err}"),
+                        Err(err) => self.push_log("ERR", format!("{stem}: {err}")),
                     }
                 }
                 BgResult::Check(msg) => self.finish_check(msg),
@@ -602,16 +675,33 @@ impl OcrCraftApp {
         }
         self.ocr_pending += jobs.len();
         let engine_name = self.selected_engine.clone();
+        let language = self.ocr_language();
         self.busy_label = Some(format!("Running OCR ({engine_name})..."));
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
             for (page_id, path) in jobs {
-                let engine = engine_name.clone();
-                let res = open_worker_engine().and_then(|mut eng| {
-                    eng.dispatch(Command::OcrProcess { path, engine })
-                        .map_err(|e| e.to_string())
+                let command = Command::OcrProcess {
+                    path,
+                    engine: engine_name.clone(),
+                    language: language.clone(),
+                };
+                let mut res = open_worker_engine()
+                    .and_then(|mut eng| eng.dispatch(command).map_err(|e| e.to_string()));
+                let upright = match &mut res {
+                    Ok(done) => match upright_copy(done, &upright_folder(), page_id) {
+                        Ok(copy) => copy,
+                        Err(err) => {
+                            res = Err(err);
+                            None
+                        }
+                    },
+                    Err(_) => None,
+                };
+                let _ = tx.send(BgResult::OcrDone {
+                    page_id,
+                    upright,
+                    res,
                 });
-                let _ = tx.send(BgResult::OcrDone { page_id, res });
             }
         });
     }
@@ -641,31 +731,30 @@ impl OcrCraftApp {
         ))
     }
 
-    /// Add an image, or every page of a PDF, to one scan page.
+    /// Add an image, or every page of a PDF or TIFF, to one scan page.
     fn add_page_from_path(&mut self, ctx: &egui::Context, desk: ScanDesk, path: PathBuf) {
-        let is_pdf = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-        if is_pdf {
+        let has_pages = path.extension().is_some_and(|e| {
+            ["pdf", "tif", "tiff"]
+                .iter()
+                .any(|p| e.eq_ignore_ascii_case(p))
+        });
+        if has_pages {
             let stem = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("document")
-                .to_string();
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             let out_dir = std::env::temp_dir().join(format!(
                 "ocrcraft_ui_pdf_{}_{}",
                 std::process::id(),
                 self.next_page_id
             ));
             self.next_page_id = self.next_page_id.saturating_add(1);
-            self.busy_label = Some(format!("Rasterizing {stem}.pdf..."));
+            self.busy_label = Some(format!("Opening {stem}..."));
             let tx = self.bg_tx.clone();
-            let path_s = path.to_string_lossy().into_owned();
             std::thread::spawn(move || {
-                let res = ocrcraft_core::pdf::rasterize_pdf_pages(&path_s, 150.0, &out_dir)
-                    .map_err(|e| e.to_string());
-                let _ = tx.send(BgResult::PdfRasterized { desk, stem, res });
+                let res = page_images(&path, &out_dir).map_err(|e| e.to_string());
+                let _ = tx.send(BgResult::PagesOpened { desk, stem, res });
             });
             return;
         }
@@ -691,6 +780,7 @@ impl OcrCraftApp {
             ocr_text: String::new(),
             ocr_engine: None,
             checked: Default::default(),
+            notes: Vec::new(),
         }
     }
 
@@ -1779,14 +1869,7 @@ impl eframe::App for OcrCraftApp {
                             egui::ComboBox::from_id_salt("settings_engine")
                                 .selected_text(&self.prefs.default_engine)
                                 .show_ui(ui, |ui| {
-                                    for eng in [
-                                        "auto",
-                                        "winrt",
-                                        "ollama-vlm",
-                                        "mistral-ocr",
-                                        "deepseek-api",
-                                        "demo",
-                                    ] {
+                                    for eng in scan_ui::ENGINES {
                                         if ui
                                             .selectable_value(
                                                 &mut self.prefs.default_engine,
@@ -1800,6 +1883,7 @@ impl eframe::App for OcrCraftApp {
                                         }
                                     }
                                 });
+                            self.draw_language_choice(ui, "settings_language");
                         });
 
                         if ui
@@ -1996,6 +2080,77 @@ mod tests {
         assert_eq!(scan_one_spread(&mut app, ScanDesk::Photo, "pho"), [1, 0, 1]);
         assert_eq!(scan_one_spread(&mut app, ScanDesk::Book, "book"), [1, 2, 1]);
         assert_eq!(app.active_view, ActiveView::Scan(ScanDesk::Book));
+        Ok(())
+    }
+
+    #[test]
+    fn every_page_of_a_tiff_becomes_a_page() -> Result<(), Box<dyn std::error::Error>> {
+        let mut app = app(AppPrefs::default())?;
+        let ctx = egui::Context::default();
+        let dir = std::env::temp_dir().join(format!("ocrcraft_ui_tif_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("fax.tif");
+        let mut out = tiff::encoder::TiffEncoder::new(std::fs::File::create(&file)?)?;
+        for shade in [0_u8, 120, 255] {
+            out.write_image::<tiff::encoder::colortype::Gray8>(30, 20, &[shade; 600])?;
+        }
+        drop(out);
+        app.add_page_from_path(&ctx, ScanDesk::Doc, file);
+        for _ in 0..400 {
+            app.poll_background(&ctx);
+            if !app.pile().pages.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let labels: Vec<&str> = app.pile().pages.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(labels, ["fax.tif p.1", "fax.tif p.2", "fax.tif p.3"]);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_read_on_its_side_is_shown_upright() -> Result<(), Box<dyn std::error::Error>> {
+        let mut app = app(AppPrefs::default())?;
+        let ctx = egui::Context::default();
+        let dir = std::env::temp_dir().join(format!("ocrcraft_ui_turn_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("side.png");
+        image::RgbImage::new(100, 40).save(&file)?;
+        app.add_page_from_path(&ctx, ScanDesk::Doc, file.clone());
+        let mut done = CommandResult::Ocr {
+            engine: "winrt".to_string(),
+            source_path: file.to_string_lossy().into_owned(),
+            text: "Dear".to_string(),
+            words: vec![ocrcraft_core::ocr_winrt::OcrWordBox {
+                text: "Dear".to_string(),
+                bbox: [0.0, 0.0, 10.0, 20.0],
+            }],
+            language: "en".to_string(),
+            confidence: None,
+            deterministic_demo: false,
+            page_count: 1,
+            rotation: 90,
+            readable: true,
+            warnings: vec!["was turned".to_string()],
+        };
+        let page_id = app.pile().pages[0].id;
+        let upright = upright_copy(&mut done, &dir.join("pages"), page_id)?;
+        app.bg_tx.send(BgResult::OcrDone {
+            page_id,
+            upright,
+            res: Ok(done),
+        })?;
+        app.poll_background(&ctx);
+        let page = &app.pile().pages[0];
+        let shown = page.file_path.clone().unwrap_or_default();
+        assert_ne!(shown, file);
+        assert_eq!(image::image_dimensions(&shown)?, (40, 100));
+        // Turned clockwise, the left upper corner becomes the right upper one.
+        assert_eq!(page.checked.words()[0].bbox, [20.0, 0.0, 40.0, 10.0]);
+        assert_eq!(page.notes, ["was turned"]);
+        assert_eq!(image::image_dimensions(&file)?, (100, 40));
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 

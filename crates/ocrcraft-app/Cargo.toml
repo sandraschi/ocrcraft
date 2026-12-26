@@ -21,3 +21,6 @@ rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+
+[dev-dependencies]
+tiff = "0.11"

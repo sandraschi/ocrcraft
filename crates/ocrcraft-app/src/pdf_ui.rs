@@ -651,6 +651,7 @@ mod tests {
             image_paths,
             output_path: pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
         app.open_pdf(ctx, pdf);

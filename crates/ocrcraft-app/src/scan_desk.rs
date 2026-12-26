@@ -84,6 +84,8 @@ pub struct PageCard {
     pub ocr_engine: Option<String>,
     /// The words found on the scan and what became of them in `ocr_text`.
     pub checked: CheckedText,
+    /// What the last reading had to say, such as that no text was found.
+    pub notes: Vec<String>,
     pub texture: Option<egui::TextureHandle>,
     /// The photo before it was repaired, for the before/after view.
     pub before: Option<egui::TextureHandle>,
@@ -195,6 +197,7 @@ mod tests {
             ocr_text: String::new(),
             ocr_engine: None,
             checked: CheckedText::default(),
+            notes: Vec::new(),
             texture: None,
             before: None,
         }

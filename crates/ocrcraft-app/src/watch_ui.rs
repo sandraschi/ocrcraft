@@ -48,6 +48,7 @@ struct Job {
     /// Files that are there now count as old.
     fresh: bool,
     engine: &'static str,
+    language: Option<String>,
     open_engine: fn() -> Result<OcrCraftEngine, String>,
     pause: Duration,
 }
@@ -101,6 +102,7 @@ impl Job {
             send(WatchMsg::Reading(file_name(&path)));
             let options = BatchOptions {
                 ocr_engine: self.engine,
+                language: self.language.as_deref(),
                 make_searchable_pdf: true,
                 organize: true,
                 done_dir: None,
@@ -114,7 +116,8 @@ impl Job {
                     return Err(err.to_string());
                 }
             };
-            let failed = item.as_ref().is_some_and(|i| i.error.is_some());
+            // Without usable text it was not filed either.
+            let failed = item.as_ref().is_some_and(|i| i.status != "ok");
             if failed && !path.exists() {
                 // Taken away in the meantime, perhaps with the whole drive.
                 send(WatchMsg::Done(None));
@@ -217,7 +220,8 @@ impl OcrCraftApp {
     pub(crate) fn resume_watch(&mut self, ctx: &egui::Context) {
         if !std::mem::replace(&mut self.watch.resumed, true) && self.prefs.watch_on {
             let folder = PathBuf::from(&self.prefs.watch_folder);
-            self.start_watch(ctx, Self::watch_job(folder, false));
+            let job = self.watch_job(folder, false);
+            self.start_watch(ctx, job);
         }
     }
 
@@ -225,15 +229,17 @@ impl OcrCraftApp {
         self.prefs.watch_folder = folder.to_string_lossy().into_owned();
         self.prefs.watch_on = true;
         self.persist_prefs();
-        self.start_watch(ctx, Self::watch_job(folder, true));
+        let job = self.watch_job(folder, true);
+        self.start_watch(ctx, job);
     }
 
-    fn watch_job(folder: PathBuf, fresh: bool) -> Job {
+    fn watch_job(&self, folder: PathBuf, fresh: bool) -> Job {
         Job {
             folder,
             state_file: state_file(),
             fresh,
             engine: ENGINE,
+            language: self.ocr_language(),
             open_engine: open_worker_engine,
             pause: PAUSE,
         }
@@ -284,7 +290,10 @@ impl OcrCraftApp {
             let name = file_name(Path::new(&item.source_file));
             match &item.error {
                 Some(err) => self.push_log("ERR", format!("Watched folder: {name}: {err}")),
-                None => self.push_log("INFO", format!("Watched folder: {name} read")),
+                None if item.status == "ok" => {
+                    self.push_log("INFO", format!("Watched folder: {name} read"));
+                }
+                None => {}
             }
             for warning in &item.warnings {
                 self.push_log("WARN", format!("Watched folder: {name}: {warning}"));
@@ -297,7 +306,7 @@ impl OcrCraftApp {
             WatchMsg::Reading(name) => self.watch.reading = Some(name),
             WatchMsg::Done(item) => {
                 self.watch.reading = None;
-                if let Some(item) = item.filter(|i| i.error.is_none()) {
+                if let Some(item) = item.filter(|i| i.status == "ok") {
                     self.watch.read += 1;
                     self.watch.last = Some(file_name(Path::new(&item.source_file)));
                 }
@@ -348,6 +357,7 @@ mod tests {
             state_file: dir.join("watch.json"),
             fresh: true,
             engine: "demo",
+            language: None,
             open_engine: || OcrCraftEngine::new().map_err(|e| e.to_string()),
             pause: Duration::from_millis(30),
         };

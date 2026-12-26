@@ -147,6 +147,9 @@ impl OcrCraftApp {
                 }
             });
         });
+        for note in &page.notes {
+            ui.colored_label(ui.visuals().warn_fg_color, note);
+        }
         ui.add_space(8.0);
 
         let mut picked = (None, None);
@@ -183,11 +186,14 @@ impl OcrCraftApp {
         };
         let (page_id, path) = (page.id, page.path_or_label());
         let engine = self.selected_engine.clone();
+        let language = self.ocr_language();
         self.check.reading_area = true;
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
-            let res = open_worker_engine()
-                .and_then(|mut e| e.read_area(&path, area, &engine).map_err(|e| e.to_string()));
+            let res = open_worker_engine().and_then(|mut e| {
+                e.read_area(&path, area, &engine, language.as_deref())
+                    .map_err(|e| e.to_string())
+            });
             let _ = tx.send(BgResult::Check(CheckMsg::Area(AreaRead {
                 page_id,
                 path,
@@ -268,12 +274,13 @@ impl OcrCraftApp {
 
     pub(crate) fn spawn_searchable_pdf(&mut self, pages: Vec<SourcePage>, output: String) {
         let engine = self.selected_engine.clone();
+        let language = self.ocr_language();
         let count = pages.len();
         self.busy_label = Some(format!("Building {count}-page searchable PDF..."));
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
             let res = open_worker_engine().and_then(|mut eng| {
-                eng.searchable_pdf(&pages, &output, &engine)
+                eng.searchable_pdf(&pages, &output, &engine, language.as_deref())
                     .map(CommandResult::SearchablePdf)
                     .map_err(|e| e.to_string())
             });

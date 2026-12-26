@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::scan_ui::ENGINES;
 use crate::theme::NavLayout;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -11,6 +12,8 @@ pub struct AppPrefs {
     pub nav_layout: NavLayout,
     pub locale: String,
     pub default_engine: String,
+    /// Tag of the language for the Windows reader; empty for the languages of the user.
+    pub ocr_language: String,
     pub default_scan_source: String,
     pub duplex: bool,
     pub auto_split_book_spread: bool,
@@ -32,6 +35,7 @@ impl Default for AppPrefs {
             nav_layout: NavLayout::Sidebar,
             locale: "en".to_string(),
             default_engine: "auto".to_string(),
+            ocr_language: String::new(),
             default_scan_source: "default".to_string(),
             duplex: false,
             auto_split_book_spread: true,
@@ -63,7 +67,12 @@ pub fn load_prefs(path: Option<&Path>) -> AppPrefs {
     let Ok(raw) = std::fs::read_to_string(p) else {
         return AppPrefs::default();
     };
-    serde_json::from_str::<AppPrefs>(&raw).unwrap_or_default()
+    let mut prefs = serde_json::from_str::<AppPrefs>(&raw).unwrap_or_default();
+    if !ENGINES.contains(&prefs.default_engine.as_str()) {
+        // Earlier versions offered a test engine that only makes up text.
+        prefs.default_engine = "auto".to_string();
+    }
+    prefs
 }
 
 pub fn save_prefs(path: Option<&Path>, prefs: &AppPrefs) {
@@ -81,6 +90,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_saved_test_engine_is_not_used_any_more() {
+        let dir = std::env::temp_dir().join(format!("ocrcraft_prefs_demo_{}", std::process::id()));
+        let p = dir.join("prefs.json");
+        let saved = AppPrefs {
+            default_engine: "demo".to_string(),
+            ..AppPrefs::default()
+        };
+        save_prefs(Some(&p), &saved);
+        assert_eq!(load_prefs(Some(&p)).default_engine, "auto");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
     fn app_prefs_roundtrip_all_fields() {
         let dir = std::env::temp_dir().join(format!("ocrcraft_prefs_rt_{}", std::process::id()));
         let p = dir.join("prefs.json");
@@ -91,6 +112,7 @@ mod tests {
             nav_layout: NavLayout::Topbar,
             locale: "de".to_string(),
             default_engine: "winrt".to_string(),
+            ocr_language: "ja".to_string(),
             default_scan_source: "feeder".to_string(),
             duplex: true,
             auto_split_book_spread: true,
@@ -109,6 +131,7 @@ mod tests {
         assert!(!loaded.show_welcome_on_startup);
         assert_eq!(loaded.nav_layout, NavLayout::Topbar);
         assert_eq!(loaded.locale, "de");
+        assert_eq!(loaded.ocr_language, "ja");
         assert!(!loaded.auto_ocr_after_scan);
         assert_eq!(loaded.ollama_model, "llama3.2-vision");
         assert!(loaded.chat_dock_open);

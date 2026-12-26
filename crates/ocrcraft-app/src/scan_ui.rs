@@ -12,14 +12,8 @@ use crate::scan_desk::{PageCard, PhotoKind, ScanDesk};
 use crate::theme::{skin_card, SkinPalette};
 use crate::{open_worker_engine, BgResult, OcrCraftApp};
 
-const ENGINES: [&str; 6] = [
-    "auto",
-    "winrt",
-    "ollama-vlm",
-    "mistral-ocr",
-    "deepseek-api",
-    "demo",
-];
+pub(crate) const ENGINES: [&str; 5] =
+    ["auto", "winrt", "ollama-vlm", "mistral-ocr", "deepseek-api"];
 
 impl OcrCraftApp {
     pub(crate) fn draw_scan_desk(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
@@ -118,6 +112,7 @@ impl OcrCraftApp {
                             ui.selectable_value(&mut self.selected_engine, eng.to_string(), eng);
                         }
                     });
+                self.draw_language_choice(ui, "scan_language");
             }
         });
         if self.desk == ScanDesk::Doc {
@@ -143,6 +138,42 @@ impl OcrCraftApp {
             ui.add_space(4.0);
             self.draw_folder_repair(ui);
         }
+    }
+
+    /// Language of the text for the Windows reader. Only installed languages can be chosen.
+    pub(crate) fn draw_language_choice(&mut self, ui: &mut egui::Ui, id: &str) {
+        ui.label(self.catalog.tr("ui.scan.language"));
+        let any = self.catalog.tr("ui.scan.language_any");
+        let current = &self.prefs.ocr_language;
+        let name = |tag: &str| {
+            let known = self.ocr_languages.iter().find(|l| l.tag == tag);
+            known.map_or(tag, |l| l.name.as_str()).to_string()
+        };
+        let shown = if current.is_empty() {
+            any.to_string()
+        } else {
+            name(current)
+        };
+        let mut picked = current.clone();
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut picked, String::new(), any);
+                for language in &self.ocr_languages {
+                    ui.selectable_value(&mut picked, language.tag.clone(), &language.name);
+                }
+            })
+            .response
+            .on_hover_text(self.catalog.tr("ui.scan.language_hint"));
+        if picked != self.prefs.ocr_language {
+            self.prefs.ocr_language = picked;
+            self.persist_prefs();
+        }
+    }
+
+    /// The chosen language, or none for the languages of the Windows user.
+    pub(crate) fn ocr_language(&self) -> Option<String> {
+        Some(self.prefs.ocr_language.clone()).filter(|l| !l.is_empty())
     }
 
     fn draw_doc_actions(&mut self, ui: &mut egui::Ui) {
@@ -380,6 +411,7 @@ impl OcrCraftApp {
         };
         let inbox = folder.to_string_lossy().into_owned();
         let engine = self.selected_engine.clone();
+        let language = self.ocr_language();
         self.busy_label = Some("Running Hot Folder batch...".to_string());
         let tx = self.bg_tx.clone();
         std::thread::spawn(move || {
@@ -388,6 +420,7 @@ impl OcrCraftApp {
                     inbox_dir: inbox,
                     output_dir: None,
                     engine,
+                    language,
                     create_searchable_pdf: true,
                     organize: true,
                     move_processed: true,
