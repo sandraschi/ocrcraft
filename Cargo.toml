@@ -37,16 +37,16 @@ eframe = { version = "0.37", default-features = false, features = ["default_font
 egui = "0.37"
 rfd = "0.15"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tiff", "webp"] }
-hayro = "0.7.1"
-lopdf = "0.34"
+hayro = "0.10"
+lopdf = "0.42"
 craft-docx = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
 craft-rtf = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee", features = ["doc"] }
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
 craft-mcp-server = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
 craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 ureq = { version = "2.12", features = ["json"] }
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 windows = { version = "0.58", features = [
     "Foundation",
     "Foundation_Collections",

@@ -911,26 +911,22 @@ pub fn render_pdf_pages(
     let scale = (dpi / 72.0).clamp(0.5, 6.0);
     let cache = hayro::RenderCache::new();
     let interp = hayro::hayro_interpret::InterpreterSettings::default();
-    let settings = hayro::RenderSettings {
+    let settings = hayro::RenderSettings::default();
+    let size = hayro::PixmapSettings {
         x_scale: scale,
         y_scale: scale,
         bg_color: hayro::vello_cpu::color::palette::css::WHITE,
-        ..Default::default()
     };
 
     for (idx, page) in pages.iter().enumerate() {
         if only.is_some_and(|index| index != idx) {
             continue;
         }
-        let pixmap = hayro::render(page, &cache, &interp, &settings);
+        let pixmap = hayro::render(page, &cache, &interp, &settings, &size);
         let w = u32::from(pixmap.width());
         let h = u32::from(pixmap.height());
-        let rgba_bytes: Vec<u8> = pixmap
-            .take_unpremultiplied()
-            .into_iter()
-            .flat_map(|p| [p.r, p.g, p.b, p.a])
-            .collect();
-        let img = image::RgbaImage::from_raw(w, h, rgba_bytes)
+        // On a white background nothing is transparent.
+        let img = image::RgbaImage::from_raw(w, h, pixmap.data_as_u8_slice().to_vec())
             .ok_or_else(|| CoreError::Processing("hayro pixmap dimension mismatch".to_string()))?;
         if !each(idx, pages.len(), img)? {
             break;

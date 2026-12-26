@@ -51,6 +51,36 @@ fn a_script_can_tell_success_from_failure() {
     );
 }
 
+/// RUSTSEC-2026-0187: such a file ended the whole program.
+#[test]
+fn a_pdf_nested_too_deeply_is_an_error() {
+    let profile = Profile::new("nested");
+    let file = profile.0.join("nested.pdf");
+    let deep = 100_000;
+    let mut pdf = "%PDF-1.5\n1 0 obj\n<</Type/Catalog/Pages 2 0 R/X ".to_string();
+    pdf += &"[".repeat(deep);
+    pdf += &"]".repeat(deep);
+    pdf += ">>\nendobj\n";
+    let pages = pdf.len();
+    pdf += "2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n";
+    let xref = pdf.len();
+    pdf += &format!(
+        "xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n{pages:010} 00000 n \n\
+         trailer\n<</Size 3/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    std::fs::write(&file, pdf).unwrap();
+    for id in ["pdf.inspect", "ocr.process"] {
+        let params = serde_json::json!({ "path": file }).to_string();
+        let out = profile.start(&["run", id, "--params", &params], "");
+        assert!(
+            matches!(out.status.code(), Some(0 | 1)),
+            "{id}: {:?}",
+            out.status
+        );
+        assert!(!out.stdout.is_empty(), "{id} was cut off");
+    }
+}
+
 #[test]
 fn only_real_readers_are_offered() {
     let profile = Profile::new("engines");
