@@ -1538,7 +1538,11 @@ impl eframe::App for OcrCraftApp {
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(10)))
+            .frame(
+                egui::Frame::NONE
+                    .fill(palette.canvas)
+                    .inner_margin(egui::Margin::same(10)),
+            )
             .show(ui, |ui| {
                 let t = if self.skin.animate_backdrop {
                     ctx.input(|i| i.time) as f32
@@ -2214,7 +2218,8 @@ mod tests {
         app.photo.steps.negative = Some(photo_repair::Negative::Colour);
         app.start_folder_repair(dir.clone());
         assert!(app.photo.folder_progress.is_some());
-        for _ in 0..200 {
+        // Up to a minute: a busy PC or a CI runner can be slow.
+        for _ in 0..1200 {
             app.poll_background(&ctx);
             if app.photo.folder_progress.is_none() {
                 break;

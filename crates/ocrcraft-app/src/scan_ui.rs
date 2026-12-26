@@ -9,7 +9,7 @@ use ocrcraft_core::{Command, CommandResult};
 use crate::photo_repair::{despeckle, invert, reduce_grain, restore_fading};
 use crate::photo_ui::{draw_compare, photo_room};
 use crate::scan_desk::{PageCard, PhotoKind, ScanDesk};
-use crate::theme::{skin_card, SkinPalette};
+use crate::theme::{skin_card, warn_color, SkinPalette};
 use crate::{open_worker_engine, BgResult, OcrCraftApp};
 
 pub(crate) const ENGINES: [&str; 5] =
@@ -116,7 +116,7 @@ impl OcrCraftApp {
                     "auto" | "winrt" => self.draw_language_choice(ui, "scan_language"),
                     "mistral-ocr" | "deepseek-api" => {
                         let note = self.catalog.tr("ui.scan.sends_pages");
-                        ui.colored_label(ui.visuals().warn_fg_color, note);
+                        ui.colored_label(warn_color(palette), note);
                     }
                     _ => {}
                 }

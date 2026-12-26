@@ -37,6 +37,15 @@ pub fn error_color(palette: &SkinPalette) -> Color32 {
     }
 }
 
+/// Notes that need attention; readable on a card in every skin.
+pub fn warn_color(palette: &SkinPalette) -> Color32 {
+    if palette.is_light {
+        Color32::from_rgb(146, 78, 0)
+    } else {
+        Color32::from_rgb(255, 184, 77)
+    }
+}
+
 pub fn pill_badge(ui: &mut egui::Ui, palette: &SkinPalette, text: &str, color: Color32) {
     egui::Frame::new()
         .fill(palette.card_fill)
@@ -63,4 +72,31 @@ pub fn accent_button(ui: &mut egui::Ui, palette: &SkinPalette, label: &str) -> e
         .stroke(Stroke::new(1.0, palette.accent_a))
         .corner_radius(CornerRadius::same(6));
     ui.add(btn)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(c: Color32) -> f32 {
+        let c = egui::Rgba::from(c);
+        0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b()
+    }
+
+    #[test]
+    fn warnings_are_readable_in_every_skin() {
+        for skin in SkinId::ALL {
+            let palette = SkinState {
+                skin,
+                ..Default::default()
+            }
+            .palette();
+            let (a, b) = (
+                luminance(warn_color(&palette)),
+                luminance(palette.card_fill),
+            );
+            let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(contrast >= 4.5, "{}: {contrast}", skin.label());
+        }
+    }
 }

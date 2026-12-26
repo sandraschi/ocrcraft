@@ -11,7 +11,7 @@ use ocrcraft_core::CommandResult;
 
 use crate::i18n::Catalog;
 use crate::scan_desk::PageCard;
-use crate::theme::{skin_card, SkinPalette};
+use crate::theme::{skin_card, warn_color, SkinPalette};
 use crate::{open_worker_engine, table_layout, BgResult, OcrCraftApp};
 
 /// Longest side of the picture used for checking; the page cards only hold a small one.
@@ -147,8 +147,12 @@ impl OcrCraftApp {
                 }
             });
         });
-        for note in &page.notes {
-            ui.colored_label(ui.visuals().warn_fg_color, note);
+        if !page.notes.is_empty() {
+            skin_card(ui, palette, |ui| {
+                for note in &page.notes {
+                    ui.colored_label(warn_color(palette), note);
+                }
+            });
         }
         ui.add_space(8.0);
 
