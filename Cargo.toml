@@ -44,6 +44,8 @@ craft-rtf = { git = "https://github.com/storytold/craft-libs", version = "0.1.0"
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
 craft-mcp-server = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
 craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "3d597d241e1480be136940bfa5b5ec39f19d73ee" }
+# Safe printing calls. The same version that craft-libs uses in craft-print.
+craft-winprint-gdi = { git = "https://github.com/storytold/winprint.rs", rev = "bedb1ab87a049abb64f3dd1c2f904138f97d2183" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 ureq = { version = "2.12", features = ["json"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

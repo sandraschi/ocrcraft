@@ -27,6 +27,7 @@ ureq.workspace = true
 zip.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
+craft-winprint-gdi.workspace = true
 winapi-util = "0.1"
 windows.workspace = true
 

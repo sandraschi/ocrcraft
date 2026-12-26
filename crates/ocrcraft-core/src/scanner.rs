@@ -182,20 +182,6 @@ pub(crate) fn hide_console(cmd: &mut std::process::Command) -> &mut std::process
     cmd
 }
 
-#[cfg(target_os = "windows")]
-fn build_windows_print_command(path: &str, dry_run: bool) -> std::process::Command {
-    let script = if dry_run {
-        "$p = $env:OCRCRAFT_PRINT_PATH; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 2 }; [Console]::Out.Write($p)"
-    } else {
-        "$p = $env:OCRCRAFT_PRINT_PATH; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 2 }; Start-Process -FilePath $p -Verb Print"
-    };
-    let mut cmd = std::process::Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("OCRCRAFT_PRINT_PATH", path);
-    hide_console(&mut cmd);
-    cmd
-}
-
 pub fn print_image_file(path: &str) -> Result<(), CoreError> {
     let trimmed = path.trim();
     let p = Path::new(trimmed);
@@ -206,16 +192,7 @@ pub fn print_image_file(path: &str) -> Result<(), CoreError> {
     }
     #[cfg(target_os = "windows")]
     {
-        let status = build_windows_print_command(trimmed, false)
-            .status()
-            .map_err(|e| CoreError::Processing(format!("failed launching print verb: {e}")))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(CoreError::Processing(format!(
-                "system print exited with status {status}"
-            )))
-        }
+        crate::printing::print_picture(p)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -710,38 +687,6 @@ mod tests {
         assert_eq!(
             merged,
             vec!["p1.png", "p2.png", "p3.png", "p4.png", "p5.png", "p6.png"]
-        );
-        Ok(())
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn print_command_preserves_special_chars_without_shell_injection() -> Result<(), CoreError> {
-        let dir = std::env::temp_dir().join(format!(
-            "ocrcraft print test {} $var 'quoted'",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(format!("mkdir: {e}")))?;
-        let nasty = dir.join("scan ;Write-Output INJECTED;$env:USERNAME'file'.png");
-        std::fs::write(&nasty, b"stub")
-            .map_err(|e| CoreError::Processing(format!("write nasty: {e}")))?;
-
-        let nasty_str = nasty.to_string_lossy().into_owned();
-        let out = build_windows_print_command(&nasty_str, true)
-            .output()
-            .map_err(|e| CoreError::Processing(format!("run dry print: {e}")))?;
-        let _ = std::fs::remove_dir_all(&dir);
-
-        assert!(out.status.success(), "dry-run print script should succeed");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(
-            stdout, nasty_str,
-            "path with spaces, ';', '$', and single quotes must arrive verbatim without shell expansion"
-        );
-        assert!(
-            !stdout.contains("INJECTED\r") && !stdout.contains("INJECTED\n"),
-            "injected command must never execute"
         );
         Ok(())
     }

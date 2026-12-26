@@ -1143,6 +1143,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-winprint-gdi"
+version = "0.1.0"
+source = "git+https://github.com/storytold/winprint.rs?rev=bedb1ab87a049abb64f3dd1c2f904138f97d2183#bedb1ab87a049abb64f3dd1c2f904138f97d2183"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "craft-wordmodel"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=3d597d241e1480be136940bfa5b5ec39f19d73ee#3d597d241e1480be136940bfa5b5ec39f19d73ee"
@@ -3276,6 +3284,7 @@ dependencies = [
  "chrono",
  "craft-docx",
  "craft-rtf",
+ "craft-winprint-gdi",
  "craft-wordmodel",
  "hayro",
  "image",

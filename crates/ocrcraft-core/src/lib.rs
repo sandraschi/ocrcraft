@@ -26,6 +26,8 @@ mod paths;
 pub mod pdf;
 pub mod pdf_edit;
 pub mod photo;
+#[cfg(target_os = "windows")]
+mod printing;
 pub mod roots;
 pub mod scanner;
 pub mod table_order;
