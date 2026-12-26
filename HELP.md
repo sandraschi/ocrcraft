@@ -4,7 +4,11 @@
 
 ## 1. Getting Started
 
-- **Desktop App:** Run `.\start.ps1` (or `cargo run -p ocrcraft-app`) to launch the native GPU studio.
+- **Desktop App:** Open **OCRCraft** from the Start menu, or `ocrcraft.exe` from the portable zip. If you built it from source, run `.\start.ps1` (or `cargo run -p ocrcraft-app`).
+- **First page:** Choose **Doc Scan**, put a page on the scanner and click **Scan Page**, or drop a picture or PDF onto the window. Scans are read at once; for files, click **Run OCR**. Then choose **Export**.
+
+![Doc Scan: page list on the left, scan with word boxes in the middle, text on the right](./docs/images/doc-scan.png)
+
 - **CLI & MCP Server:** `ocrcraft-mcp` offers all 40 commands to scripts and agents; see [Agents](#agents).
 
 ## 2. Document & Book Scanning
@@ -20,6 +24,8 @@
 - **Notes above the text** say what was noticed, for example that no text was found or that the result looks like noise.
 
 ### Invoices and price lists
+
+![An invoice with its rows lined up in the text](./docs/images/invoice.png)
 
 - With the `winrt` engine, rows that contain numbers are read from left to right, with a tab between the cells. The Excel export puts each cell into its own column. Numbers are exported as text, so change them to numbers in Excel before you add them up.
 - An address printed beside the invoice number and date is read together with them, line by line. Drag over the address to read it alone.
@@ -43,6 +49,8 @@
 
 ## 3. Photo & Slide Scanning + PhotoCraft Handoff
 
+![A faded slide with the divider between before and after](./docs/images/photo-scan.png)
+
 - **Photo Scan, Prints:** Scans the glass at 600 DPI. **Split Photos** crops each print into its own lossless PNG.
 - **Photo Scan, Slides & Negatives:** Has no scan button yet, because OCRCraft cannot control a film scanner. Support for the Plustek OpticFilm is [planned](./docs/OPTICFILM_PLAN.md). For now, scan with the program that came with your scanner and open the files here.
 - **More about slides:** [Scanning slides and negatives](./docs/help/slide-scanning.md), [Choosing a slide scanner](./docs/help/slide-scanners.md) and [Plustek OpticFilm](./docs/help/opticfilm.md). Short versions are in the app's Help Center.
@@ -62,6 +70,8 @@
 - **Send to WikiCraft:** Generates YAML frontmatter + `[[ocr/<tag>]]` wiki-links and writes to the WikiCraft export inbox (or pushes directly via `wikicraft-mcp` when on `PATH`).
 
 ### PDF Studio
+
+![PDF Studio with the page list and a page](./docs/images/pdf-studio.png)
 
 - Open a PDF with **Open PDF...**, `Ctrl + O` or by dropping it on the page.
 - Drag pages in the list or use **Move Up** and **Move Down** to change their order. **Turn Left**, **Turn Right** and **Remove Page** act on the page you see; **Keep Page** brings a removed page back.
@@ -98,6 +108,33 @@ ocrcraft-mcp mcp --automation-read-root D:\Scans --automation-write-root D:\Scan
 - A folder that another program swaps for a link in the moment between the check and the opening is not caught.
 
 For scripts, `ocrcraft-mcp run <command> --params <json>` has no folder limits. It ends with 0 if the command worked, 1 if it failed and 2 if the parameters are no valid JSON. A hot folder counts as worked even if single files failed: look at `failed_count` and `review_count`.
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| Windows warns about an unknown publisher | The programs are not signed. Compare the file with `SHA256SUMS.txt` on the release page, then choose **More info** and **Run anyway**. |
+| No scanner is found | Check that the scanner appears in the Windows Settings under **Bluetooth & devices**, **Printers & scanners**. A network scanner that speaks AirScan (eSCL) can be entered by its address in OCRCraft's Settings. Film scanners are not supported yet. |
+| **Scan Page** fails or never starts | Close other scanning programs and try again. Only one program can use the scanner at a time. |
+| No text was found, or it is nonsense | Choose the language of the page beside the engine. Scan at 300 DPI or more. Handwriting is not read reliably. |
+| The language is not in the list | Add it in the Windows Settings; see **Language** [above](#2-document--book-scanning). |
+| There are no boxes on the scan | Only `auto` and `winrt` give word places. Run OCR again after turning or cleaning a page. |
+| A photocopy does not come out | It goes to the default printer of Windows. Check which one that is, and open its print queue. The page is printed in its real size; larger pages are made to fit. |
+| A scan in the watched folder is not read | The app must be open. Subfolders and files that were there before you switched it on are left alone. Point at **Not read** to see the names. |
+| The PDF can no longer be searched | You blacked something out. Every page is saved as a picture then; run OCR on the new file. |
+
+Still stuck? The **Activity Log** in the app names the last errors. Please [open an issue](https://github.com/sandraschi/ocrcraft/issues) and copy the line into it, without private text.
+
+## Where your files are
+
+| What | Where |
+|---|---|
+| Scans | `%LOCALAPPDATA%\ocrcraft\scans` |
+| Upright copies of turned pages | `%LOCALAPPDATA%\ocrcraft\pages` |
+| Corpus Depot (all texts you saved) | `%LOCALAPPDATA%\ocrcraft\corpus.db` |
+| Settings | `%LOCALAPPDATA%\ocrcraft\prefs.json` and `skin.json` |
+
+Uninstalling leaves this folder alone. Copy it to keep a backup.
 
 ## 7. Planned Extensions
 
