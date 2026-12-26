@@ -1,5 +1,25 @@
 # Build Log - OCRCraft
 
+## v0.7.0 - 2026-12-26 (built locally, not published)
+
+- **Built by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from commit `6fd5b48` with a clean tree.
+- **NSIS gate**: the audit of v0.6.0 still holds. No ports, sidecar or web frontend were added; the
+  installer script is unchanged.
+- **Gates**: fmt, clippy, 176 tests (43 app, 98 + 20 core, 10 + 5 mcp), cargo deny and craft-gates green.
+- **New in the build**: app icon, portable zip with the window as `ocrcraft.exe`, bundle for Claude Desktop.
+- **Artifacts** (bytes): `ocrcraft-app.exe` 38785024, `ocrcraft-mcp.exe` 23254528,
+  `ocrcraft-0.7.0-setup.exe` 18298885, `ocrcraft-0.7.0-windows-x64-portable.zip` 25768766,
+  `ocrcraft-v0.7.0.mcpb` 9979474, `SHA256SUMS.txt`.
+- **Found while building**: `LICENSE-APACHE` held only the short notice. The full text is in now, and in the zip.
+- **Failed once**: `folder_repair_reports_back_to_the_page` ran out of its 10 seconds while other builds
+  were running. It may now wait up to a minute; what it checks is unchanged.
+- **Tried**: both programs from the unpacked zip, in another folder and with an empty profile: welcome
+  screen, a three-page fax with a turned page in dark and light mode, MCP with allowed and refused
+  folders, a searchable PDF written and read back, exit codes 0, 1 and 2.
+- **Known limits**: not signed. The installer and the bundle for Claude Desktop hold no licence files;
+  the shared installer script has no place for them.
+- **Not verified**: the 0.7.0 installer itself, the bundle inside Claude Desktop, a PC without
+  development tools, the CI workflow on GitHub.
 ## v0.6.0 - 2026-12-25 (installer built locally, not published)
 
 - **Built by**: claude (Claude Opus 5.6, Claude Code session on Goliath), first installer of this repo.
