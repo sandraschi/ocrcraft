@@ -452,6 +452,9 @@ impl CorpusUiState {
                             .response
                             .interact(egui::Sense::click());
 
+                        resp.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::Button, true, is_sel, &doc.title)
+                        });
                         if resp.clicked() {
                             self.selected_id = Some(doc.id.clone());
                             self.confirm_delete_id = None;

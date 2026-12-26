@@ -74,6 +74,13 @@ pub fn accent_button(ui: &mut egui::Ui, palette: &SkinPalette, label: &str) -> e
     ui.add(btn)
 }
 
+/// The name a screen reader says for a list that shows only its value.
+pub fn name_control(response: &egui::Response, name: &str) {
+    response
+        .ctx
+        .accesskit_node_builder(response.id, |node| node.set_label(name));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,7 +9,7 @@ use ocrcraft_core::{Command, CommandResult};
 use crate::photo_repair::{despeckle, invert, reduce_grain, restore_fading};
 use crate::photo_ui::{draw_compare, photo_room};
 use crate::scan_desk::{PageCard, PhotoKind, ScanDesk};
-use crate::theme::{skin_card, warn_color, SkinPalette};
+use crate::theme::{name_control, skin_card, warn_color, SkinPalette};
 use crate::{open_worker_engine, BgResult, OcrCraftApp};
 
 pub(crate) const ENGINES: [&str; 5] =
@@ -105,13 +105,17 @@ impl OcrCraftApp {
                 }
             }
             if self.desk.reads_text() {
-                egui::ComboBox::from_id_salt("engine_select")
+                let list = egui::ComboBox::from_id_salt("engine_select")
                     .selected_text(&self.selected_engine)
                     .show_ui(ui, |ui| {
                         for eng in ENGINES {
                             ui.selectable_value(&mut self.selected_engine, eng.to_string(), eng);
                         }
                     });
+                name_control(
+                    &list.response,
+                    self.catalog.tr("ui.settings.default_engine"),
+                );
                 match self.selected_engine.as_str() {
                     "auto" | "winrt" => self.draw_language_choice(ui, "scan_language"),
                     "mistral-ocr" | "deepseek-api" => {

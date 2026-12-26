@@ -418,6 +418,10 @@ impl OcrCraftApp {
         let cell = egui::vec2(ui.available_width(), size.y + 28.0);
         let (rect, response) = ui.allocate_exact_size(cell, egui::Sense::click_and_drag());
         let active = pos == self.pdf.active;
+        response.widget_info(|| {
+            let name = format!("p.{}", pos + 1);
+            egui::WidgetInfo::selected(egui::Role::Button, true, active, name)
+        });
         if active || response.hovered() {
             let stroke = egui::Stroke::new(if active { 2.0 } else { 1.0 }, palette.accent_a);
             ui.painter()

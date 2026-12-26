@@ -46,8 +46,8 @@ use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
 use crate::scan_desk::{PageCard, PagePile, PhotoKind, ScanDesk};
 use crate::theme::{
-    error_color, paint_backdrop, skin_card, skin_settings_card, status_led, theme_toggle_button,
-    BackdropStyle, NavLayout, SkinId, SkinState,
+    error_color, name_control, paint_backdrop, skin_card, skin_settings_card, status_led,
+    theme_toggle_button, BackdropStyle, NavLayout, SkinId, SkinState,
 };
 use crate::welcome::{draw_ocrcraft_emblem, draw_welcome_screen, WelcomeAction, WelcomeReadiness};
 
@@ -1033,7 +1033,7 @@ impl OcrCraftApp {
                             self.persist_prefs();
                         }
                         let mut cur_loc = self.locale;
-                        egui::ComboBox::from_id_salt("topbar_locale")
+                        let list = egui::ComboBox::from_id_salt("topbar_locale")
                             .width(56.0)
                             .selected_text(cur_loc.short_code())
                             .show_ui(ui, |ui| {
@@ -1046,6 +1046,7 @@ impl OcrCraftApp {
                                     }
                                 }
                             });
+                        name_control(&list.response, self.catalog.tr("ui.settings.language"));
                         if theme_toggle_button(ui, palette.is_light) {
                             self.skin.toggle_daylight();
                         }
@@ -1156,6 +1157,9 @@ impl OcrCraftApp {
                                 })
                                 .response
                                 .interact(egui::Sense::click());
+                            resp.widget_info(|| {
+                                egui::WidgetInfo::selected(egui::Role::Button, true, active, &label)
+                            });
                             if resp.clicked() {
                                 self.show_view(view);
                             }
@@ -1331,16 +1335,22 @@ impl OcrCraftApp {
                             let page = &mut pile.pages[idx];
                             let resp = ui.group(|ui| {
                                 ui.horizontal(|ui| {
-                                    ui.checkbox(&mut page.selected, "");
+                                    let name = format!("p.{} {}", idx + 1, page.label);
+                                    let tick = ui.checkbox(&mut page.selected, "");
+                                    tick.widget_info(|| {
+                                        egui::WidgetInfo::selected(
+                                            egui::Role::CheckBox,
+                                            true,
+                                            page.selected,
+                                            &name,
+                                        )
+                                    });
                                     if let Some(tex) = &page.texture {
                                         ui.add(
                                             egui::Image::new(tex).max_size(egui::vec2(42.0, 56.0)),
                                         );
                                     }
-                                    ui.selectable_label(
-                                        is_active,
-                                        format!("p.{} {}", idx + 1, page.label),
-                                    )
+                                    ui.selectable_label(is_active, name)
                                 })
                                 .inner
                             });
@@ -1856,13 +1866,14 @@ impl eframe::App for OcrCraftApp {
                         ui.horizontal(|ui| {
                             ui.label(&lang_lbl);
                             let mut picked = self.locale;
-                            egui::ComboBox::from_id_salt("settings_locale")
+                            let list = egui::ComboBox::from_id_salt("settings_locale")
                                 .selected_text(self.locale.display_name())
                                 .show_ui(ui, |ui| {
                                     for loc in Locale::ALL {
                                         ui.selectable_value(&mut picked, loc, loc.display_name());
                                     }
                                 });
+                            name_control(&list.response, &lang_lbl);
                             if picked != self.locale {
                                 self.set_locale(picked);
                             }
@@ -1870,7 +1881,7 @@ impl eframe::App for OcrCraftApp {
 
                         ui.horizontal(|ui| {
                             ui.label(&eng_lbl);
-                            egui::ComboBox::from_id_salt("settings_engine")
+                            let list = egui::ComboBox::from_id_salt("settings_engine")
                                 .selected_text(&self.prefs.default_engine)
                                 .show_ui(ui, |ui| {
                                     for eng in scan_ui::ENGINES {
@@ -1887,6 +1898,7 @@ impl eframe::App for OcrCraftApp {
                                         }
                                     }
                                 });
+                            name_control(&list.response, &eng_lbl);
                             self.draw_language_choice(ui, "settings_language");
                         });
 
@@ -1898,7 +1910,7 @@ impl eframe::App for OcrCraftApp {
                         }
                         ui.horizontal(|ui| {
                             ui.label(&src_lbl);
-                            egui::ComboBox::from_id_salt("settings_scan_source")
+                            let list = egui::ComboBox::from_id_salt("settings_scan_source")
                                 .selected_text(&self.prefs.default_scan_source)
                                 .show_ui(ui, |ui| {
                                     for src in ["default", "flatbed", "feeder", "auto"] {
@@ -1914,6 +1926,7 @@ impl eframe::App for OcrCraftApp {
                                         }
                                     }
                                 });
+                            name_control(&list.response, &src_lbl);
                         });
                         if ui.checkbox(&mut self.prefs.duplex, &duplex_lbl).changed() {
                             self.persist_prefs();
@@ -1941,11 +1954,13 @@ impl eframe::App for OcrCraftApp {
                         ui.strong(&llm_hdr);
                         ui.horizontal(|ui| {
                             ui.label(&host_lbl);
-                            ui.text_edit_singleline(&mut self.prefs.ollama_host);
+                            let field = ui.text_edit_singleline(&mut self.prefs.ollama_host);
+                            name_control(&field, &host_lbl);
                         });
                         ui.horizontal(|ui| {
                             ui.label(&model_lbl);
-                            ui.text_edit_singleline(&mut self.prefs.ollama_model);
+                            let field = ui.text_edit_singleline(&mut self.prefs.ollama_model);
+                            name_control(&field, &model_lbl);
                             if ui.button(&test_lbl).clicked() {
                                 self.spawn_test_ollama();
                             }
@@ -1965,7 +1980,8 @@ impl eframe::App for OcrCraftApp {
                         ui.separator();
                         ui.horizontal(|ui| {
                             ui.label(&escl_lbl);
-                            ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
+                            let field = ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
+                            name_control(&field, &escl_lbl);
                         });
 
                         ui.add_space(6.0);
