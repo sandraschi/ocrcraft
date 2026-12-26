@@ -4,6 +4,25 @@ All notable changes to `ocrcraft` are documented here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+- Fixed multi-page TIFFs, the usual format of faxes and many scanners, being read only up to the first page. All pages are read now: as text, for searchable PDFs, in hot and watched folders and in the window, where each page gets a card.
+- Fixed pages on their side or upside down giving nonsense that was filed as if it were text. Such pages are turned and read; the searchable PDF and the window show them upright. The scan itself is not changed.
+- Added a choice of language to the window and to every command that reads (`language`), and the command `ocr.languages`. A language Windows cannot read is named, with the place in Settings to add it.
+- Added warnings when no text or only noise was found. Hot folders and watched folders leave such files where they are and report them as `needs_review`.
+- Fixed very large scans, such as A4 at 1200 dpi, being refused. They are scaled for reading, and the word places still fit the original.
+- Fixed spaces after every character of Japanese and Chinese text.
+- PDF pages are read at 300 instead of 150 DPI.
+- Fixed amounts written before the currency (`12,50 EUR`) not being found.
+- Fixed documents without a date being filed under today's year. They go into `undated`, and dates that do not exist are ignored.
+- Fixed file names such as `scan..1.png` being refused. Only `..` as a folder is refused.
+- **Changed:** `ocrcraft-mcp mcp` needs `--automation-read-root` and `--automation-write-root`, and an agent can use files only in these folders.
+- **Changed:** `ocrcraft-mcp run` ends with 1 if the command failed and with 2 if the parameters are no valid JSON. It always ended with 0.
+- MCP lists the tools with `_` instead of a dot; both spellings work.
+- The `demo` engine is no longer offered or counted. A saved setting with it becomes `auto`.
+- The scan page shows a note while an engine is selected that sends pages to a web service.
+- Fixed a specially made PDF ending the program (RUSTSEC-2026-0187), and updated the libraries for PDF, zip and SQLite.
+- Added an app icon, a portable zip, a bundle for Claude Desktop, `PRIVACY.md`, `SECURITY.md`, `NOTICE`, `ATTRIBUTION.md`, `deny.toml` and a CI workflow.
 ## [0.6.0] - 2026-12-25
 
 - Added a Windows installer (`just release-dry`). It needs no administrator rights, and uninstalling keeps scans, depot and settings.

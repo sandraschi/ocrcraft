@@ -1,0 +1,13 @@
+OCRCraft
+Copyright (c) 2026 the OCRCraft contributors (sandraschi).
+Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+
+OCRCraft is an independent community project. It is not made by, affiliated with or endorsed by
+Storytold / ArtCraft, Microsoft, or the makers of the scanners, services and programs named in its
+documentation. Their names are used only to say what OCRCraft works with.
+
+It uses crates from storytold/craft-libs (MIT OR Apache-2.0) and other open source libraries; see
+Cargo.lock. deny.toml lists the licences that are allowed. Text recognition is part of Windows and
+is not shipped with OCRCraft.
+
+The origin of every picture in this repository is recorded in ATTRIBUTION.md.

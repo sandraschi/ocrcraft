@@ -1,13 +1,14 @@
 # OCRCraft Command Catalog
 
-**Last reviewed:** 2026-12-24
+**Last reviewed:** 2026-12-26
 
-Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` and MCP stdio `tools/call`) and `ocrcraft-app` (in-process).
+Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` and MCP stdio `tools/call`) and `ocrcraft-app` (in-process). MCP lists the names with `_` instead of the dot.
 
 | Command ID | Description |
 |---|---|
 | `system.status` | Return app version, available OCR engines, and corpus stats |
 | `engine.list` | List registered OCR engines and their availability |
+| `ocr.languages` | List the languages that the Windows reader can read on this PC |
 | `ocr.process` | Run OCR on a document path using the selected engine |
 | `diff.compare` | Compare two texts and return similarity, summary, hunks, and unified diff |
 | `corpus.register` | Register an OCR document in the local Corpus Depot |
