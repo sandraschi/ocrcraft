@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Windows only, like the app: it reads with the text recognition of Windows.
+jobs:
+  gate:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The tests read real pages, so English text recognition must be there.
+      - name: English text recognition
+        shell: powershell
+        run: |
+          $wanted = Get-WindowsCapability -Online -Name 'Language.OCR~~~en-US~*'
+          if ($wanted.State -ne 'Installed') { $wanted | Add-WindowsCapability -Online }
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Advisories, licences and sources
+        run: cargo deny check
