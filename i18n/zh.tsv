@@ -307,3 +307,6 @@
 @id	ui.watch.failed	未能读取
 @id	ui.watch.retry	重试
 @id	ui.watch.problem	目前无法监视该文件夹
+@id	ui.scan.language	语言
+@id	ui.scan.language_any	Windows 的语言
+@id	ui.scan.language_hint	本机读取时文字所用的语言。这里没有的语言，可在 Windows 设置的“时间和语言”、“语言和区域”中添加后选择。

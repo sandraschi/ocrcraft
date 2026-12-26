@@ -307,3 +307,6 @@
 @id	ui.watch.failed	Not read
 @id	ui.watch.retry	Try Again
 @id	ui.watch.problem	The folder cannot be watched right now
+@id	ui.scan.language	Language
+@id	ui.scan.language_any	Languages of Windows
+@id	ui.scan.language_hint	Language of the text, for reading on this PC. A language is missing here until it is added in the Windows settings under Time and language, Language and region.

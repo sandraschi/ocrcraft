@@ -307,3 +307,6 @@
 @id	ui.watch.failed	[!! Noot reeaad !!]
 @id	ui.watch.retry	[!! Try AAgaaiin !!]
 @id	ui.watch.problem	[!! Thee fooldeer caannoot bee waatcheed riight noow !!]
+@id	ui.scan.language	[!! Laanguuaagee !!]
+@id	ui.scan.language_any	[!! Laanguuaagees oof Wiindoows !!]
+@id	ui.scan.language_hint	[!! Laanguuaagee oof thee teext, foor reeaadiing oon thiis PC. AA laanguuaagee iis miissiing heeree uuntiil iit iis aaddeed iin thee Wiindoows seettiings uundeer Tiimee aand laanguuaagee, Laanguuaagee aand reegiioon. !!]

@@ -307,3 +307,6 @@
 @id	ui.watch.failed	読み取れなかったもの
 @id	ui.watch.retry	再試行
 @id	ui.watch.problem	現在フォルダーを監視できません
+@id	ui.scan.language	言語
+@id	ui.scan.language_any	Windows の言語
+@id	ui.scan.language_hint	このコンピューターで読み取る文章の言語です。ここにない言語は、Windows の設定の「時刻と言語」、「言語と地域」で追加すると選べます。

@@ -307,3 +307,6 @@
 @id	ui.watch.failed	Non lus
 @id	ui.watch.retry	Réessayer
 @id	ui.watch.problem	Le dossier ne peut pas être surveillé pour le moment
+@id	ui.scan.language	Langue
+@id	ui.scan.language_any	Langues de Windows
+@id	ui.scan.language_hint	Langue du texte, pour la lecture sur cet ordinateur. Une langue manque ici tant qu'elle n'est pas ajoutée dans les paramètres Windows, sous Heure et langue, Langue et région.

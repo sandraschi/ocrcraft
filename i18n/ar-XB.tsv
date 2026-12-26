@@ -307,3 +307,6 @@
 @id	ui.watch.failed	[RTL Not read]
 @id	ui.watch.retry	[RTL Try Again]
 @id	ui.watch.problem	[RTL The folder cannot be watched right now]
+@id	ui.scan.language	[RTL Language]
+@id	ui.scan.language_any	[RTL Languages of Windows]
+@id	ui.scan.language_hint	[RTL Language of the text, for reading on this PC. A language is missing here until it is added in the Windows settings under Time and language, Language and region.]

@@ -307,3 +307,6 @@
 @id	ui.watch.failed	No leídos
 @id	ui.watch.retry	Reintentar
 @id	ui.watch.problem	Ahora no se puede vigilar la carpeta
+@id	ui.scan.language	Idioma
+@id	ui.scan.language_any	Idiomas de Windows
+@id	ui.scan.language_hint	Idioma del texto, para la lectura en este ordenador. Un idioma falta aquí hasta que se añade en la configuración de Windows, en Hora e idioma, Idioma y región.

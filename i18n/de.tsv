@@ -307,3 +307,6 @@
 @id	ui.watch.failed	Nicht gelesen
 @id	ui.watch.retry	Nochmal versuchen
 @id	ui.watch.problem	Der Ordner kann gerade nicht ueberwacht werden
+@id	ui.scan.language	Sprache
+@id	ui.scan.language_any	Sprachen von Windows
+@id	ui.scan.language_hint	Sprache des Textes, fuer das Lesen auf diesem PC. Eine Sprache fehlt hier, bis sie in den Windows-Einstellungen unter Zeit und Sprache, Sprache und Region hinzugefuegt wird.
