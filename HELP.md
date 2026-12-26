@@ -1,20 +1,23 @@
 # OCRCraft Help Center
 
-**Last reviewed:** 2026-12-24
+**Last reviewed:** 2026-12-26
 
 ## 1. Getting Started
 
 - **Desktop App:** Run `.\start.ps1` (or `cargo run -p ocrcraft-app`) to launch the native GPU studio.
-- **CLI & MCP Server:** Run `.\start.ps1 -Mcp` (or `ocrcraft-mcp mcp`) to expose all 39 commands over stdio MCP to Claude Desktop, Cursor, or Antigravity.
+- **CLI & MCP Server:** `ocrcraft-mcp` offers all 40 commands to scripts and agents; see [Agents](#agents).
 
 ## 2. Document & Book Scanning
 
 - **Welcome Screen:** Pick a starter card (*Quick OCR*, *Book Scan Studio*, or *Document Compare*) or close with `Escape`.
-- **Load Images or PDFs:** Drag and drop any PNG, JPEG, TIFF, BMP, WebP, or multi-page `.pdf` straight onto the window (or click **Open Files...** on any scan page). Multi-page PDFs are automatically rasterized at 150 DPI via `hayro` into individual draggable page cards.
+- **Load Images or PDFs:** Drag and drop any PNG, JPEG, TIFF, BMP, WebP, or multi-page `.pdf` straight onto the window (or click **Open Files...** on any scan page). Every page of a PDF or a multi-page TIFF becomes a page card of its own; PDF pages are drawn at 300 DPI.
 - **Doc Scan:** For letters, forms and receipts. Scans at 300 DPI from the source chosen in Settings (glass or feeder, optionally duplex). Has photocopy, OCR, the depot and the PDF, Word, RTF and Excel exports.
 - **Book Scan:** Lay the open book on the glass and click **Scan Double Page**. With auto-split on (the default) each scan becomes two pages, in right-to-left order if chosen. Use **Split Spread**, **Clean Shadow** and **Rotate 90** for single pages, then export an ebook or PDF. Auto-split never touches Doc Scan or Photo Scan.
 - **Pages:** Each scan page keeps its own page list. Drag cards to reorder them and tick the boxes to select several.
-- **Run OCR:** Pick an engine (`auto`, `winrt`, `ollama-vlm`, `mistral-ocr`, `deepseek-api`, or `demo`) and click **Run OCR**.
+- **Run OCR:** Pick an engine (`auto`, `winrt`, `ollama-vlm`, `mistral-ocr` or `deepseek-api`) and click **Run OCR**. `auto` and `winrt` read on this PC. `mistral-ocr` and `deepseek-api` send the page to that web service.
+- **Language:** By default the languages of your Windows account are used. If the text is in another one, choose it beside the engine. Only installed languages are listed. To add one, open the Windows Settings, **Time & language**, **Language & region**, and add the language with its text recognition feature. Not every language has it.
+- **Turned pages:** If a page looks like nonsense, OCRCraft tries it on its side and upside down and shows it upright from then on. The scan itself is not changed; the turned copy is in `%LOCALAPPDATA%\ocrcraft\pages`. This works with `auto` and `winrt`.
+- **Notes above the text** say what was noticed, for example that no text was found or that the result looks like noise.
 
 ### Invoices and price lists
 
@@ -29,7 +32,7 @@
 - The scans stay where they are. Searchable PDFs and sorted copies go to the subfolder `processed`, and the texts go into the Corpus Depot.
 - Reading always uses Windows OCR on this computer, whichever engine is selected, so nothing is sent to a web service.
 - Subfolders are not included. The same file under another name is read only once.
-- If a scan cannot be read, **Not read** appears. Point at it to see the names, or choose **Try Again**.
+- If a scan cannot be read, or nothing readable is found on it, **Not read** appears and the scan is not filed. Point at it to see the names, or choose **Try Again**.
 
 ### Checking the text
 
@@ -55,7 +58,7 @@
 - **Searchable PDF:** Embeds an invisible Unicode Type0 (`Identity-H` + `ToUnicode` CMap) word-aligned text layer over the scan with DPI-scaled page dimensions. From the app it contains the text you see, with your corrections; only pages without any text are read during the export. If the places of the words are not known, Windows OCR is used to find them.
 - **Word & Rich Text (`Export DOCX` / `Export RTF`):** Powered by `storytold/craft-libs` (`craft-docx` + `craft-rtf`), preserving headings and bordered tables.
 - **Spreadsheets & Ebooks (`Export XLSX` / `Export EPUB`):** Multi-worksheet Excel export (one sheet per Markdown table) and EPUB 3 assembly across all page cards.
-- **Auto-Organize & Corpus Depot:** Sorts documents by what they are called (`invoice`, `receipt`, `contract`, `book_page`, `form`, `tax`); if several names appear, the one nearest to the top wins, and without a name typical words decide (also `letter`). English and German only, extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/`, and indexes into SQLite FTS5.
+- **Auto-Organize & Corpus Depot:** Sorts documents by what they are called (`invoice`, `receipt`, `contract`, `book_page`, `form`, `tax`); if several names appear, the one nearest to the top wins, and without a name typical words decide (also `letter`). English and German only, extracts dates and amounts, files non-overwriting Markdown + scan copies into `<archive>/<category>/<YYYY>/` (documents without a date go into `undated`), and indexes into SQLite FTS5.
 - **Send to WikiCraft:** Generates YAML frontmatter + `[[ocr/<tag>]]` wiki-links and writes to the WikiCraft export inbox (or pushes directly via `wikicraft-mcp` when on `PATH`).
 
 ### PDF Studio
@@ -75,9 +78,26 @@
 ## 6. Common Pitfalls & Safety
 
 - Unimplemented engines return an explicit `not_implemented` error instead of fabricated OCR text.
-- `engine = "auto"` never falls back to `demo`; use `engine = "demo"` only for offline testing.
+- `engine = "auto"` never uses a web service. The engine `demo` makes up text for tests; it is not offered anywhere, but still works if a test asks for it by name.
 - OCR confidence is reported as `null` whenever an engine (such as Windows WinRT OCR) does not supply real confidence scores.
 - All file outputs (organized archives, split spreads, photo crops, handoff files) allocate unique suffixes (`_2`, `_3`) and never silently overwrite existing files.
+
+## Agents
+
+An agent such as Claude can use OCRCraft over MCP. It has to be told which folders it may use:
+
+```powershell
+ocrcraft-mcp mcp --automation-read-root D:\Scans --automation-write-root D:\ScansDone
+```
+
+- Both are required, and the server does not start without them. Repeat a flag for more folders. The bundle for Claude Desktop (`.mcpb`) asks for the two folders when you install it.
+- The agent can read both kinds of folders, and write only in the second kind. Links that lead out, network folders and files with a second name elsewhere (hard links) are refused.
+- A hot folder that is emptied (`move_processed`) must be in a write folder. Results without a path of their own go into the write folder.
+- **The Corpus Depot is not limited:** an agent can search every text in it, also those you saved in the window.
+- An agent can also scan and photocopy if a scanner is connected, and use a cloud engine if its key is set.
+- A folder that another program swaps for a link in the moment between the check and the opening is not caught.
+
+For scripts, `ocrcraft-mcp run <command> --params <json>` has no folder limits. It ends with 0 if the command worked, 1 if it failed and 2 if the parameters are no valid JSON. A hot folder counts as worked even if single files failed: look at `failed_count` and `review_count`.
 
 ## 7. Planned Extensions
 
@@ -89,7 +109,7 @@
 ## 8. Project Files & Docs
 
 - [README.md](./README.md) -- Overview, quick start, and architecture
-- [docs/commands.md](./docs/commands.md) -- Full 39-command CLI & MCP catalog
+- [docs/commands.md](./docs/commands.md) -- Full 40-command CLI & MCP catalog
 - [docs/PRD.md](./docs/PRD.md) -- Product Requirements Document
 - [docs/TIERED_PLAN.md](./docs/TIERED_PLAN.md) -- Tiered delivery roadmap
 - [docs/gaps.md](./docs/gaps.md) -- Dated known gaps
