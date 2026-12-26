@@ -15,6 +15,7 @@ All notable changes to `ocrcraft` are documented here.
 - PDF pages are read at 300 instead of 150 DPI.
 - Fixed amounts written before the currency (`12,50 EUR`) not being found.
 - Fixed documents without a date being filed under today's year. They go into `undated`, and dates that do not exist are ignored.
+- Fixed the MCP server refusing the first message of a client started from Windows PowerShell 5.1 (byte-order mark).
 - Fixed file names such as `scan..1.png` being refused. Only `..` as a folder is refused.
 - **Changed:** `ocrcraft-mcp mcp` needs `--automation-read-root` and `--automation-write-root`, and an agent can use files only in these folders.
 - **Changed:** `ocrcraft-mcp run` ends with 1 if the command failed and with 2 if the parameters are no valid JSON. It always ended with 0.

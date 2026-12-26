@@ -51,6 +51,19 @@ fn a_script_can_tell_success_from_failure() {
     );
 }
 
+/// Windows PowerShell 5.1 can put a byte-order mark in front of what it pipes.
+#[test]
+fn a_byte_order_mark_before_the_first_message_is_no_error() {
+    let profile = Profile::new("bom");
+    let dir = profile.0.to_str().unwrap();
+    let folders = ["--automation-read-root", dir, "--automation-write-root", dir];
+    let args: Vec<&str> = std::iter::once("mcp").chain(folders).collect();
+    let hello = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+    let out = profile.start(&args, &format!("\u{feff}{hello}"));
+    let answer = String::from_utf8_lossy(&out.stdout);
+    assert!(answer.contains("serverInfo"), "{answer}");
+}
+
 /// RUSTSEC-2026-0187: such a file ended the whole program.
 #[test]
 fn a_pdf_nested_too_deeply_is_an_error() {

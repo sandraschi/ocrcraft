@@ -563,7 +563,8 @@ fn run_mcp_stdio(engine: &mut OcrCraftEngine) -> io::Result<()> {
     while let Some(incoming) = read_message(&mut reader, MAX_LINE_BYTES)? {
         let reply = match incoming {
             Incoming::Line(raw) => {
-                let trimmed = raw.trim();
+                // Windows PowerShell 5.1 can put a byte-order mark in front.
+                let trimmed = raw.trim_start_matches('\u{feff}').trim();
                 if trimmed.is_empty() {
                     None
                 } else {
