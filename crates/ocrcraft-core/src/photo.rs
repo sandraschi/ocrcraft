@@ -649,7 +649,7 @@ pub fn send_to_lightcraft(
     })
 }
 
-/// Infrared dust & scratch removal (VueScan / Digital ICE style) for dye-based C-41 and E-6 films.
+/// Infrared dust & scratch removal for dye-based C-41 and E-6 films.
 /// Accepts either a paired RGB image + `ir_path`, or a 4-channel RGBI image when `alpha_is_ir` is true.
 /// Normal transparent RGBA PNGs are refused unless `alpha_is_ir` is explicitly set.
 /// Uses a DPI-scaled summed-area table background estimate and full inward wavefront inpainting

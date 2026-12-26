@@ -3252,7 +3252,7 @@ dependencies = [
 
 [[package]]
 name = "ocrcraft-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "craft-biz-ui",
@@ -3270,7 +3270,7 @@ dependencies = [
 
 [[package]]
 name = "ocrcraft-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3293,7 +3293,7 @@ dependencies = [
 
 [[package]]
 name = "ocrcraft-mcp"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "craft-jsonrpc",

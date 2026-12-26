@@ -7,13 +7,16 @@
 .EXAMPLE
     .\start.ps1
     .\start.ps1 -Release
-    .\start.ps1 -Mcp
+    .\start.ps1 -Mcp -ReadRoot D:\Scans -WriteRoot D:\ScansDone
     .\start.ps1 -BuildOnly
 #>
 [CmdletBinding()]
 param(
     [switch]$Release,
     [switch]$Mcp,
+    # Folders the agent may read, and may read and write. Needed with -Mcp.
+    [string]$ReadRoot,
+    [string]$WriteRoot,
     [switch]$BuildOnly,
     [switch]$ForceBuild
 )
@@ -66,7 +69,11 @@ if (-not (Test-Path $exePath)) {
 }
 
 if ($Mcp) {
-    & $exePath mcp
+    if (-not $ReadRoot -or -not $WriteRoot) {
+        Write-Error '-Mcp needs -ReadRoot and -WriteRoot: the folders the agent may use'
+        exit 1
+    }
+    & $exePath mcp --automation-read-root $ReadRoot --automation-write-root $WriteRoot
     exit $LASTEXITCODE
 }
 

@@ -1,4 +1,4 @@
-//! In-app Craft Help Center modal with tabbed topics, searchable 39-command reference,
+//! In-app Craft Help Center modal with tabbed topics, searchable command reference,
 //! keyboard shortcuts, and About / StoryTold independence notice -- 100% localized via i18n.
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, Vec2};

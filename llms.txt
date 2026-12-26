@@ -1,10 +1,10 @@
 # OCRCraft (llms.txt)
 
-> Offline-first pure-Rust OCR, scanning, PDF studio, and archival suite (FOSS ABBYY FineReader replacement).
+> Paper intake for Windows: scans, faxes and PDFs become searchable PDFs, Word and Excel files, read on the PC itself. Pure Rust.
 
 ## Binaries
 - `ocrcraft-app`: Native egui 0.37 GPU desktop application (zero localhost ports).
-- `ocrcraft-mcp`: CLI (`commands --json`, `describe`, `run`) and MCP stdio server (`mcp`).
+- `ocrcraft-mcp`: CLI (`commands --json`, `run`) and MCP stdio server (`mcp --automation-read-root DIR --automation-write-root DIR`).
 
 ## Key Docs
 - README.md: Feature matrix and quick start
@@ -13,3 +13,4 @@
 - docs/commands.md: Command & MCP tool catalog
 - docs/gaps.md: Known gaps
 - HELP.md: Help Center sections
+- PRIVACY.md, SECURITY.md: what leaves the PC, folder limits of agents

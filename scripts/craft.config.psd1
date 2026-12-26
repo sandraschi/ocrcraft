@@ -9,9 +9,9 @@
     CliPackage  = 'ocrcraft-mcp'
     CliBin      = 'ocrcraft-mcp'
     CliSmoke    = @('commands', '--json')
-    McpArgs     = @('mcp')
-    McpSmoke    = @('mcp')
+    McpArgs     = @('mcp', '--automation-read-root', 'docs', '--automation-write-root', 'target')
+    McpSmoke    = @('mcp', '--automation-read-root', 'docs', '--automation-write-root', 'target')
     Installer   = $true
-    Mcpb        = $false
-    LauncherZip = $false
+    Mcpb        = $true
+    LauncherZip = $true
 }

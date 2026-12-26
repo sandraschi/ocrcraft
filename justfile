@@ -22,8 +22,9 @@ gates:
 run:
     {{cargo_env}}; cargo run -p ocrcraft-app
 
-mcp:
-    {{cargo_env}}; cargo run -p ocrcraft-mcp -- mcp
+# Both folders must exist: just mcp D:\Scans D:\ScansDone
+mcp read write:
+    {{cargo_env}}; cargo run -p ocrcraft-mcp -- mcp --automation-read-root {{read}} --automation-write-root {{write}}
 
 commands:
     {{cargo_env}}; cargo run -q -p ocrcraft-mcp -- commands --json
