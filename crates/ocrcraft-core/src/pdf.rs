@@ -7,7 +7,7 @@ use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, ObjectId, Stream, StringFormat};
 use serde::{Deserialize, Serialize};
 
-use crate::ocr_winrt::OcrWordBox;
+use crate::ocr_winrt::{is_unspaced, turn_box, OcrWordBox};
 use crate::CoreError;
 
 /// Fallback DPI when an image carries neither PNG pHYs nor JPEG JFIF density metadata.
@@ -71,23 +71,23 @@ pub struct SearchablePdfReport {
     pub alignment_mode: String,
     pub width_pt: f32,
     pub height_pt: f32,
+    /// Pages without text, noise, pages that were turned.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 pub struct SearchablePageInput {
     pub image_path: PathBuf,
+    /// Places in pixels of the picture as it is, before it is turned.
     pub words: Vec<OcrWordBox>,
     pub fallback_text: String,
+    /// Turn the page clockwise by so many degrees: 0, 90, 180 or 270.
+    pub rotation: u16,
 }
 
 fn check_safe_path(raw: &str) -> Result<PathBuf, CoreError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "path must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
-    Ok(PathBuf::from(trimmed))
+    Ok(PathBuf::from(crate::paths::plain_path(raw, "path")?))
 }
 
 pub(crate) fn read_image_dpi(raw: &[u8]) -> Option<(f32, f32)> {
@@ -447,6 +447,16 @@ fn emit_unicode_text(
     }
 }
 
+/// Turn a picture clockwise.
+pub(crate) fn turn_image(img: image::DynamicImage, degrees: u16) -> image::DynamicImage {
+    match degrees {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => img,
+    }
+}
+
 pub fn create_multipage_searchable_pdf(
     pages: &[SearchablePageInput],
     output_path: &str,
@@ -504,11 +514,16 @@ pub fn create_multipage_searchable_pdf(
         }
         let raw_bytes = std::fs::read(&page.image_path)
             .map_err(|e| CoreError::Processing(format!("failed to read image: {e}")))?;
-        let (dpi_x, dpi_y) =
+        let (mut dpi_x, mut dpi_y) =
             read_image_dpi(&raw_bytes).unwrap_or((DEFAULT_FALLBACK_DPI, DEFAULT_FALLBACK_DPI));
 
         let img = image::load_from_memory(&raw_bytes)
             .map_err(|e| CoreError::Processing(format!("failed to decode image: {e}")))?;
+        let given = (img.width() as f32, img.height() as f32);
+        let img = turn_image(img, page.rotation);
+        if page.rotation % 180 != 0 {
+            (dpi_x, dpi_y) = (dpi_y, dpi_x);
+        }
         let (w, h) = img.dimensions();
         let rgb = img.to_rgb8();
 
@@ -571,7 +586,7 @@ pub fn create_multipage_searchable_pdf(
             ops.push(Operation::new("Tr", vec![3.into()]));
             let total = page.words.len();
             for (idx, word) in page.words.iter().enumerate() {
-                let [x0, y0, _x1, y1] = word.bbox;
+                let [x0, y0, _x1, y1] = turn_box(word.bbox, given, page.rotation);
                 let box_h_pt = ((y1 - y0) * scale_y).clamp(4.0, 72.0);
                 let pdf_x = (x0 * scale_x).clamp(0.0, page_w_pt);
                 let pdf_y = (page_h_pt - y1 * scale_y).clamp(1.0, page_h_pt);
@@ -587,7 +602,11 @@ pub fn create_multipage_searchable_pdf(
                     ],
                 ));
                 let mut span = word.text.clone();
-                if idx + 1 < total && !span.ends_with(' ') {
+                // A space inside a Japanese word would hide it from a search.
+                let unspaced = |c: Option<char>| c.is_some_and(is_unspaced);
+                let next = page.words.get(idx + 1).and_then(|w| w.text.chars().next());
+                let is_split_word = unspaced(span.chars().next_back()) && unspaced(next);
+                if idx + 1 < total && !span.ends_with(' ') && !is_split_word {
                     span.push(' ');
                 }
                 emit_unicode_text(&mut ops, &span, box_h_pt * 0.85, &char_map);
@@ -664,6 +683,7 @@ pub fn create_multipage_searchable_pdf(
         alignment_mode: alignment_mode.to_string(),
         width_pt: first_w_pt,
         height_pt: first_h_pt,
+        warnings: Vec::new(),
     })
 }
 
@@ -684,6 +704,7 @@ pub fn create_searchable_pdf(
             image_path: src,
             words: words.to_vec(),
             fallback_text: fallback_text.to_string(),
+            rotation: 0,
         }],
         output_path,
     )
@@ -941,6 +962,7 @@ pub fn rasterize_pdf_pages(
 }
 
 /// A temporary folder that is deleted again whatever happens, as it can hold private pages.
+#[derive(Debug)]
 pub(crate) struct TempFolder(pub(crate) PathBuf);
 
 impl Drop for TempFolder {
@@ -1035,6 +1057,7 @@ pub fn redact_pdf(
             image_path: p.clone(),
             words: Vec::new(),
             fallback_text: String::new(),
+            rotation: 0,
         })
         .collect();
     let res = create_multipage_searchable_pdf(&page_inputs, &out.to_string_lossy());

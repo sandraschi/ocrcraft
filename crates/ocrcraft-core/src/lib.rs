@@ -11,17 +11,22 @@
 pub mod batch;
 pub mod corpus;
 pub mod diff;
+pub mod document;
 pub mod escl;
 pub mod export;
 pub mod folder_watch;
 pub mod imaging;
+mod legibility;
 pub mod ocr_http;
 pub mod ocr_winrt;
 pub mod organizer;
+pub mod page_images;
 pub mod page_text;
+mod paths;
 pub mod pdf;
 pub mod pdf_edit;
 pub mod photo;
+pub mod roots;
 pub mod scanner;
 pub mod table_order;
 pub mod text_check;
@@ -43,22 +48,22 @@ use crate::imaging::{
     is_blank_page, remove_gutter_shadow, rotate_image, split_facing_pages, BlankPageReport,
     CleanShadowReport, RotateReport, SplitSpreadReport,
 };
-use crate::ocr_http::{
-    has_deepseek_key, has_mistral_key, run_deepseek_api, run_mistral_ocr, run_ollama_vlm,
-};
-use crate::ocr_winrt::{is_winrt_ocr_available, run_winrt_ocr, OcrWordBox};
+use crate::ocr_http::{has_deepseek_key, has_mistral_key};
+use crate::ocr_winrt::{is_winrt_ocr_available, ocr_languages, OcrLanguage, OcrWordBox, WinReader};
 use crate::organizer::{
     classify_document, organize_and_file, ClassificationReport, FileOrganizeReport,
 };
+use crate::paths::plain_path;
 use crate::pdf::{
-    inspect_pdf, rasterize_pdf_pages, redact_pdf, transform_pdf, PdfInspectReport, PdfPageOp,
-    PdfRedactReport, PdfRedactionBox, PdfTransformReport, SearchablePdfReport,
+    inspect_pdf, redact_pdf, transform_pdf, PdfInspectReport, PdfPageOp, PdfRedactReport,
+    PdfRedactionBox, PdfTransformReport, SearchablePdfReport,
 };
 use crate::photo::{
     despeckle_photo, invert_negative, ir_clean_photo, reduce_grain_photo, restore_fading_photo,
     send_to_lightcraft, send_to_photocraft, split_bed_photos, BedSplitReport,
     PhotoCraftHandoffReport, PhotoProcessReport,
 };
+use crate::roots::Roots;
 use crate::scanner::{
     capture_scan, interleave_duplex_pages, list_scanners, photocopy_scan, PhotocopyReport,
     ScanCaptureReport, ScannerInventory,
@@ -108,7 +113,12 @@ pub enum Command {
         path: String,
         #[serde(default = "default_engine")]
         engine: String,
+        /// Tag such as "de"; without it the languages of the Windows user are taken.
+        #[serde(default)]
+        language: Option<String>,
     },
+    #[serde(rename = "ocr.languages")]
+    OcrLanguages,
     #[serde(rename = "diff.compare")]
     DiffCompare {
         left_text: String,
@@ -201,6 +211,8 @@ pub enum Command {
         #[serde(default = "default_engine")]
         engine: String,
         #[serde(default)]
+        language: Option<String>,
+        #[serde(default)]
         overwrite: bool,
     },
     #[serde(rename = "pdf.create_searchable_batch")]
@@ -209,6 +221,8 @@ pub enum Command {
         output_path: String,
         #[serde(default = "default_engine")]
         engine: String,
+        #[serde(default)]
+        language: Option<String>,
         #[serde(default)]
         overwrite: bool,
     },
@@ -379,6 +393,8 @@ pub enum Command {
         organize: bool,
         #[serde(default = "default_true")]
         move_processed: bool,
+        #[serde(default)]
+        language: Option<String>,
     },
 }
 
@@ -475,10 +491,22 @@ pub enum CommandResult {
         engine: String,
         source_path: String,
         text: String,
+        /// Places in pixels of the given picture. Only filled for documents with one page.
         words: Vec<OcrWordBox>,
         language: String,
         confidence: Option<f32>,
         deterministic_demo: bool,
+        page_count: usize,
+        /// For one page: it must be turned clockwise by so many degrees to stand upright.
+        rotation: u16,
+        /// False if nothing was found or the result looks like noise.
+        readable: bool,
+        warnings: Vec<String>,
+    },
+    OcrLanguages {
+        languages: Vec<OcrLanguage>,
+        /// Used when no language is given.
+        default_language: Option<String>,
     },
     Diff(DiffReport),
     CorpusItem(CorpusDocument),
@@ -524,7 +552,12 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         },
         CommandSpec {
             id: "ocr.process".to_string(),
-            description: "Run OCR on a document path using the selected engine".to_string(),
+            description: "Read all text of a picture, multi-page TIFF or PDF; turned pages are recognized, and warnings say when the result cannot be trusted".to_string(),
+        },
+        CommandSpec {
+            id: "ocr.languages".to_string(),
+            description: "List the languages that the Windows reader can read on this PC"
+                .to_string(),
         },
         CommandSpec {
             id: "diff.compare".to_string(),
@@ -712,9 +745,12 @@ pub fn command_catalog() -> Vec<CommandSpec> {
 #[derive(Debug)]
 pub struct OcrCraftEngine {
     corpus: CorpusStore,
+    /// Set for agents: the only folders their commands may use.
+    roots: Option<Roots>,
 }
 
-fn resolve_auto_engine(
+/// 'auto' never picks a cloud service: pages leave the PC only if someone names the service.
+pub(crate) fn resolve_auto_engine(
     winrt_available: bool,
     _has_mistral: bool,
     _has_deepseek: bool,
@@ -723,7 +759,7 @@ fn resolve_auto_engine(
         Ok("winrt")
     } else {
         Err(CoreError::NotImplemented(
-            "no local offline OCR engine is available for 'auto'; enable Windows WinRT OCR or explicitly select 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'".to_string(),
+            "no local offline OCR engine is available for 'auto'; enable Windows WinRT OCR or explicitly select 'ollama-vlm', 'mistral-ocr' or 'deepseek-api'".to_string(),
         ))
     }
 }
@@ -770,12 +806,7 @@ fn ensure_output_target_safe(
     overwrite: bool,
     forbid_same_as: Option<&str>,
 ) -> Result<(), CoreError> {
-    let trimmed = output_path.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "output_path must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
+    let trimmed = plain_path(output_path, "output_path")?;
     if let Some(src) = forbid_same_as {
         if is_same_file_target(src, trimmed) {
             return Err(CoreError::InvalidParameter(
@@ -795,17 +826,33 @@ impl OcrCraftEngine {
     pub fn new() -> Result<Self, CoreError> {
         Ok(Self {
             corpus: CorpusStore::open_in_memory()?,
+            roots: None,
         })
     }
 
     pub fn open_persistent(corpus_db_path: &Path) -> Result<Self, CoreError> {
         Ok(Self {
             corpus: CorpusStore::open(corpus_db_path)?,
+            roots: None,
         })
     }
 
     pub fn delete_corpus_doc(&self, id: &str) -> Result<bool, CoreError> {
         self.corpus.delete_by_id(id)
+    }
+
+    /// From now on commands may only use files in these folders.
+    pub fn limit_to(&mut self, roots: Roots) {
+        self.roots = Some(roots);
+    }
+
+    pub(crate) fn roots(&self) -> Option<&Roots> {
+        self.roots.as_ref()
+    }
+
+    /// For an agent, a folder of its own instead of the one that a person's results go to.
+    fn own_folder(&self, name: &str) -> Result<Option<String>, CoreError> {
+        self.roots.as_ref().map(|r| r.own_folder(name)).transpose()
     }
 
     pub fn corpus(&self) -> &CorpusStore {
@@ -821,20 +868,6 @@ impl OcrCraftEngine {
                 available: winrt_ready,
                 tier: "T1".to_string(),
                 notes: "Built-in offline Windows 10/11 OCR with word bounding boxes".to_string(),
-            },
-            EngineInfo {
-                id: "demo".to_string(),
-                label: "Demo Oracle".to_string(),
-                available: true,
-                tier: "T0".to_string(),
-                notes: "Deterministic offline test oracle".to_string(),
-            },
-            EngineInfo {
-                id: "onnx-indra".to_string(),
-                label: "Indra-OCR 1M (ONNX)".to_string(),
-                available: false,
-                tier: "T2".to_string(),
-                notes: "Planned in v0.3.0 via ort".to_string(),
             },
             EngineInfo {
                 id: "ollama-vlm".to_string(),
@@ -862,6 +895,10 @@ impl OcrCraftEngine {
     }
 
     pub fn dispatch(&mut self, cmd: Command) -> Result<CommandResult, CoreError> {
+        let cmd = match &self.roots {
+            Some(roots) => roots.guard(cmd)?,
+            None => cmd,
+        };
         match cmd {
             Command::SystemStatus => {
                 let engines = self.engines();
@@ -877,154 +914,42 @@ impl OcrCraftEngine {
             Command::EngineList => Ok(CommandResult::Engines {
                 engines: self.engines(),
             }),
-            Command::OcrProcess { path, engine } => {
-                let trimmed = path.trim();
-                if trimmed.is_empty() || trimmed.contains("..") {
-                    return Err(CoreError::InvalidParameter(
-                        "path must be non-empty and must not contain '..'".to_string(),
-                    ));
+            Command::OcrProcess {
+                path,
+                engine,
+                language,
+            } => {
+                let path = plain_path(&path, "path")?;
+                if !Path::new(path).is_file() {
+                    return Err(CoreError::NotFound(format!("file not found: {path}")));
                 }
-                if !Path::new(trimmed).is_file() {
-                    return Err(CoreError::NotFound(format!("file not found: {trimmed}")));
-                }
-                let is_pdf = Path::new(trimmed)
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-                if is_pdf {
-                    let temp_dir = std::env::temp_dir().join(format!(
-                        "ocrcraft_pdf_ocr_{}_{}",
-                        std::process::id(),
-                        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-                    ));
-                    let page_pngs = rasterize_pdf_pages(trimmed, 150.0, &temp_dir)?;
-                    let mut page_texts = Vec::with_capacity(page_pngs.len());
-                    let mut all_words = Vec::new();
-                    let mut out_engine = engine.clone();
-                    let mut out_lang = "auto".to_string();
-                    let mut is_demo = false;
-                    let multi = page_pngs.len() > 1;
-                    for (idx, png_path) in page_pngs.iter().enumerate() {
-                        let page_res = self.dispatch(Command::OcrProcess {
-                            path: png_path.to_string_lossy().into_owned(),
-                            engine: engine.clone(),
-                        });
-                        match page_res {
-                            Ok(CommandResult::Ocr {
-                                engine: eng_used,
-                                text,
-                                words,
-                                language,
-                                deterministic_demo,
-                                ..
-                            }) => {
-                                out_engine = eng_used;
-                                out_lang = language;
-                                is_demo = deterministic_demo;
-                                if multi {
-                                    page_texts.push(format!("--- Page {} ---\n{text}", idx + 1));
-                                } else {
-                                    page_texts.push(text);
-                                    all_words = words;
-                                }
-                            }
-                            Ok(_) => {}
-                            Err(err) => {
-                                let _ = std::fs::remove_dir_all(&temp_dir);
-                                return Err(err);
-                            }
-                        }
-                    }
-                    let _ = std::fs::remove_dir_all(&temp_dir);
-                    return Ok(CommandResult::Ocr {
-                        engine: out_engine,
-                        source_path: trimmed.to_string(),
-                        text: page_texts.join("\n\n"),
-                        words: all_words,
-                        language: out_lang,
-                        confidence: None,
-                        deterministic_demo: is_demo,
-                    });
-                }
-                let resolved = if engine == "auto" {
-                    resolve_auto_engine(
-                        is_winrt_ocr_available(),
-                        has_mistral_key(),
-                        has_deepseek_key(),
-                    )?
-                } else {
-                    engine.as_str()
+                let mut read =
+                    document::read_document(Path::new(path), &engine, language.as_deref())?;
+                let text = read.text();
+                let readable = read.is_readable();
+                let page_count = read.pages.len();
+                let (words, rotation) = match read.pages.as_mut_slice() {
+                    [page] => (std::mem::take(&mut page.words), page.rotation),
+                    _ => (Vec::new(), 0),
                 };
-
-                match resolved {
-                    "winrt" => {
-                        let out = run_winrt_ocr(trimmed)?;
-                        Ok(CommandResult::Ocr {
-                            engine: "winrt".to_string(),
-                            source_path: trimmed.to_string(),
-                            text: out.text,
-                            words: out.words,
-                            language: out.language,
-                            confidence: None,
-                            deterministic_demo: false,
-                        })
-                    }
-                    "ollama-vlm" => {
-                        let text = run_ollama_vlm(trimmed)?;
-                        Ok(CommandResult::Ocr {
-                            engine: "ollama-vlm".to_string(),
-                            source_path: trimmed.to_string(),
-                            text,
-                            words: Vec::new(),
-                            language: "auto".to_string(),
-                            confidence: None,
-                            deterministic_demo: false,
-                        })
-                    }
-                    "mistral-ocr" => {
-                        let text = run_mistral_ocr(trimmed)?;
-                        Ok(CommandResult::Ocr {
-                            engine: "mistral-ocr".to_string(),
-                            source_path: trimmed.to_string(),
-                            text,
-                            words: Vec::new(),
-                            language: "auto".to_string(),
-                            confidence: None,
-                            deterministic_demo: false,
-                        })
-                    }
-                    "deepseek-api" => {
-                        let text = run_deepseek_api(trimmed)?;
-                        Ok(CommandResult::Ocr {
-                            engine: "deepseek-api".to_string(),
-                            source_path: trimmed.to_string(),
-                            text,
-                            words: Vec::new(),
-                            language: "auto".to_string(),
-                            confidence: None,
-                            deterministic_demo: false,
-                        })
-                    }
-                    "demo" => {
-                        let file_name = Path::new(trimmed)
-                            .file_name()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("document");
-                        Ok(CommandResult::Ocr {
-                            engine: "demo".to_string(),
-                            source_path: trimmed.to_string(),
-                            text: format!("Deterministic demo OCR output for {file_name}"),
-                            words: Vec::new(),
-                            language: "en".to_string(),
-                            confidence: None,
-                            deterministic_demo: true,
-                        })
-                    }
-                    other => Err(CoreError::NotImplemented(format!(
-                        "OCR engine '{other}' is not implemented; use 'auto', 'winrt', 'ollama-vlm', 'mistral-ocr', 'deepseek-api', or 'demo'"
-                    ))),
-                }
+                Ok(CommandResult::Ocr {
+                    deterministic_demo: read.engine == "demo",
+                    engine: read.engine,
+                    source_path: path.to_string(),
+                    text,
+                    words,
+                    language: read.language,
+                    confidence: None,
+                    page_count,
+                    rotation,
+                    readable,
+                    warnings: read.warnings,
+                })
             }
+            Command::OcrLanguages => Ok(CommandResult::OcrLanguages {
+                languages: ocr_languages(),
+                default_language: WinReader::new(None).ok().map(|r| r.language().to_string()),
+            }),
             Command::DiffCompare {
                 left_text,
                 right_text,
@@ -1126,17 +1051,20 @@ impl OcrCraftEngine {
                 image_path,
                 output_path,
                 engine,
+                language,
                 overwrite,
             } => self.dispatch(Command::PdfCreateSearchableBatch {
                 image_paths: vec![image_path],
                 output_path,
                 engine,
+                language,
                 overwrite,
             }),
             Command::PdfCreateSearchableBatch {
                 image_paths,
                 output_path,
                 engine,
+                language,
                 overwrite,
             } => {
                 if image_paths.is_empty() {
@@ -1156,6 +1084,7 @@ impl OcrCraftEngine {
                     &pages,
                     &output_path,
                     &engine,
+                    language.as_deref(),
                 )?))
             }
             Command::PdfInspect { path } => Ok(CommandResult::PdfInspect(inspect_pdf(&path)?)),
@@ -1253,6 +1182,7 @@ impl OcrCraftEngine {
                     &text,
                     source_path.as_deref(),
                     archive_root.as_deref(),
+                    self.roots(),
                 )?;
                 self.corpus.register(
                     title,
@@ -1275,7 +1205,7 @@ impl OcrCraftEngine {
                 slug.as_deref(),
                 source_path.as_deref(),
                 &tags,
-                None,
+                self.own_folder("wikicraft-export")?.as_deref(),
             )?)),
             Command::WikiCraftSearch { query } => {
                 Ok(CommandResult::WikiSearch(search_wikicraft(&query)?))
@@ -1311,7 +1241,7 @@ impl OcrCraftEngine {
                 label.as_deref(),
                 dpi,
                 film_mode.as_deref(),
-                None,
+                self.own_folder("photocraft-handoff")?.as_deref(),
             )?)),
             Command::LightCraftSend {
                 path,
@@ -1323,7 +1253,7 @@ impl OcrCraftEngine {
                 label.as_deref(),
                 dpi,
                 film_mode.as_deref(),
-                None,
+                self.own_folder("lightcraft-handoff")?.as_deref(),
             )?)),
             Command::PhotoIrClean {
                 path,
@@ -1351,6 +1281,7 @@ impl OcrCraftEngine {
             } => Ok(CommandResult::Photocopy(photocopy_scan(
                 device_id.as_deref(),
                 &source,
+                self.own_folder("scans")?.as_deref(),
                 &mode,
                 dpi,
                 duplex,
@@ -1362,11 +1293,13 @@ impl OcrCraftEngine {
                 create_searchable_pdf,
                 organize,
                 move_processed,
+                language,
             } => Ok(CommandResult::Batch(process_hot_folder(
                 self,
                 &inbox_dir,
                 output_dir.as_deref(),
                 &engine,
+                language.as_deref(),
                 create_searchable_pdf,
                 organize,
                 move_processed,
@@ -1403,6 +1336,7 @@ mod tests {
         let bad = eng.dispatch(Command::OcrProcess {
             path: "../secret.png".to_string(),
             engine: "demo".to_string(),
+            language: None,
         });
         assert!(matches!(bad, Err(CoreError::InvalidParameter(_))));
 
@@ -1411,6 +1345,7 @@ mod tests {
         let unimpl = eng.dispatch(Command::OcrProcess {
             path: tmp.to_string_lossy().into_owned(),
             engine: "onnx-indra".to_string(),
+            language: None,
         });
         let _ = std::fs::remove_file(&tmp);
         assert!(matches!(unimpl, Err(CoreError::NotImplemented(_))));
@@ -1425,6 +1360,7 @@ mod tests {
         let res = eng.dispatch(Command::OcrProcess {
             path: tmp.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
         })?;
         let _ = std::fs::remove_file(&tmp);
         if let CommandResult::Ocr {
@@ -1553,6 +1489,7 @@ mod tests {
         let res = eng.dispatch(Command::OcrProcess {
             path: "definitely_does_not_exist_99999.png".to_string(),
             engine: "demo".to_string(),
+            language: None,
         });
         assert!(matches!(res, Err(CoreError::NotFound(_))));
         Ok(())
@@ -1572,6 +1509,7 @@ mod tests {
         let res = eng.dispatch(Command::OcrProcess {
             path: img_p.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
         })?;
         let val = serde_json::to_value(&res)
             .map_err(|e| CoreError::Processing(format!("json err: {e}")))?;
@@ -1606,6 +1544,7 @@ mod tests {
         let res = eng.dispatch(Command::OcrProcess {
             path: pdf_p.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
         })?;
         let _ = std::fs::remove_dir_all(&dir);
         if let CommandResult::Ocr {
@@ -1625,7 +1564,7 @@ mod tests {
     #[test]
     fn command_catalog_has_all_thirty_nine_commands() {
         let cat = command_catalog();
-        assert_eq!(cat.len(), 39);
+        assert_eq!(cat.len(), 40);
     }
 
     #[test]
@@ -1656,6 +1595,7 @@ mod tests {
             ],
             output_path: multi_pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
         if let CommandResult::SearchablePdf(rep) = r_multi {
@@ -1670,6 +1610,7 @@ mod tests {
             image_path: multi_pdf.to_string_lossy().into_owned(),
             output_path: re_ocr_pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
         if let CommandResult::SearchablePdf(rep) = r_p1 {
@@ -1736,6 +1677,7 @@ mod tests {
             inbox_dir: dir.to_string_lossy().into_owned(),
             output_dir: None,
             engine: "demo".to_string(),
+            language: None,
             create_searchable_pdf: false,
             organize: false,
             move_processed: false,
@@ -1803,6 +1745,7 @@ mod tests {
             image_path: img_p.to_string_lossy().into_owned(),
             output_path: pdf_p.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
         assert!(matches!(res, CommandResult::SearchablePdf(_)));
@@ -1830,6 +1773,7 @@ mod tests {
             image_path: img_p.to_string_lossy().into_owned(),
             output_path: src_pdf.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
 
@@ -1862,6 +1806,7 @@ mod tests {
                 image_path: img_s.clone(),
                 output_path: t_str(0),
                 engine: "demo".to_string(),
+                language: None,
                 overwrite: false,
             })
             .is_err());
@@ -1870,6 +1815,7 @@ mod tests {
                 image_paths: vec![img_s.clone()],
                 output_path: t_str(1),
                 engine: "demo".to_string(),
+                language: None,
                 overwrite: false,
             })
             .is_err());

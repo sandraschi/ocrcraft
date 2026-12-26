@@ -1,14 +1,17 @@
 //! Searchable PDFs that keep checked text, and reading only one area of a scan.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::ocr_winrt::{is_winrt_ocr_available, run_winrt_ocr, OcrWordBox};
+use crate::document::read_document;
+use crate::ocr_winrt::{turn_box, OcrWordBox, WinReader};
+use crate::page_images::page_images;
+use crate::paths::plain_path;
 use crate::pdf::{
-    create_multipage_searchable_pdf, rasterize_pdf_pages, SearchablePageInput, SearchablePdfReport,
-    TempFolder,
+    create_multipage_searchable_pdf, read_file_dpi, save_png_preserving_dpi, turn_image,
+    SearchablePageInput, SearchablePdfReport, TempFolder,
 };
 use crate::text_check::CheckedText;
-use crate::{Command, CommandResult, CoreError, OcrCraftEngine};
+use crate::{CoreError, OcrCraftEngine};
 
 /// White border around an area, as readers miss words that touch the edge.
 const AREA_BORDER: u32 = 16;
@@ -31,11 +34,14 @@ pub struct PageText {
     pub words: Vec<OcrWordBox>,
 }
 
-fn temp_folder(name: &str) -> TempFolder {
+pub(crate) fn temp_folder(name: &str) -> TempFolder {
+    // The clock can stand still between two calls, so the folders are counted as well.
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     TempFolder(std::env::temp_dir().join(format!(
-        "ocrcraft_{name}_{}_{}",
+        "ocrcraft_{name}_{}_{}_{}",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0),
+        COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     )))
 }
 
@@ -57,13 +63,43 @@ fn split_pages(text: &str, count: usize) -> Option<Vec<String>> {
 }
 
 /// Checked text without places: look on the scan where its words stand.
-fn find_places(image: &Path, text: &str) -> Vec<OcrWordBox> {
-    if text.trim().is_empty() || !is_winrt_ocr_available() {
+fn find_places(image: &Path, text: &str, language: Option<&str>) -> Vec<OcrWordBox> {
+    if text.trim().is_empty() {
         return Vec::new();
     }
-    run_winrt_ocr(&image.to_string_lossy())
+    WinReader::new(language)
+        .and_then(|reader| reader.read(image, 0))
         .map(|out| CheckedText::new(text, out.words).placed_words())
         .unwrap_or_default()
+}
+
+/// Save a copy of a page that was read lying on its side, turned upright, and turn the places
+/// of its words with it. The file itself is not changed.
+pub fn save_upright(
+    image: &Path,
+    rotation: u16,
+    words: &mut [OcrWordBox],
+    copy: &Path,
+) -> Result<(), CoreError> {
+    let img = image::open(image)
+        .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
+    let size = (img.width() as f32, img.height() as f32);
+    let dpi = read_file_dpi(image).map(|(x, y)| {
+        if rotation.is_multiple_of(180) {
+            (x, y)
+        } else {
+            (y, x)
+        }
+    });
+    if let Some(folder) = copy.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|e| CoreError::Processing(format!("failed creating page folder: {e}")))?;
+    }
+    save_png_preserving_dpi(&turn_image(img, rotation), copy, dpi)?;
+    for word in words {
+        word.bbox = turn_box(word.bbox, size, rotation);
+    }
+    Ok(())
 }
 
 impl OcrCraftEngine {
@@ -73,62 +109,51 @@ impl OcrCraftEngine {
         pages: &[SourcePage],
         output_path: &str,
         engine: &str,
+        language: Option<&str>,
     ) -> Result<SearchablePdfReport, CoreError> {
         let temp = temp_folder("spdf");
         let mut inputs: Vec<SearchablePageInput> = Vec::new();
+        // The pictures of these documents must stay until the PDF is written.
+        let mut read_now = Vec::new();
+        let mut warnings = Vec::new();
         for (idx, page) in pages.iter().enumerate() {
-            let path = page.path.trim();
-            if path.is_empty() || path.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "path must be non-empty and must not contain '..'".to_string(),
-                ));
-            }
+            let path = plain_path(&page.path, "path")?;
             let file = Path::new(path);
             if !file.is_file() {
                 return Err(CoreError::NotFound(format!("file not found: {path}")));
             }
-            let is_pdf = file
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-            let images: Vec<PathBuf> = if is_pdf {
-                rasterize_pdf_pages(path, 150.0, &temp.0.join(format!("src_{idx}")))?
-            } else {
-                vec![file.to_path_buf()]
-            };
-            let checked = page
-                .checked
-                .as_ref()
-                .and_then(|c| Some((split_pages(&c.text, images.len())?, &c.words)));
-            if let Some((texts, words)) = checked {
-                for (image_path, text) in images.into_iter().zip(texts) {
-                    let words = if is_pdf || words.is_empty() {
-                        find_places(&image_path, &text)
-                    } else {
-                        words.clone()
-                    };
-                    inputs.push(SearchablePageInput {
-                        image_path,
-                        words,
-                        fallback_text: text,
-                    });
-                }
-                continue;
-            }
-            for image_path in images {
-                let read = self.dispatch(Command::OcrProcess {
-                    path: image_path.to_string_lossy().into_owned(),
-                    engine: engine.to_string(),
-                })?;
-                if let CommandResult::Ocr { words, text, .. } = read {
-                    inputs.push(SearchablePageInput {
-                        image_path,
-                        words,
-                        fallback_text: text,
-                    });
+            if let Some(checked) = &page.checked {
+                let images = page_images(file, &temp.0.join(format!("src_{idx}")))?;
+                if let Some(texts) = split_pages(&checked.text, images.len()) {
+                    for (image_path, text) in images.into_iter().zip(texts) {
+                        // Places on a PDF page depend on the size at which it was drawn.
+                        let words = if image_path != file || checked.words.is_empty() {
+                            find_places(&image_path, &text, language)
+                        } else {
+                            checked.words.clone()
+                        };
+                        inputs.push(SearchablePageInput {
+                            image_path,
+                            words,
+                            fallback_text: text,
+                            rotation: 0,
+                        });
+                    }
+                    continue;
                 }
             }
+            let read = read_document(file, engine, language)?;
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            warnings.extend(read.warnings.iter().map(|w| format!("{name}: {w}")));
+            inputs.extend(read.pdf_pages());
+            read_now.push(read);
         }
-        create_multipage_searchable_pdf(&inputs, output_path)
+        let mut report = create_multipage_searchable_pdf(&inputs, output_path)?;
+        report.warnings = warnings;
+        if let Some(first) = pages.first() {
+            report.source_path.clone_from(&first.path);
+        }
+        Ok(report)
     }
 
     /// Read only one area of an image. `area` is `[x0, y0, x1, y1]` with values from 0 to 1;
@@ -138,6 +163,7 @@ impl OcrCraftEngine {
         path: &str,
         area: [f32; 4],
         engine: &str,
+        language: Option<&str>,
     ) -> Result<PageText, CoreError> {
         let img = image::open(path)
             .map_err(|e| CoreError::Processing(format!("failed to open image: {e}")))?;
@@ -170,16 +196,9 @@ impl OcrCraftEngine {
         sheet
             .save(&file)
             .map_err(|e| CoreError::Processing(format!("failed saving area: {e}")))?;
-        let read = self.dispatch(Command::OcrProcess {
-            path: file.to_string_lossy().into_owned(),
-            engine: engine.to_string(),
-        })?;
-        let CommandResult::Ocr {
-            text, mut words, ..
-        } = read
-        else {
-            return Err(CoreError::Processing("unexpected ocr result".to_string()));
-        };
+        let read = read_document(&file, engine, language)?;
+        let text = read.text();
+        let mut words: Vec<OcrWordBox> = read.pages.into_iter().flat_map(|p| p.words).collect();
         let back = |v: f32, start: u32| (v - AREA_BORDER as f32) / zoom as f32 + start as f32;
         for word in &mut words {
             let [a, b, c, d] = word.bbox;
@@ -237,7 +256,7 @@ mod tests {
                 checked: Some(PageText::default()),
             },
         ];
-        let rep = OcrCraftEngine::new()?.searchable_pdf(&pages, &out, "demo")?;
+        let rep = OcrCraftEngine::new()?.searchable_pdf(&pages, &out, "demo", None)?;
         assert_eq!(rep.page_count, 3);
         assert_eq!(rep.alignment_mode, "bbox_aligned");
         let pages = inspect_pdf(&out)?.pages;
@@ -262,9 +281,9 @@ mod tests {
         let page = blank_page(&dir, "a.png");
         let mut engine = OcrCraftEngine::new()?;
         assert!(engine
-            .read_area(&page, [0.5, 0.5, 0.505, 0.9], "demo")
+            .read_area(&page, [0.5, 0.5, 0.505, 0.9], "demo", None)
             .is_err());
-        let read = engine.read_area(&page, [0.5, 0.5, 0.9, 0.9], "demo")?;
+        let read = engine.read_area(&page, [0.5, 0.5, 0.9, 0.9], "demo", None)?;
         assert!(read.text.contains("area.png"));
         Ok(())
     }

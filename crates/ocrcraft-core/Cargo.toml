@@ -27,4 +27,8 @@ ureq.workspace = true
 zip.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
+winapi-util = "0.1"
 windows.workspace = true
+
+[dev-dependencies]
+tiff = "0.11"

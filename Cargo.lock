@@ -3136,6 +3136,7 @@ dependencies = [
  "rfd 0.15.4",
  "serde",
  "serde_json",
+ "tiff",
  "ureq",
 ]
 
@@ -3155,7 +3156,9 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+ "tiff",
  "ureq",
+ "winapi-util",
  "windows 0.58.0",
  "zip 2.6.1",
 ]
