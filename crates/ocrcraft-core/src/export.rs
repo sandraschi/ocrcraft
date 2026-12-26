@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
+use crate::paths::plain_path;
 use crate::CoreError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,13 +93,7 @@ fn write_zip_entry(
 }
 
 fn check_out_path(raw: &str) -> Result<PathBuf, CoreError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "output_path must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
-    let out = PathBuf::from(trimmed);
+    let out = PathBuf::from(plain_path(raw, "output_path")?);
     if let Some(parent) = out.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)

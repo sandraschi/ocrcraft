@@ -206,14 +206,7 @@ pub fn capture_escl_scan(
         ));
     }
     let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => {
-            if raw.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "output_dir must not contain '..'".to_string(),
-                ));
-            }
-            PathBuf::from(raw)
-        }
+        Some(raw) => PathBuf::from(crate::paths::plain_path(raw, "output_dir")?),
         None => {
             let base = std::env::var("LOCALAPPDATA")
                 .map(PathBuf::from)

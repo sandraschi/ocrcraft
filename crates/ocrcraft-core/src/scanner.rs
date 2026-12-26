@@ -239,11 +239,12 @@ pub fn print_image_file(path: &str) -> Result<(), CoreError> {
 pub fn photocopy_scan(
     device_id: Option<&str>,
     source: &str,
+    output_dir: Option<&str>,
     mode: &str,
     dpi: Option<u32>,
     duplex: bool,
 ) -> Result<PhotocopyReport, CoreError> {
-    let cap = capture_scan(device_id, source, None, mode, dpi, duplex)?;
+    let cap = capture_scan(device_id, source, output_dir, mode, dpi, duplex)?;
     let mut warnings = cap.warnings;
     let mut jobs_started = 0usize;
     for file in &cap.files {
@@ -295,14 +296,7 @@ pub fn capture_scan(
     };
 
     let dest_dir = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(d) => {
-            if d.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "output_dir must not contain '..'".to_string(),
-                ));
-            }
-            PathBuf::from(d)
-        }
+        Some(d) => PathBuf::from(crate::paths::plain_path(d, "output_dir")?),
         None => {
             let base = std::env::var("LOCALAPPDATA")
                 .map(PathBuf::from)

@@ -6,6 +6,7 @@ use chrono::Utc;
 use image::{GenericImageView, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
+use crate::paths::plain_path;
 use crate::CoreError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,17 +46,19 @@ pub struct PhotoCraftHandoffReport {
 }
 
 fn check_safe_input(raw: &str) -> Result<PathBuf, CoreError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "path must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
+    let trimmed = plain_path(raw, "path")?;
     let p = PathBuf::from(trimmed);
     if !p.is_file() {
         return Err(CoreError::NotFound(format!("image not found: {trimmed}")));
     }
     Ok(p)
+}
+
+/// The same for commands that open the picture and would only see its first page.
+fn check_single_photo(raw: &str) -> Result<PathBuf, CoreError> {
+    let path = check_safe_input(raw)?;
+    crate::page_images::refuse_many_pages(&path)?;
+    Ok(path)
 }
 
 fn allocate_unique_output(parent: &Path, stem: &str, suffix: &str, ext: &str) -> PathBuf {
@@ -98,7 +101,7 @@ pub fn invert_negative(
     color_mode: &str,
     gamma: f32,
 ) -> Result<PhotoProcessReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open negative image: {e}")))?;
@@ -223,7 +226,7 @@ pub fn split_bed_photos(
     min_area_ratio: f32,
     bg_tolerance: u8,
 ) -> Result<BedSplitReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let full = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open flatbed scan: {e}")))?;
@@ -344,7 +347,7 @@ pub fn split_bed_photos(
 
 /// Apply a per-channel median despeckle filter to reduce dust and scratch spots on archival scans.
 pub fn despeckle_photo(path_str: &str, radius: u32) -> Result<PhotoProcessReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?;
@@ -657,7 +660,7 @@ pub fn ir_clean_photo(
     strength: &str,
     alpha_is_ir: bool,
 ) -> Result<PhotoProcessReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let img = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open scan: {e}")))?;
@@ -666,7 +669,7 @@ pub fn ir_clean_photo(
 
     let ir_plane: Vec<u8> = match ir_path.map(str::trim).filter(|s| !s.is_empty()) {
         Some(irp) => {
-            let ir_src = check_safe_input(irp)?;
+            let ir_src = check_single_photo(irp)?;
             let ir_img = image::open(&ir_src)
                 .map_err(|e| CoreError::Processing(format!("failed to open IR channel: {e}")))?
                 .to_luma8();
@@ -838,7 +841,7 @@ pub fn restore_fading_photo(
     path_str: &str,
     strength: f32,
 ) -> Result<PhotoProcessReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let rgb = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?
@@ -889,7 +892,7 @@ pub fn restore_fading_photo(
 
 /// Edge-preserving bilateral-style film grain reduction (`light`, `medium`, `heavy`).
 pub fn reduce_grain_photo(path_str: &str, strength: &str) -> Result<PhotoProcessReport, CoreError> {
-    let src = check_safe_input(path_str)?;
+    let src = check_single_photo(path_str)?;
     let src_dpi = crate::pdf::read_file_dpi(&src);
     let rgb = image::open(&src)
         .map_err(|e| CoreError::Processing(format!("failed to open photo: {e}")))?

@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use image::{GenericImageView, GrayImage, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
+use crate::page_images::refuse_many_pages;
+use crate::paths::plain_path;
 use crate::CoreError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,16 +43,12 @@ pub struct BlankPageReport {
 }
 
 fn validate_path(raw: &str) -> Result<PathBuf, CoreError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "path must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
+    let trimmed = plain_path(raw, "path")?;
     let path = PathBuf::from(trimmed);
     if !path.exists() {
         return Err(CoreError::NotFound(format!("image not found: {trimmed}")));
     }
+    refuse_many_pages(&path)?;
     Ok(path)
 }
 

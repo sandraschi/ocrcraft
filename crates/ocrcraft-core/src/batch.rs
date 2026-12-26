@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::document::read_document;
 use crate::organizer::organize_and_file;
-use crate::pdf::create_searchable_pdf;
-use crate::{Command, CommandResult, CoreError, OcrCraftEngine};
+use crate::paths::plain_path;
+use crate::pdf::create_multipage_searchable_pdf;
+use crate::{Command, CoreError, OcrCraftEngine};
 
 fn content_fingerprint(path: &Path) -> Result<String, CoreError> {
     let bytes = std::fs::read(path)
@@ -44,6 +46,7 @@ fn save_processed_hashes(manifest: &Path, hashes: &HashSet<String>) {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BatchItemResult {
     pub source_file: String,
+    /// "ok", "needs_review" (read, but without usable text; the file was left alone) or "error".
     pub status: String,
     pub engine_used: Option<String>,
     pub searchable_pdf: Option<String>,
@@ -58,6 +61,8 @@ pub struct BatchReport {
     pub inbox_dir: String,
     pub output_dir: String,
     pub processed_count: usize,
+    /// Files without usable text. Nothing was filed or moved for them.
+    pub review_count: usize,
     pub failed_count: usize,
     pub skipped_count: usize,
     pub items: Vec<BatchItemResult>,
@@ -97,27 +102,25 @@ fn allocate_unique_file(dir: &Path, file_name: &str) -> PathBuf {
 /// What to do with each file of a batch.
 pub struct BatchOptions<'a> {
     pub ocr_engine: &'a str,
+    pub language: Option<&'a str>,
     pub make_searchable_pdf: bool,
     pub organize: bool,
     /// Finished files are moved here; without it they stay where they are.
     pub done_dir: Option<PathBuf>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn process_hot_folder(
     engine: &mut OcrCraftEngine,
     inbox_dir: &str,
     output_dir: Option<&str>,
     ocr_engine: &str,
+    language: Option<&str>,
     make_searchable_pdf: bool,
     organize: bool,
     move_processed: bool,
 ) -> Result<BatchReport, CoreError> {
-    let trimmed = inbox_dir.trim();
-    if trimmed.is_empty() || trimmed.contains("..") {
-        return Err(CoreError::InvalidParameter(
-            "inbox_dir must be non-empty and must not contain '..'".to_string(),
-        ));
-    }
+    let trimmed = plain_path(inbox_dir, "inbox_dir")?;
     let inbox = PathBuf::from(trimmed);
     if !inbox.is_dir() {
         return Err(CoreError::NotFound(format!(
@@ -126,14 +129,7 @@ pub fn process_hot_folder(
     }
 
     let out_root = match output_dir.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => {
-            if raw.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "output_dir must not contain '..'".to_string(),
-                ));
-            }
-            PathBuf::from(raw)
-        }
+        Some(raw) => PathBuf::from(plain_path(raw, "output_dir")?),
         None => inbox.join("processed"),
     };
     let mut entries: Vec<PathBuf> = std::fs::read_dir(&inbox)
@@ -145,6 +141,7 @@ pub fn process_hot_folder(
 
     let options = BatchOptions {
         ocr_engine,
+        language,
         make_searchable_pdf,
         organize,
         done_dir: move_processed.then(|| inbox.join("done")),
@@ -161,15 +158,23 @@ pub fn process_files(
     out_root: &Path,
     options: &BatchOptions,
 ) -> Result<BatchReport, CoreError> {
-    let ocr_engine = options.ocr_engine;
+    let manifest_path = out_root.join(".ocrcraft_processed_hashes.txt");
+    if let Some(roots) = engine.roots() {
+        // Any of these could be a link that leads out.
+        let (pdf, archive) = (out_root.join("pdf"), out_root.join("archive"));
+        let fixed = [out_root, &manifest_path, &pdf, &archive];
+        for path in fixed.into_iter().chain(options.done_dir.as_deref()) {
+            roots.may_write(&path.to_string_lossy())?;
+        }
+    }
     std::fs::create_dir_all(out_root)
         .map_err(|e| CoreError::Processing(format!("failed creating batch output dir: {e}")))?;
 
-    let manifest_path = out_root.join(".ocrcraft_processed_hashes.txt");
     let mut processed_hashes = load_processed_hashes(&manifest_path);
 
     let mut items = Vec::new();
     let mut processed_count = 0usize;
+    let mut review_count = 0usize;
     let mut failed_count = 0usize;
     let mut skipped_count = 0usize;
 
@@ -200,24 +205,29 @@ pub fn process_files(
             .unwrap_or("scan.png")
             .to_string();
 
-        let ocr_res = engine.dispatch(Command::OcrProcess {
-            path: path_str.clone(),
-            engine: ocr_engine.to_string(),
-        });
-
-        match ocr_res {
-            Ok(CommandResult::Ocr {
-                engine: used_eng,
-                text,
-                words,
-                ..
-            }) => {
-                let is_pdf = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-
-                let mut warnings = Vec::new();
+        let read = engine
+            .roots()
+            .map_or(Ok(()), |roots| roots.may_read(&path_str).map(|_| ()))
+            .and_then(|()| read_document(path, options.ocr_engine, options.language));
+        match read {
+            // Filing noise as if it were the document would hide it for good.
+            Ok(read) if !read.is_readable() => {
+                review_count += 1;
+                items.push(BatchItemResult {
+                    source_file: path_str,
+                    status: "needs_review".to_string(),
+                    engine_used: Some(read.engine),
+                    searchable_pdf: None,
+                    organized_markdown: None,
+                    moved_to: None,
+                    warnings: read.warnings,
+                    error: None,
+                });
+            }
+            Ok(read) => {
+                let text = read.text();
+                let used_eng = read.engine.clone();
+                let mut warnings = read.warnings.clone();
                 let mut searchable_pdf = None;
                 if options.make_searchable_pdf {
                     let pdf_dir = out_root.join("pdf");
@@ -225,31 +235,10 @@ pub fn process_files(
                         warnings.push(format!("failed creating pdf dir: {err}"));
                     } else {
                         let pdf_out = allocate_unique_file(&pdf_dir, &format!("{stem}.pdf"));
-                        if is_pdf {
-                            match engine.dispatch(Command::PdfCreateSearchable {
-                                image_path: path_str.clone(),
-                                output_path: pdf_out.to_string_lossy().into_owned(),
-                                engine: ocr_engine.to_string(),
-                                overwrite: false,
-                            }) {
-                                Ok(CommandResult::SearchablePdf(rep)) => {
-                                    searchable_pdf = Some(rep.output_path);
-                                }
-                                Ok(_) => {}
-                                Err(err) => {
-                                    warnings.push(format!("searchable pdf from PDF failed: {err}"));
-                                }
-                            }
-                        } else {
-                            match create_searchable_pdf(
-                                &path_str,
-                                &pdf_out.to_string_lossy(),
-                                &words,
-                                &text,
-                            ) {
-                                Ok(rep) => searchable_pdf = Some(rep.output_path),
-                                Err(err) => warnings.push(format!("searchable pdf failed: {err}")),
-                            }
+                        let pages = read.pdf_pages();
+                        match create_multipage_searchable_pdf(&pages, &pdf_out.to_string_lossy()) {
+                            Ok(rep) => searchable_pdf = Some(rep.output_path),
+                            Err(err) => warnings.push(format!("searchable pdf failed: {err}")),
                         }
                     }
                 }
@@ -262,6 +251,7 @@ pub fn process_files(
                         &text,
                         Some(&path_str),
                         Some(&archive_dir.to_string_lossy()),
+                        engine.roots(),
                     ) {
                         Ok(org) => {
                             if let Err(err) = engine.dispatch(Command::CorpusRegister {
@@ -312,9 +302,6 @@ pub fn process_files(
                     error: None,
                 });
             }
-            Ok(_) => {
-                skipped_count += 1;
-            }
             Err(err) => {
                 failed_count += 1;
                 items.push(BatchItemResult {
@@ -335,6 +322,7 @@ pub fn process_files(
         inbox_dir: String::new(),
         output_dir: out_root.to_string_lossy().into_owned(),
         processed_count,
+        review_count,
         failed_count,
         skipped_count,
         items,
@@ -344,6 +332,7 @@ pub fn process_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CommandResult;
     use image::{Rgb, RgbImage};
 
     #[test]
@@ -367,6 +356,7 @@ mod tests {
             &dir.to_string_lossy(),
             None,
             "demo",
+            None,
             true,
             true,
             true,
@@ -396,6 +386,7 @@ mod tests {
             &dir.to_string_lossy(),
             None,
             "demo",
+            None,
             true,
             true,
             true,
@@ -425,6 +416,7 @@ mod tests {
             image_path: tmp_img.to_string_lossy().into_owned(),
             output_path: pdf_in.to_string_lossy().into_owned(),
             engine: "demo".to_string(),
+            language: None,
             overwrite: false,
         })?;
 
@@ -434,6 +426,7 @@ mod tests {
             &inbox.to_string_lossy(),
             None,
             "demo",
+            None,
             true,
             true,
             false,
@@ -458,6 +451,7 @@ mod tests {
             &inbox.to_string_lossy(),
             None,
             "demo",
+            None,
             true,
             true,
             false,
@@ -490,6 +484,7 @@ mod tests {
             &dir.to_string_lossy(),
             None,
             "demo",
+            None,
             false,
             false,
             true,
@@ -510,13 +505,23 @@ mod tests {
     #[test]
     fn batch_process_folder_rejects_missing_and_traversal_paths() -> Result<(), CoreError> {
         let mut eng = OcrCraftEngine::new()?;
-        let e1 = process_hot_folder(&mut eng, "../escape", None, "demo", false, false, false);
+        let e1 = process_hot_folder(
+            &mut eng,
+            "../escape",
+            None,
+            "demo",
+            None,
+            false,
+            false,
+            false,
+        );
         assert!(matches!(e1, Err(CoreError::InvalidParameter(_))));
         let e2 = process_hot_folder(
             &mut eng,
             "definitely_missing_inbox_99999",
             None,
             "demo",
+            None,
             false,
             false,
             false,

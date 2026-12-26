@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use crate::paths::plain_path;
+use crate::roots::Roots;
 use crate::CoreError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,56 +46,90 @@ fn slugify(raw: &str) -> String {
     }
 }
 
-fn detect_date(text: &str) -> Option<String> {
-    // Scan tokens for YYYY-MM-DD or DD.MM.YYYY
-    for raw_tok in text.split_whitespace() {
-        let tok = raw_tok.trim_matches(|c: char| !c.is_ascii_digit() && c != '-' && c != '.');
-        let bytes = tok.as_bytes();
-        if bytes.len() == 10
-            && bytes[4] == b'-'
-            && bytes[7] == b'-'
-            && bytes[0..4].iter().all(u8::is_ascii_digit)
-            && bytes[5..7].iter().all(u8::is_ascii_digit)
-            && bytes[8..10].iter().all(u8::is_ascii_digit)
-        {
-            return Some(tok.to_string());
-        }
-        if bytes.len() == 10
-            && bytes[2] == b'.'
-            && bytes[5] == b'.'
-            && bytes[0..2].iter().all(u8::is_ascii_digit)
-            && bytes[3..5].iter().all(u8::is_ascii_digit)
-            && bytes[6..10].iter().all(u8::is_ascii_digit)
-        {
-            let yyyy = &tok[6..10];
-            let mm = &tok[3..5];
-            let dd = &tok[0..2];
-            return Some(format!("{yyyy}-{mm}-{dd}"));
-        }
-    }
-    None
-}
+/// Stands in names and folders of documents without a known date, so that the day of filing
+/// is never taken for the day of the document.
+const UNDATED: &str = "undated";
 
-fn detect_amount(text: &str) -> Option<String> {
-    let tokens: Vec<&str> = text.split_whitespace().collect();
-    for (i, &tok) in tokens.iter().enumerate() {
-        let upper = tok.to_ascii_uppercase();
-        if upper == "EUR" || upper == "USD" || upper == "CHF" {
-            if let Some(&next) = tokens.get(i + 1) {
-                let num = next.trim_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != ',');
-                if !num.is_empty() && num.chars().any(|c| c.is_ascii_digit()) {
-                    return Some(format!("{upper} {num}"));
+/// The first date in the text. Dates that can be read in two ways are left out: 02/03/2024 is
+/// the second of March or the third of February.
+fn detect_date(text: &str) -> Option<String> {
+    text.split_whitespace().find_map(|raw| {
+        let token = raw.trim_matches(|c: char| !c.is_ascii_digit());
+        let sign = token.chars().find(|c| !c.is_ascii_digit())?;
+        let parts: Vec<&str> = token.split(sign).collect();
+        let [a, b, c] = parts.as_slice() else {
+            return None;
+        };
+        let short = |s: &str| (1..=2).contains(&s.len());
+        let (year, month, day) = match sign {
+            '-' if a.len() == 4 && b.len() == 2 && c.len() == 2 => (a, b, c),
+            '.' if short(a) && short(b) && c.len() == 4 => (c, b, a),
+            '/' if short(a) && short(b) && c.len() == 4 => {
+                let (first, second): (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
+                if first > 12 || first == second {
+                    (c, b, a)
+                } else if second > 12 {
+                    (c, a, b)
+                } else {
+                    return None;
                 }
             }
-        }
-        if let Some(rest) = tok.strip_prefix('$') {
-            let num = rest.trim_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != ',');
-            if !num.is_empty() && num.chars().any(|c| c.is_ascii_digit()) {
-                return Some(format!("USD {num}"));
+            _ => return None,
+        };
+        let date =
+            NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)?;
+        Some(date.format("%Y-%m-%d").to_string())
+    })
+}
+
+/// "1.234,56" from "1.234,56" or "(1.234,56),"; nothing if the token has letters.
+fn number_in(token: &str) -> Option<&str> {
+    let number = token.trim_matches(|c: char| !c.is_ascii_digit());
+    let plain = number
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '\''));
+    (!number.is_empty() && plain && !token.chars().any(char::is_alphabetic)).then_some(number)
+}
+
+/// The first amount with a currency, which may stand before or behind the number.
+fn detect_amount(text: &str) -> Option<String> {
+    // Signs often touch the number, words such as EUR sometimes do.
+    let spaced = text
+        .replace('\u{20ac}', " EUR ")
+        .replace('\u{a3}', " GBP ")
+        .replace('$', " USD ");
+    spaced.lines().find_map(|line| {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        tokens.iter().enumerate().find_map(|(i, token)| {
+            let word = token
+                .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+                .to_ascii_uppercase();
+            let currency = ["EUR", "USD", "CHF", "GBP"].into_iter().find(|c| {
+                word == *c
+                    || word
+                        .strip_prefix(c)
+                        .or(word.strip_suffix(c))
+                        .and_then(number_in)
+                        .is_some()
+            })?;
+            if word != currency {
+                let number = word.replace(currency, "");
+                return Some(format!("{currency} {number}"));
             }
-        }
-    }
-    None
+            let next = tokens.get(i + 1).and_then(|t| number_in(t));
+            let previous = i.checked_sub(1).and_then(|p| number_in(tokens[p]));
+            // "EUR 5,00" and "5,00 EUR": a number with cents is the amount, not "Position 7".
+            let has_cents = |n: &&str| {
+                let cents = n.rsplit(['.', ',']).next().map_or(0, str::len);
+                cents < n.len() && cents == 2
+            };
+            previous
+                .filter(has_cents)
+                .or(next)
+                .or(previous)
+                .map(|number| format!("{currency} {number}"))
+        })
+    })
 }
 
 /// Where a word or phrase first stands on its own.
@@ -272,9 +308,7 @@ pub fn classify_document(title: &str, text: &str) -> ClassificationReport {
 
     let detected_date = detect_date(text);
     let detected_amount = detect_amount(text);
-    let date_prefix = detected_date
-        .clone()
-        .unwrap_or_else(|| Utc::now().format("%Y-%m-%d").to_string());
+    let date_prefix = detected_date.clone().unwrap_or_else(|| UNDATED.to_string());
     let base_slug = slugify(title);
     let suggested_slug = format!("ocr/{category}/{date_prefix}-{base_slug}");
     let suggested_filename = format!("{date_prefix}_{category}_{base_slug}.md");
@@ -313,6 +347,7 @@ pub fn organize_and_file(
     text: &str,
     source_path: Option<&str>,
     archive_root: Option<&str>,
+    roots: Option<&Roots>,
 ) -> Result<FileOrganizeReport, CoreError> {
     let classification = classify_document(title, text);
     let year = classification
@@ -320,17 +355,10 @@ pub fn organize_and_file(
         .as_deref()
         .and_then(|d| d.get(0..4))
         .map(String::from)
-        .unwrap_or_else(|| Utc::now().format("%Y").to_string());
+        .unwrap_or_else(|| UNDATED.to_string());
 
     let root = match archive_root.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(r) => {
-            if r.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "archive_root must not contain '..'".to_string(),
-                ));
-            }
-            PathBuf::from(r)
-        }
+        Some(r) => PathBuf::from(plain_path(r, "archive_root")?),
         None => {
             let base = std::env::var("LOCALAPPDATA")
                 .map(PathBuf::from)
@@ -340,17 +368,15 @@ pub fn organize_and_file(
     };
 
     let dest_dir = root.join(&classification.category).join(&year);
+    if let Some(roots) = roots {
+        roots.may_write(&dest_dir.to_string_lossy())?;
+    }
     std::fs::create_dir_all(&dest_dir)
         .map_err(|e| CoreError::Processing(format!("failed creating archive folder: {e}")))?;
 
     let valid_src: Option<(&Path, &str)> =
         if let Some(src_raw) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
-            if src_raw.contains("..") {
-                return Err(CoreError::InvalidParameter(
-                    "source_path must not contain '..'".to_string(),
-                ));
-            }
-            let src = Path::new(src_raw);
+            let src = Path::new(plain_path(src_raw, "source_path")?);
             if src.exists() && src.is_file() {
                 let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("bin");
                 Some((src, ext))
@@ -548,6 +574,7 @@ mod tests {
             "Contract signed on 2026-05-01 between Party A and Party B.",
             None,
             Some(&dir.to_string_lossy()),
+            None,
         )?;
         assert_eq!(rep.category, "contract");
         assert!(Path::new(&rep.markdown_path).exists());
@@ -574,12 +601,14 @@ mod tests {
             "First document body",
             Some(&s1.to_string_lossy()),
             Some(&arch.to_string_lossy()),
+            None,
         )?;
         let r2 = organize_and_file(
             "scan",
             "Second document body",
             Some(&s2.to_string_lossy()),
             Some(&arch.to_string_lossy()),
+            None,
         )?;
 
         assert_ne!(r1.markdown_path, r2.markdown_path);
