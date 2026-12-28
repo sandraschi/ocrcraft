@@ -16,12 +16,12 @@
 @id	menu.help.about	OCRCraft について
 @id	ui.welcome.title	OCRCraft へようこそ
 @id	ui.welcome.show_on_startup	起動時にウェルカム画面を表示
-@id	ui.welcome.card_ocr	Quick OCR
-@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
-@id	ui.welcome.card_book	Book Scan Studio
-@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
-@id	ui.welcome.card_diff	Document Compare
-@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.welcome.card_ocr	クイック OCR
+@id	ui.welcome.card_ocr_desc	ドキュメントをドロップまたは貼り付けて、ローカルエンジンでテキストを抽出します。
+@id	ui.welcome.card_book	書籍スキャンスタジオ
+@id	ui.welcome.card_book_desc	ドラッグ可能なページカードを整理し、見開きを分割してEPUBを作成します。
+@id	ui.welcome.card_diff	ドキュメント比較
+@id	ui.welcome.card_diff_desc	契約書やスキャンの2つのバージョンを並べて比較します。
 @id	ui.nav.book_scan	書籍スキャン
 @id	ui.nav.compare	比較
 @id	ui.nav.corpus	コーパス保管庫
@@ -312,3 +312,11 @@
 @id	ui.scan.language_any	Windows の言語
 @id	ui.scan.language_hint	このコンピューターで読み取る文章の言語です。ここにない言語は、Windows の設定の「時刻と言語」、「言語と地域」で追加すると選べます。
 @id	ui.scan.sends_pages	ページをこの Web サービスに送信します。
+@id	ui.chat.toggle_wide	チャットドックの幅を切り替え
+@id	ui.chat.export_json	チャット履歴を JSON でエクスポート
+@id	ui.chat.export_md	チャット履歴を Markdown でエクスポート
+@id	ui.chat.toggle_dock	AI チャットドック切替 (Ctrl+J)
+@id	ui.nav.sidebar	サイドバー
+@id	ui.nav.topbar	トップバー
+@id	ui.corpus.stats	{words} 語 | {chars} 文字
+@id	ui.compare.match_pct	{pct}% 一致

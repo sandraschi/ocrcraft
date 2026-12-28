@@ -312,3 +312,11 @@
 @id	ui.scan.language_any	[RTL Languages of Windows]
 @id	ui.scan.language_hint	[RTL Language of the text, for reading on this PC. A language is missing here until it is added in the Windows settings under Time and language, Language and region.]
 @id	ui.scan.sends_pages	[RTL Sends the page to this web service.]
+@id	ui.chat.toggle_wide	‏‫Toggle wide chat dock‬‏
+@id	ui.chat.export_json	‏‫Export chat transcript as JSON‬‏
+@id	ui.chat.export_md	‏‫Export chat transcript as Markdown‬‏
+@id	ui.chat.toggle_dock	‏‫Toggle AI Chat Dock (Ctrl+J)‬‏
+@id	ui.nav.sidebar	‏‫Sidebar‬‏
+@id	ui.nav.topbar	‏‫Topbar‬‏
+@id	ui.corpus.stats	‏‫{words} words | {chars} chars‬‏
+@id	ui.compare.match_pct	‏‫{pct}% match‬‏

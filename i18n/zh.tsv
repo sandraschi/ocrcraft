@@ -16,12 +16,12 @@
 @id	menu.help.about	关于 OCRCraft
 @id	ui.welcome.title	欢迎使用 OCRCraft
 @id	ui.welcome.show_on_startup	启动时显示欢迎界面
-@id	ui.welcome.card_ocr	Quick OCR
-@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
-@id	ui.welcome.card_book	Book Scan Studio
-@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
-@id	ui.welcome.card_diff	Document Compare
-@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.welcome.card_ocr	快速 OCR
+@id	ui.welcome.card_ocr_desc	拖放或粘贴文档，使用本地引擎提取文本。
+@id	ui.welcome.card_book	书籍扫描工作室
+@id	ui.welcome.card_book_desc	拖放整理页面卡片、拆分跨页并生成 EPUB 电子书。
+@id	ui.welcome.card_diff	文档对比
+@id	ui.welcome.card_diff_desc	并排对比两份合同或扫描版本。
 @id	ui.nav.book_scan	书籍扫描
 @id	ui.nav.compare	对比
 @id	ui.nav.corpus	文档库
@@ -312,3 +312,11 @@
 @id	ui.scan.language_any	Windows 的语言
 @id	ui.scan.language_hint	本机读取时文字所用的语言。这里没有的语言，可在 Windows 设置的“时间和语言”、“语言和区域”中添加后选择。
 @id	ui.scan.sends_pages	会把页面发送到这个网络服务。
+@id	ui.chat.toggle_wide	切换宽聊天面板
+@id	ui.chat.export_json	将聊天记录导出为 JSON
+@id	ui.chat.export_md	将聊天记录导出为 Markdown
+@id	ui.chat.toggle_dock	切换 AI 聊天面板 (Ctrl+J)
+@id	ui.nav.sidebar	侧边栏
+@id	ui.nav.topbar	顶部栏
+@id	ui.corpus.stats	{words} 词 | {chars} 字符
+@id	ui.compare.match_pct	{pct}% 匹配

@@ -16,12 +16,12 @@
 @id	menu.help.about	OCRCraft 정보
 @id	ui.welcome.title	OCRCraft에 오신 것을 환영합니다
 @id	ui.welcome.show_on_startup	시작 시 환영 화면 표시
-@id	ui.welcome.card_ocr	Quick OCR
-@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
-@id	ui.welcome.card_book	Book Scan Studio
-@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
-@id	ui.welcome.card_diff	Document Compare
-@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.welcome.card_ocr	빠른 OCR
+@id	ui.welcome.card_ocr_desc	문서를 끌어다 놓거나 붙여넣어 로컬 엔진으로 텍스트를 추출합니다.
+@id	ui.welcome.card_book	도서 스캔 스튜디오
+@id	ui.welcome.card_book_desc	드래그 가능한 페이지 카드를 정리하고, 양면 펼침을 분할하여 EPUB을 생성합니다.
+@id	ui.welcome.card_diff	문서 비교
+@id	ui.welcome.card_diff_desc	계약서나 스캔본의 두 버전을 나란히 비교합니다.
 @id	ui.nav.book_scan	도서 스캔
 @id	ui.nav.compare	비교
 @id	ui.nav.corpus	문서 보관함
@@ -312,3 +312,11 @@
 @id	ui.scan.language_any	Windows 언어
 @id	ui.scan.language_hint	이 컴퓨터에서 읽을 텍스트의 언어입니다. 여기에 없는 언어는 Windows 설정의 시간 및 언어, 언어 및 지역에서 추가하면 선택할 수 있습니다.
 @id	ui.scan.sends_pages	페이지를 이 웹 서비스로 보냅니다.
+@id	ui.chat.toggle_wide	넓은 채팅 도크 전환
+@id	ui.chat.export_json	채팅 기록을 JSON으로 내보내기
+@id	ui.chat.export_md	채팅 기록을 Markdown으로 내보내기
+@id	ui.chat.toggle_dock	AI 채팅 도크 전환 (Ctrl+J)
+@id	ui.nav.sidebar	사이드바
+@id	ui.nav.topbar	상단 바
+@id	ui.corpus.stats	{words} 단어 | {chars} 글자
+@id	ui.compare.match_pct	{pct}% 일치

@@ -16,12 +16,12 @@
 @id	menu.help.about	Acerca de OCRCraft
 @id	ui.welcome.title	Bienvenido a OCRCraft
 @id	ui.welcome.show_on_startup	Mostrar pantalla de bienvenida al inicio
-@id	ui.welcome.card_ocr	Quick OCR
-@id	ui.welcome.card_ocr_desc	Drop or paste a document and extract text with local engines.
-@id	ui.welcome.card_book	Book Scan Studio
-@id	ui.welcome.card_book_desc	Organize draggable page cards, split spreads, and assemble EPUBs.
-@id	ui.welcome.card_diff	Document Compare
-@id	ui.welcome.card_diff_desc	Compare two contract or scan versions side-by-side.
+@id	ui.welcome.card_ocr	OCR rápido
+@id	ui.welcome.card_ocr_desc	Suelta o pega un documento y extrae texto con motores locales.
+@id	ui.welcome.card_book	Estudio de escaneo de libros
+@id	ui.welcome.card_book_desc	Organiza tarjetas de páginas arrastrables, divide páginas dobles y ensambla EPUB.
+@id	ui.welcome.card_diff	Comparación de documentos
+@id	ui.welcome.card_diff_desc	Compara dos versiones de un contrato o escaneo lado a lado.
 @id	ui.nav.book_scan	Escaner Libro
 @id	ui.nav.compare	Comparar
 @id	ui.nav.corpus	Archivo Corpus
@@ -312,3 +312,11 @@
 @id	ui.scan.language_any	Idiomas de Windows
 @id	ui.scan.language_hint	Idioma del texto, para la lectura en este ordenador. Un idioma falta aquí hasta que se añade en la configuración de Windows, en Hora e idioma, Idioma y región.
 @id	ui.scan.sends_pages	Envía la página a este servicio web.
+@id	ui.chat.toggle_wide	Alternar panel de chat ancho
+@id	ui.chat.export_json	Exportar transcripción del chat como JSON
+@id	ui.chat.export_md	Exportar transcripción del chat como Markdown
+@id	ui.chat.toggle_dock	Alternar panel de Chat IA (Ctrl+J)
+@id	ui.nav.sidebar	Barra lateral
+@id	ui.nav.topbar	Barra superior
+@id	ui.corpus.stats	{words} palabras | {chars} caracteres
+@id	ui.compare.match_pct	{pct}% de coincidencia

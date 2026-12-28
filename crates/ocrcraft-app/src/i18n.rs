@@ -24,18 +24,6 @@ pub enum Locale {
 }
 
 impl Locale {
-    pub const ALL: [Self; 9] = [
-        Self::En,
-        Self::De,
-        Self::Fr,
-        Self::Es,
-        Self::Ja,
-        Self::Ko,
-        Self::Zh,
-        Self::EnXa,
-        Self::ArXb,
-    ];
-
     pub fn code(self) -> &'static str {
         match self {
             Self::En => "en",
@@ -47,21 +35,6 @@ impl Locale {
             Self::Zh => "zh",
             Self::EnXa => "en-XA",
             Self::ArXb => "ar-XB",
-        }
-    }
-
-    /// ASCII-safe display name (follows Craft i18n standard so font fallback never shows tofu).
-    pub fn display_name(self) -> &'static str {
-        match self {
-            Self::En => "English (en)",
-            Self::De => "Deutsch (de)",
-            Self::Fr => "Francais (fr)",
-            Self::Es => "Espanol (es)",
-            Self::Ja => "Nihongo (ja)",
-            Self::Ko => "Hangugeo (ko)",
-            Self::Zh => "Zhongwen (zh)",
-            Self::EnXa => "Pseudo-Locale (en-XA)",
-            Self::ArXb => "RTL Pseudo (ar-XB)",
         }
     }
 
@@ -146,24 +119,69 @@ fn parse_tsv(raw: &str) -> HashMap<String, String> {
 mod tests {
     use super::*;
 
+    const ALL_CATALOGS: [(&str, &str); 9] = [
+        ("en", EN_TSV),
+        ("de", DE_TSV),
+        ("fr", FR_TSV),
+        ("es", ES_TSV),
+        ("ja", JA_TSV),
+        ("ko", KO_TSV),
+        ("zh", ZH_TSV),
+        ("en-XA", EN_XA_TSV),
+        ("ar-XB", AR_XB_TSV),
+    ];
+
+    fn extract_placeholders(s: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'{' {
+                if let Some(end) = s[i + 1..].find('}') {
+                    let inner = &s[i + 1..i + 1 + end];
+                    if !inner.is_empty()
+                        && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        out.push(inner.to_string());
+                    }
+                    i += end + 2;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        out.sort();
+        out
+    }
+
+    fn has_cjk(s: &str) -> bool {
+        s.chars().any(|c| {
+            ('\u{3040}'..='\u{30FF}').contains(&c)
+                || ('\u{4E00}'..='\u{9FFF}').contains(&c)
+                || ('\u{3400}'..='\u{4DBF}').contains(&c)
+        })
+    }
+
+    fn has_hangul(s: &str) -> bool {
+        s.chars().any(|c| {
+            ('\u{AC00}'..='\u{D7AF}').contains(&c) || ('\u{1100}'..='\u{11FF}').contains(&c)
+        })
+    }
+
     #[test]
     fn all_day_one_catalogs_have_matching_keys() {
         let en = parse_tsv(EN_TSV);
         assert!(!en.is_empty());
-        for (name, raw) in [
-            ("de", DE_TSV),
-            ("fr", FR_TSV),
-            ("es", ES_TSV),
-            ("ja", JA_TSV),
-            ("ko", KO_TSV),
-            ("zh", ZH_TSV),
-            ("en-XA", EN_XA_TSV),
-            ("ar-XB", AR_XB_TSV),
-        ] {
+        for (name, raw) in ALL_CATALOGS {
+            if name == "en" {
+                continue;
+            }
             let map = parse_tsv(raw);
             assert_eq!(en.len(), map.len(), "{name}.tsv key count mismatch");
             for key in en.keys() {
                 assert!(map.contains_key(key), "missing {name} key: {key}");
+                let val = map.get(key).map(String::as_str).unwrap_or("");
+                assert!(!val.trim().is_empty(), "empty {name} value for key: {key}");
             }
         }
         assert_ne!(Catalog::load(Locale::De).tr("menu.file"), "File");
@@ -180,5 +198,83 @@ mod tests {
             Catalog::load(Locale::ArXb).tr("product.name"),
             "product.name"
         );
+    }
+
+    #[test]
+    fn cjk_and_hangul_catalogs_use_native_scripts() {
+        let en = parse_tsv(EN_TSV);
+        let skip = ["product.name"];
+        for (code, raw) in [("ja", JA_TSV), ("zh", ZH_TSV)] {
+            let map = parse_tsv(raw);
+            for key in en.keys() {
+                if skip.contains(&key.as_str()) {
+                    continue;
+                }
+                let val = map.get(key).map(String::as_str).unwrap_or("");
+                assert!(
+                    has_cjk(val),
+                    "locale {code} key '{key}' lacks CJK script: '{val}'"
+                );
+            }
+        }
+
+        let ko = parse_tsv(KO_TSV);
+        for key in en.keys() {
+            if skip.contains(&key.as_str()) {
+                continue;
+            }
+            let val = ko.get(key).map(String::as_str).unwrap_or("");
+            assert!(
+                has_hangul(val),
+                "locale ko key '{key}' lacks Hangul script: '{val}'"
+            );
+        }
+    }
+
+    #[test]
+    fn european_locales_have_distinct_translations() {
+        let en = parse_tsv(EN_TSV);
+        let prose_keys: Vec<&String> = en
+            .iter()
+            .filter(|(_, v)| v.len() >= 20 && !v.starts_with("http"))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(!prose_keys.is_empty());
+
+        for (code, raw) in [("de", DE_TSV), ("fr", FR_TSV), ("es", ES_TSV)] {
+            let map = parse_tsv(raw);
+            for key in &prose_keys {
+                let en_val = en.get(*key).map(String::as_str).unwrap_or("");
+                let val = map.get(*key).map(String::as_str).unwrap_or("");
+                assert_ne!(
+                    val, en_val,
+                    "locale {code} key '{key}' is untranslated English: '{val}'"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn placeholders_match_and_zero_em_dashes_across_all_catalogs() {
+        let en = parse_tsv(EN_TSV);
+        for (code, raw) in ALL_CATALOGS {
+            assert!(
+                !raw.contains('\u{2014}'),
+                "locale {code} contains forbidden em dash (U+2014)"
+            );
+            if code == "en" {
+                continue;
+            }
+            let map = parse_tsv(raw);
+            for (k, en_val) in &en {
+                if let Some(other_val) = map.get(k) {
+                    assert_eq!(
+                        extract_placeholders(en_val),
+                        extract_placeholders(other_val),
+                        "placeholder mismatch in {code} key '{k}'"
+                    );
+                }
+            }
+        }
     }
 }
