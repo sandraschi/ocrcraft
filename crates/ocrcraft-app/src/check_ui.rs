@@ -11,7 +11,7 @@ use ocrcraft_core::CommandResult;
 
 use crate::i18n::Catalog;
 use crate::scan_desk::PageCard;
-use crate::theme::{skin_card, warn_color, SkinPalette};
+use crate::theme::{error_color, skin_card, warn_color, SkinPalette};
 use crate::{open_worker_engine, table_layout, BgResult, OcrCraftApp};
 
 /// Longest side of the picture used for checking; the page cards only hold a small one.
@@ -336,8 +336,8 @@ fn draw_scan(
                 for (i, (word, state)) in boxes {
                     let color = match state {
                         WordState::AsRead => palette.accent_a,
-                        WordState::Corrected => egui::Color32::from_rgb(20, 140, 60),
-                        WordState::Removed => egui::Color32::from_rgb(206, 48, 58),
+                        WordState::Corrected => palette.accent_ok,
+                        WordState::Removed => error_color(palette),
                     };
                     let place = on_screen(word.bbox);
                     if current == Some(i) {

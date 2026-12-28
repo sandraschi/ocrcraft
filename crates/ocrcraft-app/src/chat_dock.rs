@@ -125,14 +125,14 @@ impl ChatDockState {
                         let max_lbl = if self.maximized { "<<" } else { ">>" };
                         if ui
                             .small_button(max_lbl)
-                            .on_hover_text("Toggle wide chat dock")
+                            .on_hover_text(catalog.tr("ui.chat.toggle_wide"))
                             .clicked()
                         {
                             self.maximized = !self.maximized;
                         }
                         if ui
                             .small_button("JSON")
-                            .on_hover_text("Export chat transcript as JSON")
+                            .on_hover_text(catalog.tr("ui.chat.export_json"))
                             .clicked()
                             && !self.messages.is_empty()
                         {
@@ -161,7 +161,7 @@ impl ChatDockState {
                         }
                         if ui
                             .small_button("MD")
-                            .on_hover_text("Export chat transcript as Markdown")
+                            .on_hover_text(catalog.tr("ui.chat.export_md"))
                             .clicked()
                             && !self.messages.is_empty()
                         {

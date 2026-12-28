@@ -1,9 +1,10 @@
+use craft_biz_ui::theme::{tone_colors, Tone};
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
 use serde::{Deserialize, Serialize};
 
 pub use craft_biz_ui::skins::{
-    paint_backdrop, skin_card, skin_settings_card, status_led, theme_toggle_button, BackdropStyle,
-    SkinId, SkinPalette, SkinState,
+    paint_backdrop, skin_card, skin_settings_card, skin_toolbar_controls, status_led, SkinId,
+    SkinPalette, SkinState,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -30,20 +31,12 @@ impl NavLayout {
 }
 
 pub fn error_color(palette: &SkinPalette) -> Color32 {
-    if palette.is_light {
-        Color32::from_rgb(206, 48, 58)
-    } else {
-        Color32::from_rgb(242, 92, 102)
-    }
+    tone_colors(Tone::Danger, !palette.is_light).0
 }
 
 /// Notes that need attention; readable on a card in every skin.
 pub fn warn_color(palette: &SkinPalette) -> Color32 {
-    if palette.is_light {
-        Color32::from_rgb(146, 78, 0)
-    } else {
-        Color32::from_rgb(255, 184, 77)
-    }
+    tone_colors(Tone::Warn, !palette.is_light).0
 }
 
 pub fn pill_badge(ui: &mut egui::Ui, palette: &SkinPalette, text: &str, color: Color32) {

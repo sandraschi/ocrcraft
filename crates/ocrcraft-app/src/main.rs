@@ -38,6 +38,8 @@ use ocrcraft_core::page_images::page_images;
 use ocrcraft_core::page_text::save_upright;
 use ocrcraft_core::{Command, CommandResult, OcrCraftEngine};
 
+use craft_biz_ui::i18n::{locale_selector, AppLocale, LocaleState};
+
 use crate::chat_dock::{ChatDockAction, ChatDockState};
 use crate::corpus_ui::{CorpusAction, CorpusUiState};
 use crate::help::{HelpState, HelpTab};
@@ -46,8 +48,8 @@ use crate::llm_chat::{list_ollama_models, stream_ollama_chat, ChatMessage};
 use crate::prefs::{default_prefs_path, load_prefs, save_prefs, AppPrefs};
 use crate::scan_desk::{PageCard, PagePile, PhotoKind, ScanDesk};
 use crate::theme::{
-    error_color, name_control, paint_backdrop, skin_card, skin_settings_card, status_led,
-    theme_toggle_button, BackdropStyle, NavLayout, SkinId, SkinState,
+    error_color, name_control, paint_backdrop, skin_card, skin_settings_card,
+    skin_toolbar_controls, status_led, NavLayout, SkinId, SkinState,
 };
 use crate::welcome::{draw_ocrcraft_emblem, draw_welcome_screen, WelcomeAction, WelcomeReadiness};
 
@@ -171,6 +173,7 @@ struct OcrCraftApp {
     engine: OcrCraftEngine,
     prefs: AppPrefs,
     locale: Locale,
+    locale_state: LocaleState,
     catalog: Catalog,
     show_welcome: bool,
     active_view: ActiveView,
@@ -245,7 +248,14 @@ impl OcrCraftApp {
     }
 
     fn with_state(engine: OcrCraftEngine, prefs: AppPrefs) -> Self {
-        let locale = Locale::from_code(&prefs.locale);
+        let mut locale_state = LocaleState::load("ocrcraft");
+        let locale = if prefs.locale != "en" {
+            let loc = Locale::from_code(&prefs.locale);
+            locale_state.locale = AppLocale::from_code(loc.code());
+            loc
+        } else {
+            Locale::from_code(locale_state.locale.code())
+        };
         let show_welcome = prefs.show_welcome_on_startup;
         let selected_engine = prefs.default_engine.clone();
         let chat_dock = ChatDockState::new(prefs.chat_dock_open, &prefs.chat_personality);
@@ -254,6 +264,7 @@ impl OcrCraftApp {
             engine,
             prefs,
             locale,
+            locale_state,
             catalog: Catalog::load(locale),
             show_welcome,
             active_view: ActiveView::Scan(ScanDesk::Doc),
@@ -330,6 +341,8 @@ impl OcrCraftApp {
 
     fn set_locale(&mut self, locale: Locale) {
         self.locale = locale;
+        self.locale_state
+            .select(AppLocale::from_code(locale.code()));
         self.catalog = Catalog::load(locale);
         self.prefs.locale = locale.code().to_string();
         self.persist_prefs();
@@ -1009,7 +1022,7 @@ impl OcrCraftApp {
                         ui.small(busy);
                     }
 
-                    // Right-aligned quick controls: Help, Locale, Light/Dark, Sidebar/Topbar, AI Chat Dock
+                    // Right-aligned quick controls: Help, AI Chat Dock, Locale, Skin Toolbar, Nav Layout
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .small_button("?")
@@ -1018,41 +1031,30 @@ impl OcrCraftApp {
                         {
                             self.help.open_tab(HelpTab::Quickstart);
                         }
+                        let chat_base = self.catalog.tr("ui.nav.chat");
                         let chat_tag = if self.chat_dock.open {
-                            "Chat *"
+                            format!("{chat_base} *")
                         } else {
-                            "Chat"
+                            chat_base.to_string()
                         };
                         if ui
                             .small_button(chat_tag)
-                            .on_hover_text("Toggle AI Chat Dock (Ctrl+J)")
+                            .on_hover_text(self.catalog.tr("ui.chat.toggle_dock"))
                             .clicked()
                         {
                             self.chat_dock.open = !self.chat_dock.open;
                             self.prefs.chat_dock_open = self.chat_dock.open;
                             self.persist_prefs();
                         }
-                        let mut cur_loc = self.locale;
-                        let list = egui::ComboBox::from_id_salt("topbar_locale")
-                            .width(56.0)
-                            .selected_text(cur_loc.short_code())
-                            .show_ui(ui, |ui| {
-                                for loc in Locale::ALL {
-                                    if ui
-                                        .selectable_value(&mut cur_loc, loc, loc.display_name())
-                                        .changed()
-                                    {
-                                        self.set_locale(cur_loc);
-                                    }
-                                }
-                            });
-                        name_control(&list.response, self.catalog.tr("ui.settings.language"));
-                        if theme_toggle_button(ui, palette.is_light) {
-                            self.skin.toggle_daylight();
+                        if locale_selector(ui, "ocrcraft_top_locale", &mut self.locale_state.locale)
+                        {
+                            let picked = Locale::from_code(self.locale_state.locale.code());
+                            self.set_locale(picked);
                         }
+                        skin_toolbar_controls(ui, &mut self.skin);
                         let nav_tag = match self.prefs.nav_layout {
-                            NavLayout::Sidebar => "Topbar",
-                            NavLayout::Topbar => "Sidebar",
+                            NavLayout::Sidebar => self.catalog.tr("ui.nav.topbar"),
+                            NavLayout::Topbar => self.catalog.tr("ui.nav.sidebar"),
                         };
                         if ui
                             .small_button(nav_tag)
@@ -1548,11 +1550,7 @@ impl eframe::App for OcrCraftApp {
             });
 
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(palette.canvas)
-                    .inner_margin(egui::Margin::same(10)),
-            )
+            .frame(egui::Frame::NONE)
             .show(ui, |ui| {
                 let t = if self.skin.animate_backdrop {
                     ctx.input(|i| i.time) as f32
@@ -1567,459 +1565,471 @@ impl eframe::App for OcrCraftApp {
                     0.45,
                     self.skin.backdrop_intensity,
                 );
-                if self.skin.animate_backdrop && self.skin.backdrop != BackdropStyle::Solid {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(33));
+                if self.skin.animate_backdrop && self.skin.backdrop.animated() {
+                    ctx.request_repaint();
                 }
-                match self.active_view {
-                    ActiveView::Scan(_) => self.draw_scan_desk(ui, &palette),
-                    ActiveView::PdfStudio => self.draw_pdf_studio(ui, &palette),
-                    ActiveView::Compare => {
-                        ui.columns(2, |cols| {
-                            cols[0].add(
-                                egui::TextEdit::multiline(&mut self.left_diff)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(8),
-                            );
-                            cols[1].add(
-                                egui::TextEdit::multiline(&mut self.right_diff)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(8),
-                            );
-                        });
-                        if ui.button(self.catalog.tr("ui.action.compare")).clicked() {
-                            if let Ok(CommandResult::Diff(rep)) =
-                                self.engine.dispatch(Command::DiffCompare {
-                                    left_text: self.left_diff.clone(),
-                                    right_text: self.right_diff.clone(),
-                                    left_label: "Original".to_string(),
-                                    right_label: "Revised".to_string(),
-                                })
-                            {
-                                self.diff_output = format!(
-                                    "{:.2}% match\n\n{}",
-                                    rep.similarity_percent, rep.unified_diff
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| match self.active_view {
+                        ActiveView::Scan(_) => self.draw_scan_desk(ui, &palette),
+                        ActiveView::PdfStudio => self.draw_pdf_studio(ui, &palette),
+                        ActiveView::Compare => {
+                            skin_card(ui, &palette, |ui| {
+                                ui.columns(2, |cols| {
+                                    cols[0].add(
+                                        egui::TextEdit::multiline(&mut self.left_diff)
+                                            .desired_width(f32::INFINITY)
+                                            .desired_rows(8),
+                                    );
+                                    cols[1].add(
+                                        egui::TextEdit::multiline(&mut self.right_diff)
+                                            .desired_width(f32::INFINITY)
+                                            .desired_rows(8),
+                                    );
+                                });
+                                if ui.button(self.catalog.tr("ui.action.compare")).clicked() {
+                                    if let Ok(CommandResult::Diff(rep)) =
+                                        self.engine.dispatch(Command::DiffCompare {
+                                            left_text: self.left_diff.clone(),
+                                            right_text: self.right_diff.clone(),
+                                            left_label: "Original".to_string(),
+                                            right_label: "Revised".to_string(),
+                                        })
+                                    {
+                                        let pct = format!("{:.2}", rep.similarity_percent);
+                                        let hdr = self
+                                            .catalog
+                                            .tr("ui.compare.match_pct")
+                                            .replace("{pct}", &pct);
+                                        self.diff_output = format!("{hdr}\n\n{}", rep.unified_diff);
+                                    }
+                                }
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut self.diff_output)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(10),
                                 );
+                            });
+                        }
+                        ActiveView::Corpus => {
+                            if !self.corpus_ui.loaded {
+                                self.refresh_corpus();
+                            }
+                            let act = self.corpus_ui.draw(ui, &palette, &self.catalog);
+                            match act {
+                                CorpusAction::None => {}
+                                CorpusAction::Refresh => self.refresh_corpus(),
+                                CorpusAction::OpenInWorkspace(doc) => {
+                                    let title = doc.title.clone();
+                                    self.open_from_depot(&ctx, doc);
+                                    self.show_desk(ScanDesk::Doc);
+                                    self.push_log("INFO", format!("Opened '{title}' in Doc Scan"));
+                                }
+                                CorpusAction::SendToCompareLeft(doc) => {
+                                    self.left_diff = doc.ocr_text;
+                                    self.active_view = ActiveView::Compare;
+                                    self.push_log(
+                                        "INFO",
+                                        format!("Loaded '{}' into Compare (Left)", doc.title),
+                                    );
+                                }
+                                CorpusAction::SendToCompareRight(doc) => {
+                                    self.right_diff = doc.ocr_text;
+                                    self.active_view = ActiveView::Compare;
+                                    self.push_log(
+                                        "INFO",
+                                        format!("Loaded '{}' into Compare (Right)", doc.title),
+                                    );
+                                }
+                                CorpusAction::AskAi(doc) => {
+                                    let title = doc.title.clone();
+                                    self.open_from_depot(&ctx, doc);
+                                    self.chat_dock.open = true;
+                                    self.prefs.chat_dock_open = true;
+                                    self.persist_prefs();
+                                    self.push_log(
+                                        "INFO",
+                                        format!("Attached '{}' to AI Chat Dock", title),
+                                    );
+                                }
+                                CorpusAction::ExportDocx(doc) => {
+                                    if let Some(chosen) = rfd::FileDialog::new()
+                                        .add_filter("Word Document", &["docx"])
+                                        .set_file_name(format!("{}.docx", doc.title))
+                                        .save_file()
+                                    {
+                                        match self.engine.dispatch(Command::ExportDocx {
+                                            text: doc.ocr_text,
+                                            output_path: chosen.to_string_lossy().into_owned(),
+                                            title: Some(doc.title),
+                                            overwrite: true,
+                                        }) {
+                                            Ok(CommandResult::Export(rep)) => {
+                                                self.push_log(
+                                                    "INFO",
+                                                    format!("Exported DOCX -> {}", rep.output_path),
+                                                );
+                                            }
+                                            Err(err) => self.push_log("ERR", err.to_string()),
+                                            Ok(_) => {}
+                                        }
+                                    }
+                                }
+                                CorpusAction::ExportRtf(doc) => {
+                                    if let Some(chosen) = rfd::FileDialog::new()
+                                        .add_filter("Rich Text", &["rtf"])
+                                        .set_file_name(format!("{}.rtf", doc.title))
+                                        .save_file()
+                                    {
+                                        match self.engine.dispatch(Command::ExportRtf {
+                                            text: doc.ocr_text,
+                                            output_path: chosen.to_string_lossy().into_owned(),
+                                            title: Some(doc.title),
+                                            overwrite: true,
+                                        }) {
+                                            Ok(CommandResult::Export(rep)) => {
+                                                self.push_log(
+                                                    "INFO",
+                                                    format!("Exported RTF -> {}", rep.output_path),
+                                                );
+                                            }
+                                            Err(err) => self.push_log("ERR", err.to_string()),
+                                            Ok(_) => {}
+                                        }
+                                    }
+                                }
+                                CorpusAction::ExportMd(doc) => {
+                                    if let Some(chosen) = rfd::FileDialog::new()
+                                        .add_filter("Markdown", &["md"])
+                                        .set_file_name(format!("{}.md", doc.title))
+                                        .save_file()
+                                    {
+                                        let body = format!("# {}\n\n{}\n", doc.title, doc.ocr_text);
+                                        match std::fs::write(&chosen, body) {
+                                            Ok(()) => self.push_log(
+                                                "INFO",
+                                                format!("Exported MD -> {}", chosen.display()),
+                                            ),
+                                            Err(e) => self
+                                                .push_log("ERR", format!("MD write failed: {e}")),
+                                        }
+                                    }
+                                }
+                                CorpusAction::PublishWikiCraft(doc) => {
+                                    match self.engine.dispatch(Command::WikiCraftPublish {
+                                        title: doc.title,
+                                        ocr_text: doc.ocr_text,
+                                        slug: None,
+                                        source_path: if doc.source_path.is_empty() {
+                                            None
+                                        } else {
+                                            Some(doc.source_path)
+                                        },
+                                        tags: doc.tags,
+                                    }) {
+                                        Ok(CommandResult::WikiPublish(rep)) => {
+                                            self.push_log(
+                                                "INFO",
+                                                format!(
+                                                    "WikiCraft ({}) -> {}",
+                                                    rep.delivered_via, rep.slug
+                                                ),
+                                            );
+                                        }
+                                        Err(err) => self.push_log("ERR", err.to_string()),
+                                        Ok(_) => {}
+                                    }
+                                }
+                                CorpusAction::DeleteDoc(id) => {
+                                    match self.engine.delete_corpus_doc(&id) {
+                                        Ok(true) => {
+                                            self.refresh_corpus();
+                                            self.push_log(
+                                                "INFO",
+                                                format!("Deleted corpus document {id}"),
+                                            );
+                                        }
+                                        Ok(false) => self
+                                            .push_log("WARN", format!("Document not found: {id}")),
+                                        Err(err) => self.push_log("ERR", err.to_string()),
+                                    }
+                                }
                             }
                         }
-                        ui.add(
-                            egui::TextEdit::multiline(&mut self.diff_output)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(10),
-                        );
-                    }
-                    ActiveView::Corpus => {
-                        if !self.corpus_ui.loaded {
-                            self.refresh_corpus();
-                        }
-                        let act = self.corpus_ui.draw(ui, &palette, &self.catalog);
-                        match act {
-                            CorpusAction::None => {}
-                            CorpusAction::Refresh => self.refresh_corpus(),
-                            CorpusAction::OpenInWorkspace(doc) => {
-                                let title = doc.title.clone();
-                                self.open_from_depot(&ctx, doc);
-                                self.show_desk(ScanDesk::Doc);
-                                self.push_log("INFO", format!("Opened '{title}' in Doc Scan"));
-                            }
-                            CorpusAction::SendToCompareLeft(doc) => {
-                                self.left_diff = doc.ocr_text;
-                                self.active_view = ActiveView::Compare;
-                                self.push_log(
-                                    "INFO",
-                                    format!("Loaded '{}' into Compare (Left)", doc.title),
-                                );
-                            }
-                            CorpusAction::SendToCompareRight(doc) => {
-                                self.right_diff = doc.ocr_text;
-                                self.active_view = ActiveView::Compare;
-                                self.push_log(
-                                    "INFO",
-                                    format!("Loaded '{}' into Compare (Right)", doc.title),
-                                );
-                            }
-                            CorpusAction::AskAi(doc) => {
-                                let title = doc.title.clone();
-                                self.open_from_depot(&ctx, doc);
+                        ActiveView::Chat => {
+                            if !self.chat_dock.open {
                                 self.chat_dock.open = true;
                                 self.prefs.chat_dock_open = true;
                                 self.persist_prefs();
-                                self.push_log(
-                                    "INFO",
-                                    format!("Attached '{}' to AI Chat Dock", title),
-                                );
                             }
-                            CorpusAction::ExportDocx(doc) => {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Word Document", &["docx"])
-                                    .set_file_name(format!("{}.docx", doc.title))
-                                    .save_file()
-                                {
-                                    match self.engine.dispatch(Command::ExportDocx {
-                                        text: doc.ocr_text,
-                                        output_path: chosen.to_string_lossy().into_owned(),
-                                        title: Some(doc.title),
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.push_log(
-                                                "INFO",
-                                                format!("Exported DOCX -> {}", rep.output_path),
-                                            );
-                                        }
-                                        Err(err) => self.push_log("ERR", err.to_string()),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            CorpusAction::ExportRtf(doc) => {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Rich Text", &["rtf"])
-                                    .set_file_name(format!("{}.rtf", doc.title))
-                                    .save_file()
-                                {
-                                    match self.engine.dispatch(Command::ExportRtf {
-                                        text: doc.ocr_text,
-                                        output_path: chosen.to_string_lossy().into_owned(),
-                                        title: Some(doc.title),
-                                        overwrite: true,
-                                    }) {
-                                        Ok(CommandResult::Export(rep)) => {
-                                            self.push_log(
-                                                "INFO",
-                                                format!("Exported RTF -> {}", rep.output_path),
-                                            );
-                                        }
-                                        Err(err) => self.push_log("ERR", err.to_string()),
-                                        Ok(_) => {}
-                                    }
-                                }
-                            }
-                            CorpusAction::ExportMd(doc) => {
-                                if let Some(chosen) = rfd::FileDialog::new()
-                                    .add_filter("Markdown", &["md"])
-                                    .set_file_name(format!("{}.md", doc.title))
-                                    .save_file()
-                                {
-                                    let body = format!("# {}\n\n{}\n", doc.title, doc.ocr_text);
-                                    match std::fs::write(&chosen, body) {
-                                        Ok(()) => self.push_log(
-                                            "INFO",
-                                            format!("Exported MD -> {}", chosen.display()),
-                                        ),
-                                        Err(e) => {
-                                            self.push_log("ERR", format!("MD write failed: {e}"))
-                                        }
-                                    }
-                                }
-                            }
-                            CorpusAction::PublishWikiCraft(doc) => {
-                                match self.engine.dispatch(Command::WikiCraftPublish {
-                                    title: doc.title,
-                                    ocr_text: doc.ocr_text,
-                                    slug: None,
-                                    source_path: if doc.source_path.is_empty() {
-                                        None
-                                    } else {
-                                        Some(doc.source_path)
-                                    },
-                                    tags: doc.tags,
-                                }) {
-                                    Ok(CommandResult::WikiPublish(rep)) => {
-                                        self.push_log(
-                                            "INFO",
-                                            format!(
-                                                "WikiCraft ({}) -> {}",
-                                                rep.delivered_via, rep.slug
-                                            ),
-                                        );
-                                    }
-                                    Err(err) => self.push_log("ERR", err.to_string()),
-                                    Ok(_) => {}
-                                }
-                            }
-                            CorpusAction::DeleteDoc(id) => match self.engine.delete_corpus_doc(&id)
-                            {
-                                Ok(true) => {
-                                    self.refresh_corpus();
-                                    self.push_log("INFO", format!("Deleted corpus document {id}"));
-                                }
-                                Ok(false) => {
-                                    self.push_log("WARN", format!("Document not found: {id}"))
-                                }
-                                Err(err) => self.push_log("ERR", err.to_string()),
-                            },
-                        }
-                    }
-                    ActiveView::Chat => {
-                        if !self.chat_dock.open {
-                            self.chat_dock.open = true;
-                            self.prefs.chat_dock_open = true;
-                            self.persist_prefs();
-                        }
-                        let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
-                        let dock_hint = self.catalog.tr("ui.chat.dock_open_hint").to_string();
-                        let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
-                        skin_card(ui, &palette, |ui| {
-                            ui.heading(&dock_title);
-                            ui.add_space(6.0);
-                            ui.label(&dock_hint);
-                            ui.add_space(8.0);
-                            if ui.button(&ret_ws).clicked() {
-                                self.show_desk(self.desk);
-                            }
-                        });
-                    }
-                    ActiveView::Log => {
-                        let clear_lbl = self.catalog.tr("ui.log.clear").to_string();
-                        let open_lbl = self.catalog.tr("ui.log.open_scans").to_string();
-                        ui.horizontal(|ui| {
-                            if ui.button(&open_lbl).clicked() {
-                                if let Ok(base) = std::env::var("LOCALAPPDATA") {
-                                    let dir = PathBuf::from(base).join("ocrcraft").join("scans");
-                                    let _ = std::fs::create_dir_all(&dir);
-                                    #[cfg(target_os = "windows")]
-                                    {
-                                        let _ = std::process::Command::new("explorer.exe")
-                                            .arg(&dir)
-                                            .spawn();
-                                    }
-                                }
-                            }
-                            if ui.button(&clear_lbl).clicked() {
-                                self.logs.clear();
-                            }
-                        });
-                        ui.separator();
-                        egui::ScrollArea::vertical()
-                            .id_salt("log_scroll")
-                            .show(ui, |ui| {
-                                for entry in self.logs.iter().rev() {
-                                    let col = match entry.level {
-                                        "ERR" => error_color(&palette),
-                                        "WARN" => palette.accent_warn,
-                                        _ => palette.text_primary,
-                                    };
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "[{}] [{}] {}",
-                                            entry.time, entry.level, entry.message
-                                        ))
-                                        .monospace()
-                                        .color(col),
-                                    );
+                            let dock_title = self.catalog.tr("ui.chat.dock_open_title").to_string();
+                            let dock_hint = self.catalog.tr("ui.chat.dock_open_hint").to_string();
+                            let ret_ws = self.catalog.tr("ui.chat.return_workspace").to_string();
+                            skin_card(ui, &palette, |ui| {
+                                ui.heading(&dock_title);
+                                ui.add_space(6.0);
+                                ui.label(&dock_hint);
+                                ui.add_space(8.0);
+                                if ui.button(&ret_ws).clicked() {
+                                    self.show_desk(self.desk);
                                 }
                             });
-                    }
-                    ActiveView::Settings => {
-                        let title_lbl = self.catalog.tr("ui.settings.title").to_string();
-                        let theme_lbl = self.catalog.tr("ui.settings.theme").to_string();
-                        let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
-                        let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
-                        let src_lbl = self.catalog.tr("ui.settings.scan_source").to_string();
-                        let duplex_lbl = self.catalog.tr("ui.settings.duplex").to_string();
-                        let split_lbl =
-                            self.catalog.tr("ui.settings.auto_split_spread").to_string();
-                        let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
-                        let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
-                        let welcome_lbl = self.catalog.tr("ui.welcome.show_on_startup").to_string();
-                        let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
-                        let host_lbl = self.catalog.tr("ui.settings.ollama_host").to_string();
-                        let model_lbl = self.catalog.tr("ui.settings.ollama_model").to_string();
-                        let test_lbl = self.catalog.tr("ui.settings.test_ollama").to_string();
-                        let escl_lbl = self.catalog.tr("ui.settings.escl_url").to_string();
-                        let save_lbl = self.catalog.tr("ui.settings.save").to_string();
-
-                        ui.heading(&title_lbl);
-                        ui.separator();
-
-                        let nav_layout_lbl = self.catalog.tr("ui.settings.nav_layout").to_string();
-                        let _ = &theme_lbl;
-                        skin_settings_card(ui, &mut self.skin);
-                        ui.add_space(8.0);
-                        skin_card(ui, &palette, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(&nav_layout_lbl);
-                                if ui
-                                    .selectable_value(
-                                        &mut self.prefs.nav_layout,
-                                        NavLayout::Sidebar,
-                                        "Sidebar",
-                                    )
-                                    .changed()
-                                {
-                                    self.persist_prefs();
-                                }
-                                if ui
-                                    .selectable_value(
-                                        &mut self.prefs.nav_layout,
-                                        NavLayout::Topbar,
-                                        "Topbar",
-                                    )
-                                    .changed()
-                                {
-                                    self.persist_prefs();
-                                }
-                            });
-                        });
-                        ui.add_space(8.0);
-
-                        ui.horizontal(|ui| {
-                            ui.label(&lang_lbl);
-                            let mut picked = self.locale;
-                            let list = egui::ComboBox::from_id_salt("settings_locale")
-                                .selected_text(self.locale.display_name())
-                                .show_ui(ui, |ui| {
-                                    for loc in Locale::ALL {
-                                        ui.selectable_value(&mut picked, loc, loc.display_name());
-                                    }
-                                });
-                            name_control(&list.response, &lang_lbl);
-                            if picked != self.locale {
-                                self.set_locale(picked);
-                            }
-                        });
-
-                        ui.horizontal(|ui| {
-                            ui.label(&eng_lbl);
-                            let list = egui::ComboBox::from_id_salt("settings_engine")
-                                .selected_text(&self.prefs.default_engine)
-                                .show_ui(ui, |ui| {
-                                    for eng in scan_ui::ENGINES {
-                                        if ui
-                                            .selectable_value(
-                                                &mut self.prefs.default_engine,
-                                                eng.to_string(),
-                                                eng,
-                                            )
-                                            .changed()
-                                        {
-                                            self.selected_engine = eng.to_string();
-                                            self.persist_prefs();
+                        }
+                        ActiveView::Log => {
+                            let clear_lbl = self.catalog.tr("ui.log.clear").to_string();
+                            let open_lbl = self.catalog.tr("ui.log.open_scans").to_string();
+                            skin_card(ui, &palette, |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.button(&open_lbl).clicked() {
+                                        if let Ok(base) = std::env::var("LOCALAPPDATA") {
+                                            let dir =
+                                                PathBuf::from(base).join("ocrcraft").join("scans");
+                                            let _ = std::fs::create_dir_all(&dir);
+                                            #[cfg(target_os = "windows")]
+                                            {
+                                                let _ = std::process::Command::new("explorer.exe")
+                                                    .arg(&dir)
+                                                    .spawn();
+                                            }
                                         }
                                     }
+                                    if ui.button(&clear_lbl).clicked() {
+                                        self.logs.clear();
+                                    }
                                 });
-                            name_control(&list.response, &eng_lbl);
-                            self.draw_language_choice(ui, "settings_language");
-                        });
-
-                        if ui
-                            .checkbox(&mut self.prefs.auto_ocr_after_scan, &auto_ocr_lbl)
-                            .changed()
-                        {
-                            self.persist_prefs();
+                                ui.separator();
+                                egui::ScrollArea::vertical()
+                                    .id_salt("log_scroll")
+                                    .show(ui, |ui| {
+                                        for entry in self.logs.iter().rev() {
+                                            let col = match entry.level {
+                                                "ERR" => error_color(&palette),
+                                                "WARN" => palette.accent_warn,
+                                                _ => palette.text_primary,
+                                            };
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "[{}] [{}] {}",
+                                                    entry.time, entry.level, entry.message
+                                                ))
+                                                .monospace()
+                                                .color(col),
+                                            );
+                                        }
+                                    });
+                            });
                         }
-                        ui.horizontal(|ui| {
-                            ui.label(&src_lbl);
-                            let list = egui::ComboBox::from_id_salt("settings_scan_source")
-                                .selected_text(&self.prefs.default_scan_source)
-                                .show_ui(ui, |ui| {
-                                    for src in ["default", "flatbed", "feeder", "auto"] {
+                        ActiveView::Settings => {
+                            let title_lbl = self.catalog.tr("ui.settings.title").to_string();
+                            let theme_lbl = self.catalog.tr("ui.settings.theme").to_string();
+                            let lang_lbl = self.catalog.tr("ui.settings.language").to_string();
+                            let eng_lbl = self.catalog.tr("ui.settings.default_engine").to_string();
+                            let src_lbl = self.catalog.tr("ui.settings.scan_source").to_string();
+                            let duplex_lbl = self.catalog.tr("ui.settings.duplex").to_string();
+                            let split_lbl =
+                                self.catalog.tr("ui.settings.auto_split_spread").to_string();
+                            let rtl_lbl = self.catalog.tr("ui.settings.book_rtl").to_string();
+                            let auto_ocr_lbl = self.catalog.tr("ui.settings.auto_ocr").to_string();
+                            let welcome_lbl =
+                                self.catalog.tr("ui.welcome.show_on_startup").to_string();
+                            let llm_hdr = self.catalog.tr("ui.settings.llm_header").to_string();
+                            let host_lbl = self.catalog.tr("ui.settings.ollama_host").to_string();
+                            let model_lbl = self.catalog.tr("ui.settings.ollama_model").to_string();
+                            let test_lbl = self.catalog.tr("ui.settings.test_ollama").to_string();
+                            let escl_lbl = self.catalog.tr("ui.settings.escl_url").to_string();
+                            let save_lbl = self.catalog.tr("ui.settings.save").to_string();
+
+                            ui.heading(&title_lbl);
+                            ui.separator();
+
+                            let nav_layout_lbl =
+                                self.catalog.tr("ui.settings.nav_layout").to_string();
+                            let sidebar_lbl = self.catalog.tr("ui.nav.sidebar").to_string();
+                            let topbar_lbl = self.catalog.tr("ui.nav.topbar").to_string();
+                            let _ = &theme_lbl;
+                            egui::ScrollArea::vertical()
+                                .id_salt("settings_scroll")
+                                .show(ui, |ui| {
+                                    skin_settings_card(ui, &mut self.skin);
+                                    ui.add_space(8.0);
+                                    skin_card(ui, &palette, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(&nav_layout_lbl);
+                                            if ui
+                                                .selectable_value(
+                                                    &mut self.prefs.nav_layout,
+                                                    NavLayout::Sidebar,
+                                                    &sidebar_lbl,
+                                                )
+                                                .changed()
+                                            {
+                                                self.persist_prefs();
+                                            }
+                                            if ui
+                                                .selectable_value(
+                                                    &mut self.prefs.nav_layout,
+                                                    NavLayout::Topbar,
+                                                    &topbar_lbl,
+                                                )
+                                                .changed()
+                                            {
+                                                self.persist_prefs();
+                                            }
+                                        });
+                                        ui.add_space(4.0);
+                                        ui.horizontal(|ui| {
+                                            ui.label(&lang_lbl);
+                                            if locale_selector(
+                                                ui,
+                                                "ocrcraft_settings_locale",
+                                                &mut self.locale_state.locale,
+                                            ) {
+                                                let picked = Locale::from_code(
+                                                    self.locale_state.locale.code(),
+                                                );
+                                                self.set_locale(picked);
+                                            }
+                                        });
+                                    });
+                                    ui.add_space(8.0);
+
+                                    skin_card(ui, &palette, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(&eng_lbl);
+                                            let list =
+                                                egui::ComboBox::from_id_salt("settings_engine")
+                                                    .selected_text(&self.prefs.default_engine)
+                                                    .show_ui(ui, |ui| {
+                                                        for eng in scan_ui::ENGINES {
+                                                            if ui
+                                                                .selectable_value(
+                                                                    &mut self.prefs.default_engine,
+                                                                    eng.to_string(),
+                                                                    eng,
+                                                                )
+                                                                .changed()
+                                                            {
+                                                                self.selected_engine =
+                                                                    eng.to_string();
+                                                                self.persist_prefs();
+                                                            }
+                                                        }
+                                                    });
+                                            name_control(&list.response, &eng_lbl);
+                                            self.draw_language_choice(ui, "settings_language");
+                                        });
+
                                         if ui
-                                            .selectable_value(
-                                                &mut self.prefs.default_scan_source,
-                                                src.to_string(),
-                                                src,
+                                            .checkbox(
+                                                &mut self.prefs.auto_ocr_after_scan,
+                                                &auto_ocr_lbl,
                                             )
                                             .changed()
                                         {
                                             self.persist_prefs();
                                         }
-                                    }
+                                        ui.horizontal(|ui| {
+                                            ui.label(&src_lbl);
+                                            let list = egui::ComboBox::from_id_salt(
+                                                "settings_scan_source",
+                                            )
+                                            .selected_text(&self.prefs.default_scan_source)
+                                            .show_ui(ui, |ui| {
+                                                for src in ["default", "flatbed", "feeder", "auto"]
+                                                {
+                                                    if ui
+                                                        .selectable_value(
+                                                            &mut self.prefs.default_scan_source,
+                                                            src.to_string(),
+                                                            src,
+                                                        )
+                                                        .changed()
+                                                    {
+                                                        self.persist_prefs();
+                                                    }
+                                                }
+                                            });
+                                            name_control(&list.response, &src_lbl);
+                                        });
+                                        if ui
+                                            .checkbox(&mut self.prefs.duplex, &duplex_lbl)
+                                            .changed()
+                                        {
+                                            self.persist_prefs();
+                                        }
+                                        if ui
+                                            .checkbox(
+                                                &mut self.prefs.auto_split_book_spread,
+                                                &split_lbl,
+                                            )
+                                            .changed()
+                                        {
+                                            self.persist_prefs();
+                                        }
+                                        if ui
+                                            .checkbox(&mut self.prefs.book_rtl_order, &rtl_lbl)
+                                            .changed()
+                                        {
+                                            self.persist_prefs();
+                                        }
+                                        if ui
+                                            .checkbox(
+                                                &mut self.prefs.show_welcome_on_startup,
+                                                &welcome_lbl,
+                                            )
+                                            .changed()
+                                        {
+                                            self.persist_prefs();
+                                        }
+
+                                        ui.separator();
+                                        ui.strong(&llm_hdr);
+                                        ui.horizontal(|ui| {
+                                            ui.label(&host_lbl);
+                                            let field = ui
+                                                .text_edit_singleline(&mut self.prefs.ollama_host);
+                                            name_control(&field, &host_lbl);
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.label(&model_lbl);
+                                            let field = ui
+                                                .text_edit_singleline(&mut self.prefs.ollama_model);
+                                            name_control(&field, &model_lbl);
+                                            if ui.button(&test_lbl).clicked() {
+                                                self.spawn_test_ollama();
+                                            }
+                                        });
+                                        if !self.ollama_models.is_empty() {
+                                            let models = self.ollama_models.clone();
+                                            ui.horizontal_wrapped(|ui| {
+                                                for m in models {
+                                                    if ui.small_button(&m).clicked() {
+                                                        self.prefs.ollama_model = m;
+                                                        self.persist_prefs();
+                                                    }
+                                                }
+                                            });
+                                        }
+
+                                        ui.separator();
+                                        ui.horizontal(|ui| {
+                                            ui.label(&escl_lbl);
+                                            let field = ui.text_edit_singleline(
+                                                &mut self.prefs.escl_scanner_url,
+                                            );
+                                            name_control(&field, &escl_lbl);
+                                        });
+
+                                        ui.add_space(6.0);
+                                        if ui.button(&save_lbl).clicked() {
+                                            self.persist_prefs();
+                                            self.push_log("INFO", "Settings saved");
+                                        }
+                                    });
                                 });
-                            name_control(&list.response, &src_lbl);
-                        });
-                        if ui.checkbox(&mut self.prefs.duplex, &duplex_lbl).changed() {
-                            self.persist_prefs();
                         }
-                        if ui
-                            .checkbox(&mut self.prefs.auto_split_book_spread, &split_lbl)
-                            .changed()
-                        {
-                            self.persist_prefs();
-                        }
-                        if ui
-                            .checkbox(&mut self.prefs.book_rtl_order, &rtl_lbl)
-                            .changed()
-                        {
-                            self.persist_prefs();
-                        }
-                        if ui
-                            .checkbox(&mut self.prefs.show_welcome_on_startup, &welcome_lbl)
-                            .changed()
-                        {
-                            self.persist_prefs();
-                        }
-
-                        ui.separator();
-                        ui.strong(&llm_hdr);
-                        ui.horizontal(|ui| {
-                            ui.label(&host_lbl);
-                            let field = ui.text_edit_singleline(&mut self.prefs.ollama_host);
-                            name_control(&field, &host_lbl);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(&model_lbl);
-                            let field = ui.text_edit_singleline(&mut self.prefs.ollama_model);
-                            name_control(&field, &model_lbl);
-                            if ui.button(&test_lbl).clicked() {
-                                self.spawn_test_ollama();
-                            }
-                        });
-                        if !self.ollama_models.is_empty() {
-                            let models = self.ollama_models.clone();
-                            ui.horizontal_wrapped(|ui| {
-                                for m in models {
-                                    if ui.small_button(&m).clicked() {
-                                        self.prefs.ollama_model = m;
-                                        self.persist_prefs();
-                                    }
-                                }
-                            });
-                        }
-
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            ui.label(&escl_lbl);
-                            let field = ui.text_edit_singleline(&mut self.prefs.escl_scanner_url);
-                            name_control(&field, &escl_lbl);
-                        });
-
-                        ui.add_space(6.0);
-                        if ui.button(&save_lbl).clicked() {
-                            self.persist_prefs();
-                            self.push_log("INFO", "Settings saved");
-                        }
-                    }
-                }
+                    });
             });
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn install_system_fallback_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    let candidates = [
-        ("win_cjk_zh", r"C:\Windows\Fonts\msyh.ttc"),
-        ("win_cjk_ja", r"C:\Windows\Fonts\meiryo.ttc"),
-        ("win_cjk_ko", r"C:\Windows\Fonts\malgun.ttf"),
-    ];
-    let mut added = Vec::new();
-    for (name, path) in candidates {
-        if let Ok(bytes) = std::fs::read(path) {
-            fonts
-                .font_data
-                .insert(name.to_owned(), egui::FontData::from_owned(bytes).into());
-            added.push(name.to_owned());
-        }
-    }
-    if !added.is_empty() {
-        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            fam.extend(added.clone());
-        }
-        if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-            fam.extend(added);
-        }
-        ctx.set_fonts(fonts);
     }
 }
 
@@ -2036,8 +2046,7 @@ fn main() -> eframe::Result<()> {
         "OCRCraft",
         options,
         Box::new(|cc| {
-            #[cfg(target_os = "windows")]
-            install_system_fallback_fonts(&cc.egui_ctx);
+            craft_biz_ui::theme::install_fonts(&cc.egui_ctx);
             OcrCraftApp::new()
                 .map(|app| Box::new(app) as Box<dyn eframe::App>)
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)

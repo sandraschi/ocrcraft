@@ -610,10 +610,11 @@ impl CorpusUiState {
                     ui.add_space(4.0);
                     let word_count = doc.ocr_text.split_whitespace().count();
                     let char_count = doc.ocr_text.chars().count();
-                    ui.small(
-                        egui::RichText::new(format!("{word_count} words  |  {char_count} chars"))
-                            .color(palette.text_secondary),
-                    );
+                    let stats_line = catalog
+                        .tr("ui.corpus.stats")
+                        .replace("{words}", &word_count.to_string())
+                        .replace("{chars}", &char_count.to_string());
+                    ui.small(egui::RichText::new(stats_line).color(palette.text_secondary));
                 });
             }
         });

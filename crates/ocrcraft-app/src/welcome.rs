@@ -6,7 +6,7 @@
 use eframe::egui::{self, Color32, CornerRadius, Margin, Pos2, Rect, Stroke, Vec2};
 
 use crate::i18n::Catalog;
-use crate::theme::{accent_button, pill_badge, SkinPalette};
+use crate::theme::{accent_button, pill_badge, skin_card, SkinPalette};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WelcomeAction {
@@ -206,37 +206,32 @@ fn starter_card(
     accent: Color32,
 ) -> bool {
     let mut clicked = false;
-    egui::Frame::new()
-        .fill(palette.card_fill)
-        .stroke(Stroke::new(1.0, palette.card_border))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(14))
-        .show(ui, |ui| {
-            let width = ui.available_width();
-            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                ui.set_min_width(width);
-                ui.set_min_height(176.0);
-                let (bar, _) = ui.allocate_exact_size(Vec2::new(38.0, 3.5), egui::Sense::hover());
-                ui.painter().rect_filled(bar, 1.5, accent);
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(title)
-                        .size(15.0)
-                        .strong()
-                        .color(palette.text_primary),
-                );
-                ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new(desc)
-                        .size(12.5)
-                        .color(palette.text_secondary),
-                );
-                ui.add_space(14.0);
-                if ui.button(egui::RichText::new(btn_label).strong()).clicked() {
-                    clicked = true;
-                }
-            });
+    skin_card(ui, palette, |ui| {
+        let width = ui.available_width();
+        ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+            ui.set_min_width(width);
+            ui.set_min_height(176.0);
+            let (bar, _) = ui.allocate_exact_size(Vec2::new(38.0, 3.5), egui::Sense::hover());
+            ui.painter().rect_filled(bar, 1.5, accent);
+            ui.add_space(8.0);
+            ui.label(
+                egui::RichText::new(title)
+                    .size(15.0)
+                    .strong()
+                    .color(palette.text_primary),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(desc)
+                    .size(12.5)
+                    .color(palette.text_secondary),
+            );
+            ui.add_space(14.0);
+            if ui.button(egui::RichText::new(btn_label).strong()).clicked() {
+                clicked = true;
+            }
         });
+    });
     clicked
 }
 
