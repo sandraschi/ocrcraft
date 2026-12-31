@@ -33,7 +33,7 @@ OCRCraft is a free, clean-room app for scanning, reading and filing paper, made 
 
 OCRCraft follows the layered architecture and conventions of the Craft family and reuses open-source building blocks from [`storytold/craft-libs`](https://github.com/storytold/craft-libs) (`craft-docx`, `craft-rtf`, `craft-wordmodel`, `craft-mcp-server`, `craft-jsonrpc`) alongside [`hayro`](https://crates.io/crates/hayro) for pure-Rust PDF rasterization.
 
-**Status:** version 0.7.0, a pre-release for Windows. Reading, checking, export and flatbed scanning work. Nobody has used it every day yet, and most tests used made-up pages. What is missing is listed [below](#status-and-what-is-missing).
+**Status:** version 0.8.0, a pre-release for Windows. Reading, checking, export and flatbed scanning work. Nobody has used it every day yet, and most tests used made-up pages. What is missing is listed [below](#status-and-what-is-missing).
 
 ![A fax with three pages in OCRCraft: the second page was turned upright, its words are marked](./docs/images/doc-scan.png)
 
@@ -153,7 +153,7 @@ Launcher switches in [start.ps1](./start.ps1):
 
 ### Build the Windows installer
 
-`just release-dry` runs all checks and puts the programs, `ocrcraft-0.7.0-setup.exe`, a portable zip and the bundle for Claude Desktop into `dist\` (needs NSIS and Bun). Nothing is published. The installer needs no administrator rights, installs into `%LOCALAPPDATA%\Programs\OCRCraft`, and uninstalling keeps your scans, depot and settings in `%LOCALAPPDATA%\ocrcraft`. It is not signed, so Windows may warn about an unknown publisher.
+`just release-dry` runs all checks and puts the programs, `ocrcraft-0.8.0-setup.exe`, a portable zip and the bundle for Claude Desktop into `dist\` (needs NSIS and Bun). Nothing is published. The installer needs no administrator rights, installs into `%LOCALAPPDATA%\Programs\OCRCraft`, and uninstalling keeps your scans, depot and settings in `%LOCALAPPDATA%\ocrcraft`. It is not signed, so Windows may warn about an unknown publisher.
 
 ## How it is put together
 

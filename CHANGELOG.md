@@ -2,7 +2,12 @@
 
 All notable changes to `ocrcraft` are documented here.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-31
+
+- New: the window speaks nine languages, and has more skins. Most translations are machine-made and unreviewed.
+- Photocopies are printed through Windows directly, without PowerShell.
+- More fields and buttons have names for screen readers.
+- Fixed: Copy and paste work with other programs, web links open in the browser, and languages such as Japanese and Chinese show up properly.
 
 ## [0.7.0] - 2026-12-26
 
