@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	对扫描胶片应用保边降颗粒处理（light/medium/heavy）
 @id	scan.photocopy	一键复印：扫描页面并直接发送到默认打印机
 @id	batch.process_folder	对收件箱目录执行热文件夹批量 OCR、可搜索 PDF 导出与自动归档
+@id	image.deskew	检测并校正扫描页面图像的轻微倾斜
+@id	shoebox.process	将一叠收据扫描件合并为单个可搜索 PDF 与 Excel 账本
+@id	film.list	检查 Plustek OpticFilm 驱动状态并列出胶片扫描仪
 @id	menu.view.nav_layout	切换侧边栏 / 顶部栏
 @id	menu.help.center	帮助中心 (F1)
 @id	menu.help.shortcuts	键盘快捷键

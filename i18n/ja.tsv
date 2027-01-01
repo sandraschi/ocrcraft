@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	エッジを保持しながらフィルム粒状性を低減(light/medium/heavy)
 @id	scan.photocopy	ワンクリックコピー: スキャンして既定のプリンターへ直接印刷
 @id	batch.process_folder	ホットフォルダの一括OCR・検索可能PDF作成・自動分類を実行
+@id	image.deskew	スキャン画像のわずかな傾きを検出して補正
+@id	shoebox.process	レシートの束を検索可能PDFとExcel台帳にまとめる
+@id	film.list	Plustek OpticFilmドライバ状態を確認しフィルムスキャナを一覧表示
 @id	menu.view.nav_layout	サイドバー / トップバー切替
 @id	menu.help.center	ヘルプセンター (F1)
 @id	menu.help.shortcuts	キーボードショートカット

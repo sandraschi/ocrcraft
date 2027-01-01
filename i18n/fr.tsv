@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	Appliquer une reduction du grain de film preservant les contours
 @id	scan.photocopy	Photocopie en 1 clic : numeriser et envoyer directement a l'imprimante par defaut
 @id	batch.process_folder	Executer le dossier actif : OCR par lots, PDF indexe et classement automatique
+@id	image.deskew	Detecter et redresser une legere inclinaison sur une page numerisee
+@id	shoebox.process	Transformer une pile de recus en un PDF indexe et un tableau Excel
+@id	film.list	Verifier le pilote Plustek OpticFilm et lister les scanners de films
 @id	menu.view.nav_layout	Basculer barre laterale / barre superieure
 @id	menu.help.center	Centre d'aide (F1)
 @id	menu.help.shortcuts	Raccourcis clavier

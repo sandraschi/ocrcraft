@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	Kantenerhaltende Filmkorn-Reduktion (light, medium, heavy) anwenden
 @id	scan.photocopy	1-Klick-Fotokopie: scannen und direkt an den Standarddrucker senden
 @id	batch.process_folder	Hot-Folder Stapel-OCR, PDF-Export und Auto-Ablage ausfuehren
+@id	image.deskew	Leichte Schraeglage auf einer gescannten Seite erkennen und begradigen
+@id	shoebox.process	Belegstapel in ein durchsuchbares PDF und eine Excel-Liste umwandeln
+@id	film.list	Plustek-OpticFilm-Treiber pruefen und Filmscanner auflisten
 @id	menu.view.nav_layout	Seitenleiste / Kopfleiste umschalten
 @id	menu.help.center	Hilfe-Center (F1)
 @id	menu.help.shortcuts	Tastenkuerzel

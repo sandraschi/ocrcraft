@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative
 @id	scan.photocopy	1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer
 @id	batch.process_folder	Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder
+@id	image.deskew	Detect and straighten small-angle slant on a scanned page image
+@id	shoebox.process	Turn a pile of receipt scans into one searchable PDF and an Excel ledger
+@id	film.list	Check Plustek OpticFilm driver readiness and list film scanners
 @id	menu.view.nav_layout	Toggle Sidebar / Topbar
 @id	menu.help.center	Help Center (F1)
 @id	menu.help.shortcuts	Keyboard Shortcuts

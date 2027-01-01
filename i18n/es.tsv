@@ -125,6 +125,9 @@
 @id	photo.reduce_grain	Aplicar reduccion de grano de pelicula preservando bordes
 @id	scan.photocopy	Fotocopia en 1 clic: escanear y enviar directamente a la impresora predeterminada
 @id	batch.process_folder	Ejecutar carpeta activa: OCR por lotes, PDF buscable y organizacion automatica
+@id	image.deskew	Detectar y enderezar una leve inclinacion en una pagina escaneada
+@id	shoebox.process	Convertir una pila de recibos en un PDF buscable y una hoja de Excel
+@id	film.list	Comprobar el controlador Plustek OpticFilm y listar escaneres de pelicula
 @id	menu.view.nav_layout	Alternar barra lateral / barra superior
 @id	menu.help.center	Centro de ayuda (F1)
 @id	menu.help.shortcuts	Atajos de teclado
