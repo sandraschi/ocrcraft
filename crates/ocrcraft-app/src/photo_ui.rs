@@ -138,10 +138,7 @@ impl OcrCraftApp {
                     }
                     if let Some(dir) = &self.photo.last_output {
                         if ui.button(self.catalog.tr("ui.photo.folder_show")).clicked() {
-                            #[cfg(target_os = "windows")]
-                            let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
-                            #[cfg(not(target_os = "windows"))]
-                            let _ = dir;
+                            crate::open_in_explorer(dir);
                         }
                     }
                 });

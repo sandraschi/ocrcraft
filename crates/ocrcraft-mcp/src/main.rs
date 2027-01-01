@@ -633,7 +633,8 @@ fn main() -> ExitCode {
             Ok(params) => {
                 let res = dispatch_json(&mut open_engine(), &id, params);
                 print_json(&res);
-                if res["ok"] == true {
+                let has_failures = res["result"]["failed_count"].as_u64().unwrap_or(0) > 0;
+                if res["ok"] == true && !has_failures {
                     ExitCode::SUCCESS
                 } else {
                     ExitCode::from(1)
@@ -655,8 +656,13 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
-            let mut engine = open_engine();
-            engine.limit_to(roots);
+            let mut engine = match OcrCraftEngine::open_for_roots(roots) {
+                Ok(eng) => eng,
+                Err(err) => {
+                    eprintln!("ocrcraft-mcp fatal engine init error: {err}");
+                    return ExitCode::from(1);
+                }
+            };
             if let Err(err) = run_mcp_stdio(&mut engine) {
                 eprintln!("ocrcraft-mcp stdio error: {err}");
                 return ExitCode::from(1);

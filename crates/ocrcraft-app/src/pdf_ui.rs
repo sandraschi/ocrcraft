@@ -493,14 +493,9 @@ impl OcrCraftApp {
             }
             if let Some(file) = &self.pdf.last_output {
                 if ui.button(self.catalog.tr("ui.pdf.show_saved")).clicked() {
-                    #[cfg(target_os = "windows")]
                     if let Some(folder) = file.parent() {
-                        let _ = std::process::Command::new("explorer.exe")
-                            .arg(folder)
-                            .spawn();
+                        crate::open_in_explorer(folder);
                     }
-                    #[cfg(not(target_os = "windows"))]
-                    let _ = file;
                 }
             }
             if self.pdf.busy() {

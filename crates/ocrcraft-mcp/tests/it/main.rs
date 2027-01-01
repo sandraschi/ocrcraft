@@ -179,3 +179,23 @@ fn the_bundle_lists_every_tool_and_asks_for_the_folders() {
         assert!(args.contains(root), "{args}");
     }
 }
+
+#[test]
+fn hot_folder_with_failed_file_exits_nonzero() {
+    let profile = Profile::new("hot_fail");
+    let inbox = profile.0.join("inbox");
+    let out = profile.0.join("out");
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("corrupt.png"), b"not a valid png").unwrap();
+    let params = serde_json::json!({
+        "inbox_dir": inbox,
+        "output_dir": out,
+        "engine": "winrt"
+    })
+    .to_string();
+    let res = profile.start(&["run", "batch.process_folder", "--params", &params], "");
+    assert_eq!(res.status.code(), Some(1), "{res:?}");
+    let body: serde_json::Value = serde_json::from_slice(&res.stdout).unwrap();
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["result"]["failed_count"], 1);
+}

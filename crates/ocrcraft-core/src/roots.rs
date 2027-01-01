@@ -7,6 +7,7 @@
 //! Not covered, and said so in `HELP.md`: a folder swapped between the check and the opening,
 //! and OCRCraft's own data (the Corpus Depot, temporary pages).
 
+use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
 
 use crate::{Command, CoreError};
@@ -56,6 +57,12 @@ impl Roots {
         self.may_write(name)
     }
 
+    /// Location of the isolated Corpus Depot database inside this agent's write folder.
+    pub fn corpus_db_path(&self) -> Result<PathBuf, CoreError> {
+        let dir = self.own_folder("corpus")?;
+        Ok(PathBuf::from(dir).join("corpus.db"))
+    }
+
     pub(crate) fn may_read(&self, given: &str) -> Result<String, CoreError> {
         self.allowed(given, false)
     }
@@ -97,11 +104,13 @@ impl Roots {
             | Command::CorpusSearch { .. }
             | Command::CorpusList
             | Command::ScanList
-            | Command::ScanEsclCapabilities { .. }
             | Command::OrganizeClassify { .. }
             | Command::WikiCraftSearch { .. }
             // The scans of a photocopy go into a folder of the agent, see `dispatch`.
             | Command::ScanPhotocopy { .. } => {}
+            Command::ScanEsclCapabilities { base_url } => {
+                may_reach_escl(base_url)?;
+            }
             Command::OcrProcess { path, .. }
             | Command::ImageCheckBlank { path, .. }
             | Command::PdfInspect { path }
@@ -110,7 +119,18 @@ impl Roots {
             | Command::CorpusRegister {
                 source_path: path, ..
             } => read(path)?,
-            Command::ScanCapture { output_dir, .. } | Command::ScanEsclCapture { output_dir, .. } => {
+            Command::ScanCapture { output_dir, .. } => {
+                *output_dir = Some(match output_dir.as_deref() {
+                    Some(dir) if !dir.trim().is_empty() => self.may_write(dir)?,
+                    _ => self.own_folder("scans")?,
+                });
+            }
+            Command::ScanEsclCapture {
+                base_url,
+                output_dir,
+                ..
+            } => {
+                may_reach_escl(base_url)?;
                 *output_dir = Some(match output_dir.as_deref() {
                     Some(dir) if !dir.trim().is_empty() => self.may_write(dir)?,
                     _ => self.own_folder("scans")?,
@@ -295,6 +315,64 @@ fn never_a_file(path: &str) -> Option<&'static str> {
         }
     }
     None
+}
+
+/// Restrict agent eSCL requests to local LAN, loopback, or `.local` mDNS scanners.
+fn may_reach_escl(base_url: &str) -> Result<(), CoreError> {
+    let trimmed = base_url.trim();
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .ok_or_else(|| {
+            refused(format!(
+                "not allowed to reach {trimmed}: eSCL URL must start with http:// or https://"
+            ))
+        })?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return Err(refused(format!(
+            "not allowed to reach {trimmed}: eSCL URL must name a local scanner host without credentials"
+        )));
+    }
+    let host = if let Some(after_open) = authority.strip_prefix('[') {
+        let end = after_open.find(']').ok_or_else(|| {
+            refused(format!(
+                "not allowed to reach {trimmed}: malformed IPv6 host"
+            ))
+        })?;
+        &after_open[..end]
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    let host_lower = host.to_ascii_lowercase();
+    if host_lower == "localhost"
+        || (host_lower.ends_with(".local")
+            && host_lower.len() > ".local".len()
+            && !host_lower.starts_with('.'))
+    {
+        return Ok(());
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        let allowed = match ip {
+            IpAddr::V4(v4) => {
+                let [a, b, _, _] = v4.octets();
+                v4.is_loopback()
+                    || a == 10
+                    || (a == 172 && (16..=31).contains(&b))
+                    || (a == 192 && b == 168)
+            }
+            IpAddr::V6(v6) => {
+                let first = v6.segments()[0];
+                v6.is_loopback() || (first & 0xfe00) == 0xfc00
+            }
+        };
+        if allowed {
+            return Ok(());
+        }
+    }
+    Err(refused(format!(
+        "not allowed to reach {trimmed}: agents may only contact local LAN, loopback, or .local eSCL scanners"
+    )))
 }
 
 /// The real place of a path. What is not there yet is judged by its nearest folder that is.

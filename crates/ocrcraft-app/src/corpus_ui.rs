@@ -514,12 +514,7 @@ impl CorpusUiState {
                             if Path::new(&doc.source_path).exists()
                                 && ui.small_button(catalog.tr("ui.corpus.reveal")).clicked()
                             {
-                                #[cfg(target_os = "windows")]
-                                {
-                                    let _ = std::process::Command::new("explorer.exe")
-                                        .arg(format!("/select,{}", doc.source_path))
-                                        .spawn();
-                                }
+                                crate::open_in_explorer(format!("/select,{}", doc.source_path));
                             }
                         });
                     }

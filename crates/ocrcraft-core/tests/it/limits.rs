@@ -185,3 +185,52 @@ fn links_do_not_lead_out() {
     )
     .is_err());
 }
+
+#[test]
+fn escl_addresses_stay_local() {
+    let dir = Folder::new("roots_escl");
+    let mut agent = agent(&dir);
+    for bad in [
+        "https://example.com/eSCL",
+        "http://8.8.8.8:8080",
+        "http://169.254.169.254/latest/meta-data",
+        "http://user:pass@192.168.1.50:8080",
+        "ftp://192.168.1.50/eSCL",
+    ] {
+        let err = run_in(
+            &mut agent,
+            "scan.escl_capabilities",
+            json!({ "base_url": bad }),
+        )
+        .unwrap_err();
+        assert!(err.contains("not allowed to reach"), "{bad}: {err}");
+        let err_cap =
+            run_in(&mut agent, "scan.escl_capture", json!({ "base_url": bad })).unwrap_err();
+        assert!(err_cap.contains("not allowed to reach"), "{bad}: {err_cap}");
+    }
+}
+
+#[test]
+fn agent_corpus_stays_in_write_folder() {
+    let dir = Folder::new("roots_corpus");
+    for name in ["read", "write"] {
+        std::fs::create_dir_all(dir.file(name)).unwrap();
+    }
+    page(&dir.file("read/page.png"));
+    let roots = Roots::new(&[dir.file("read")], &[dir.file("write")]).unwrap();
+    let mut engine = OcrCraftEngine::open_for_roots(roots).unwrap();
+    let reg = run_in(
+        &mut engine,
+        "corpus.register",
+        json!({
+            "title": "Scoped Receipt",
+            "source_path": dir.file("read/page.png"),
+            "ocr_text": "Scoped agent corpus entry"
+        }),
+    )
+    .unwrap();
+    assert_eq!(reg["title"], "Scoped Receipt");
+    assert!(dir.file("write/corpus/corpus.db").exists());
+    let hits = run_in(&mut engine, "corpus.search", json!({ "query": "Scoped" })).unwrap();
+    assert_eq!(hits["documents"].as_array().unwrap().len(), 1);
+}

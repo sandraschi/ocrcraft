@@ -839,6 +839,15 @@ impl OcrCraftEngine {
         })
     }
 
+    /// Open an agent-scoped engine whose Corpus Depot lives inside its write root.
+    pub fn open_for_roots(roots: Roots) -> Result<Self, CoreError> {
+        let db_path = roots.corpus_db_path()?;
+        Ok(Self {
+            corpus: CorpusStore::open(&db_path)?,
+            roots: Some(roots),
+        })
+    }
+
     pub fn delete_corpus_doc(&self, id: &str) -> Result<bool, CoreError> {
         self.corpus.delete_by_id(id)
     }

@@ -1785,12 +1785,7 @@ impl eframe::App for OcrCraftApp {
                                             let dir =
                                                 PathBuf::from(base).join("ocrcraft").join("scans");
                                             let _ = std::fs::create_dir_all(&dir);
-                                            #[cfg(target_os = "windows")]
-                                            {
-                                                let _ = std::process::Command::new("explorer.exe")
-                                                    .arg(&dir)
-                                                    .spawn();
-                                            }
+                                            open_in_explorer(&dir);
                                         }
                                     }
                                     if ui.button(&clear_lbl).clicked() {
@@ -2031,6 +2026,27 @@ impl eframe::App for OcrCraftApp {
                     });
             });
     }
+}
+
+/// Resolve Windows Explorer by its full system path.
+pub(crate) fn explorer_exe() -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .or_else(|| std::env::var_os("WINDIR"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join("explorer.exe")
+}
+
+/// Open a folder or selection in Windows Explorer using its full system path.
+pub(crate) fn open_in_explorer(arg: impl AsRef<std::ffi::OsStr>) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new(explorer_exe())
+            .arg(arg.as_ref())
+            .spawn();
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = arg;
 }
 
 fn main() -> eframe::Result<()> {
