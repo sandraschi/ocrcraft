@@ -46,7 +46,7 @@ If someone only wants one PDF made searchable, PdfCraft is the better tool, and 
 - [ ] Email and Submit (Sandra)
 - [ ] A PC without development tools
 - [ ] Someone who uses a screen reader
-- [ ] Start `explorer.exe` by its full path (four places in the app). The rules ask for that with programs of Windows
+- [x] Start `explorer.exe` by its full path (four places in the app). The rules ask for that with programs of Windows
 - [ ] A real document feeder, a network scanner, a real photocopy, real slides
 - [ ] The scanner guides in `docs/help/` name scanners and scanner programs. They are buying and compatibility advice; a reviewer may still want the program names out.
 - [ ] The Storytold standards themselves are not kept in this repo. The points above were judged from the fleet's summary of them.

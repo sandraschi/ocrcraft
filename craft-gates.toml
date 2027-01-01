@@ -1,7 +1,7 @@
 [app]
 name = "ocrcraft"
 crate_ui = "ocrcraft-app"
-locales_offered = ["en"]
+locales_offered = ["en", "de", "fr", "es", "ja", "ko", "zh"]
 coverage_floor = 80
 cli_commands = "cargo run -q -p ocrcraft-mcp -- commands --json"
 

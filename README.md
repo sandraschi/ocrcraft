@@ -8,7 +8,7 @@
 
 <p>
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-2b47b5?style=flat-square&logo=rust&logoColor=white">
-  <img alt="Pre-release 0.7.0" src="https://img.shields.io/badge/version-0.7.0%20(pre--release)-3b5bdb?style=flat-square">
+  <img alt="Pre-release 0.8.0" src="https://img.shields.io/badge/version-0.8.0%20(pre--release)-3b5bdb?style=flat-square">
   <img alt="Windows only" src="https://img.shields.io/badge/platform-Windows%20only-3b5bdb?style=flat-square">
   <img alt="Licensed MIT OR Apache-2.0" src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-3b5bdb?style=flat-square">
   <img alt="Agents: CLI and MCP" src="https://img.shields.io/badge/agents-CLI%20%7C%20MCP-3b5bdb?style=flat-square">
@@ -27,7 +27,7 @@
 
 </div>
 
-**Last reviewed:** 2026-12-26
+**Last reviewed:** 2027-01-01
 
 OCRCraft is a free, clean-room app for scanning, reading and filing paper, made for light everyday use without a subscription. **It runs on Windows 10 and 11 only**, because it reads with the text recognition built into Windows. Office flatbeds work today. Direct control of the Plustek OpticFilm slide scanners is [planned](./docs/OPTICFILM_PLAN.md) and not built yet. It runs as a native GPU-rendered desktop app (`ocrcraft-app`, via `egui 0.37`) and as a headless CLI + MCP stdio server (`ocrcraft-mcp`) sharing the exact same typed `Command::dispatch` bus in `ocrcraft-core`.
 
@@ -91,7 +91,7 @@ Share of wrong characters on pages we made ourselves (Windows OCR, 2026-12-26). 
 
 ## Get it
 
-Look under [Releases](https://github.com/sandraschi/ocrcraft/releases) for version 0.7.0 or later: an installer, a portable zip, the plain programs, a bundle for Claude Desktop and `SHA256SUMS.txt`. If only the old pre-release 0.5.0 is listed there, 0.7.0 is not out yet. Version 0.5.0 has the faults listed in the [changelog](./CHANGELOG.md). You can also [build it from source](#build-from-source).
+Look under [Releases](https://github.com/sandraschi/ocrcraft/releases) for version 0.8.0 or later: an installer, a portable zip, the plain programs, a bundle for Claude Desktop and `SHA256SUMS.txt`. You can also [build it from source](#build-from-source).
 
 The installer needs no administrator rights. The programs are not signed, so Windows may warn about an unknown publisher.
 
@@ -170,7 +170,7 @@ Workspace-wide invariants enforced by compiler & CI gates:
 
 ## Status and what is missing
 
-OCRCraft is currently at **`v0.7.0` (pre-release)** and has **not yet passed daily-use acceptance or T2/T3 sign-off**. Core CLI/MCP pipelines are covered by automated unit tests, while GUI, real film-scanner transparency units, and cloud engines remain under active verification.
+OCRCraft is currently at **`v0.8.0` (pre-release)** and has **not yet passed daily-use acceptance or T2/T3 sign-off**. Core CLI/MCP pipelines are covered by automated unit tests, while GUI, real film-scanner transparency units, and cloud engines remain under active verification.
 
 Key items still open (full dated tracker in [docs/gaps.md](./docs/gaps.md)):
 - Plustek OpticFilm control: prescan, scan area, automatic edge removal, light and infrared pass ([plan](./docs/OPTICFILM_PLAN.md))

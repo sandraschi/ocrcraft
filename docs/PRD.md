@@ -1,10 +1,10 @@
 # OCRCraft - Product Requirements Document (PRD)
 
 - **Product:** OCRCraft (`ocrcraft`)
-- **Version:** `0.7.0` (pre-release; target `v1.0.0` StoryTold Community Release)
+- **Version:** `0.8.0` (pre-release; target `v1.0.0` StoryTold Community Release)
 - **Owner:** Sandra Schipal
 - **Status:** Active
-- **Last reviewed:** 2026-12-26
+- **Last reviewed:** 2027-01-01
 
 ---
 
@@ -48,7 +48,7 @@ OCRCraft unifies document OCR, flatbed/ADF/AirScan scanning, book digitization, 
    - **Exports (via `storytold/craft-libs`)**: `craft-docx` + `craft-wordmodel` (`export.docx`), `craft-rtf` (`export.rtf`), multi-sheet `export.xlsx`, EPUB 3 (`export.epub`), plus `.md`/`.txt`/`.json`. No coupling to internal `pdfcraft-*` crates.
    - **Organizer, Corpus & Ecosystem Bridges**: Whole-word + German compound-stem classification (`organize.classify`), category/year archival (`organize.file`), persistent SQLite FTS5 Corpus Depot (`corpus.*`), free Hot Folders (`batch.process_folder`), WikiCraft bridge (`wikicraft.publish`, `wikicraft.search`), PhotoCraft bridge (`photocraft.send`), and LightCraft bridge (`lightcraft.send`).
 2. **`ocrcraft-mcp` (L2)**: `clap` `--json` CLI + stdio JSON-RPC MCP server powered by `craft-mcp-server` and `craft-jsonrpc`, exposing all 40 commands with strict JSON `inputSchema` (`additionalProperties: false`) and zero stdout noise.
-3. **`ocrcraft-app` (L3)**: Native `egui 0.37` / `eframe` GPU desktop app calling `ocrcraft-core::dispatch` in-process on background worker threads (zero localhost ports), with 6 Craft themes, live i18n (`en`, `de`, `en-XA`, `ar-XB`), persisted `prefs.json`, local Ollama Document Chat tab, dedicated Book Scan view, Activity Log tab, and Settings tab.
+3. **`ocrcraft-app` (L3)**: Native `egui 0.37` / `eframe` GPU desktop app calling `ocrcraft-core::dispatch` in-process on background worker threads (zero localhost ports), with devcraft-grade Craft themes, live i18n (`en`, `de`, `fr`, `es`, `ja`, `ko`, `zh`, `en-XA`, `ar-XB`), persisted `prefs.json`, local Ollama Document Chat tab, dedicated Book Scan view, Activity Log tab, and Settings tab.
 
 ---
 

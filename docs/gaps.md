@@ -1,13 +1,12 @@
 # OCRCraft - Known Gaps
 
-**Last reviewed:** 2026-12-26
+**Last reviewed:** 2027-01-01
 
 Dated, honest list of what is not built or not yet verified. Items are removed only when implemented and tested.
 
 - **2026-12-26 - Windows only:** OCRCraft reads with the text recognition of Windows, so there are no Linux or macOS versions. The code builds only for Windows today.
 - **2026-12-26 - Difficult pages:** turned pages, multi-page TIFFs, large scans and languages were tested with pages we drew ourselves, not with real scans. Pages are turned in steps of 90 degrees; a strong slant is not straightened. A page with fewer than about 20 letters can be taken for noise. Turning works with `winrt` only.
-- **2026-12-26 - Agents:** the Corpus Depot is not limited to the folders of an agent, and a folder swapped for a link between check and opening is not caught. An agent can name any address for a network scanner.
-- **2026-12-26 - Exit codes:** a hot folder run ends with 0 even if single files failed; read `failed_count` and `review_count`.
+- **2027-01-01 - Agents:** the Corpus Depot is isolated inside `--automation-write-root/corpus/corpus.db` and `scan.escl_*` is restricted to local LAN, loopback, and `.local` hosts. A folder swapped for a link between check and opening (TOCTOU) is still not caught.
 - **2026-12-26 - Large source files:** `ocrcraft-app/src/main.rs` (2300 lines), `ocrcraft-core/src/lib.rs` (1900), `pdf.rs` (1300) and `photo.rs` (1200) are above the 800 line limit.
 - **2026-12-26 - Shoebox (planned):** a pile of receipts to one searchable PDF plus a sheet with date, shop and amount, each with a link to its place on the scan. Not started.
 - **2026-12-24 - Additional OCR engines (`onnx-indra`, `ollama-vlm`, `mistral`, `deepseek`):** Windows WinRT OCR (`winrt`), Ollama VLM (`ollama-vlm`), Mistral OCR (`mistral-ocr`), DeepSeek API (`deepseek-api`), and `demo` (for tests only) are wired (supporting both raster images and `.pdf` files via `hayro` rasterization); local ONNX Runtime (`ort` Indra-OCR 1M) and engines reporting real per-word confidence remain planned.
