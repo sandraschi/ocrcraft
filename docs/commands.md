@@ -46,3 +46,6 @@ Every command below is dispatched identically by `ocrcraft-mcp` (CLI `--json` an
 | `photo.reduce_grain` | Apply edge-preserving film grain reduction (light, medium, heavy) to a scanned slide or negative |
 | `scan.photocopy` | 1-click photocopy: scan page(s) from the connected scanner and send directly to the default system printer |
 | `batch.process_folder` | Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder |
+| `image.deskew` | Detect and straighten small-angle slant on a scanned page image while preserving DPI |
+| `shoebox.process` | Turn a pile of receipt scans or PDFs into one searchable PDF plus an Excel ledger with date, shop, amount, and scan links |
+| `film.list` | Check Plustek OpticFilm driver readiness and list detected or mock film scanners (Slice 1) |
