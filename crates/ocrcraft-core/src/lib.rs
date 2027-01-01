@@ -24,8 +24,12 @@ pub mod page_images;
 pub mod page_text;
 mod paths;
 pub mod pdf;
+mod pdf_dpi;
 pub mod pdf_edit;
+mod pdf_searchable;
 pub mod photo;
+mod photo_handoff;
+mod photo_restore;
 #[cfg(target_os = "windows")]
 mod printing;
 pub mod roots;
