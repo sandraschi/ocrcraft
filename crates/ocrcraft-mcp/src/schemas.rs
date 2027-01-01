@@ -394,6 +394,35 @@ pub(crate) fn tool_input_schema(id: &str) -> Value {
             "required": ["inbox_dir"],
             "additionalProperties": false
         }),
+        "image.deskew" => json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string" },
+                "max_angle_deg": { "type": "number", "default": 12.0, "description": "Maximum slant angle in degrees to search (1-20)" }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+        "shoebox.process" => json!({
+            "type": "object",
+            "properties": {
+                "input_paths": { "type": "array", "items": { "type": "string" }, "description": "Receipt image/PDF file paths or folders" },
+                "output_dir": { "type": "string", "description": "Folder where shoebox.pdf and shoebox.xlsx are written" },
+                "engine": { "type": "string", "default": "auto" },
+                "language": { "type": "string" },
+                "title": { "type": "string" },
+                "overwrite": { "type": "boolean", "default": false }
+            },
+            "required": ["input_paths", "output_dir"],
+            "additionalProperties": false
+        }),
+        "film.list" => json!({
+            "type": "object",
+            "properties": {
+                "include_mock": { "type": "boolean", "default": false, "description": "Include a deterministic virtual OpticFilm 8200i for offline tests" }
+            },
+            "additionalProperties": false
+        }),
         _ => json!({
             "type": "object",
             "properties": {},

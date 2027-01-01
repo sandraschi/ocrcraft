@@ -252,9 +252,9 @@ fn ocr_process_rasterizes_real_pdf_via_hayro() -> Result<(), CoreError> {
 }
 
 #[test]
-fn command_catalog_has_all_thirty_nine_commands() {
+fn command_catalog_has_all_commands() {
     let cat = command_catalog();
-    assert_eq!(cat.len(), 40);
+    assert_eq!(cat.len(), 43);
 }
 
 #[test]

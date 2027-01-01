@@ -10,10 +10,12 @@
 
 pub mod batch;
 pub mod corpus;
+pub mod deskew;
 pub mod diff;
 pub mod document;
 pub mod escl;
 pub mod export;
+pub mod film;
 pub mod folder_watch;
 pub mod imaging;
 mod legibility;
@@ -34,6 +36,7 @@ mod photo_restore;
 mod printing;
 pub mod roots;
 pub mod scanner;
+pub mod shoebox;
 pub mod table_order;
 pub mod text_check;
 pub mod wikicraft_bridge;
@@ -44,9 +47,11 @@ use thiserror::Error;
 
 use crate::batch::process_hot_folder;
 use crate::corpus::CorpusStore;
+use crate::deskew::deskew_image;
 use crate::diff::compare_texts;
 use crate::escl::{capture_escl_scan, fetch_escl_capabilities};
 use crate::export::{export_docx, export_epub, export_rtf, export_xlsx};
+use crate::film::list_film_scanners;
 use crate::imaging::{is_blank_page, remove_gutter_shadow, rotate_image, split_facing_pages};
 use crate::ocr_http::{has_deepseek_key, has_mistral_key};
 use crate::ocr_winrt::{is_winrt_ocr_available, ocr_languages, WinReader};
@@ -59,6 +64,7 @@ use crate::photo::{
 };
 use crate::roots::Roots;
 use crate::scanner::{capture_scan, interleave_duplex_pages, list_scanners, photocopy_scan};
+use crate::shoebox::process_shoebox;
 use crate::wikicraft_bridge::{publish_to_wikicraft, search_wikicraft};
 
 #[derive(Debug, Error)]
@@ -653,6 +659,29 @@ impl OcrCraftEngine {
                 organize,
                 move_processed,
             )?)),
+            Command::ImageDeskew {
+                path,
+                max_angle_deg,
+            } => Ok(CommandResult::Deskew(deskew_image(&path, max_angle_deg)?)),
+            Command::ShoeboxProcess {
+                input_paths,
+                output_dir,
+                engine,
+                language,
+                title,
+                overwrite,
+            } => Ok(CommandResult::Shoebox(process_shoebox(
+                &input_paths,
+                &output_dir,
+                &engine,
+                language.as_deref(),
+                title.as_deref(),
+                overwrite,
+                self.roots(),
+            )?)),
+            Command::FilmList { include_mock } => Ok(CommandResult::FilmInventory(
+                list_film_scanners(include_mock),
+            )),
         }
     }
 }

@@ -2,9 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::batch::BatchReport;
 use crate::corpus::CorpusDocument;
+use crate::deskew::DeskewReport;
 use crate::diff::DiffReport;
 use crate::escl::{EsclCapabilities, EsclCaptureReport};
 use crate::export::{EpubChapter, ExportReport};
+use crate::film::FilmScannerInventory;
 use crate::imaging::{BlankPageReport, CleanShadowReport, RotateReport, SplitSpreadReport};
 use crate::ocr_winrt::{OcrLanguage, OcrWordBox};
 use crate::organizer::{ClassificationReport, FileOrganizeReport};
@@ -14,6 +16,7 @@ use crate::pdf::{
 };
 use crate::photo::{BedSplitReport, PhotoCraftHandoffReport, PhotoProcessReport};
 use crate::scanner::{PhotocopyReport, ScanCaptureReport, ScannerInventory};
+use crate::shoebox::ShoeboxReport;
 use crate::wikicraft_bridge::{WikiPublishReport, WikiSearchReport};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -330,6 +333,34 @@ pub enum Command {
         #[serde(default)]
         language: Option<String>,
     },
+    #[serde(rename = "image.deskew")]
+    ImageDeskew {
+        path: String,
+        #[serde(default = "default_max_deskew_angle")]
+        max_angle_deg: f32,
+    },
+    #[serde(rename = "shoebox.process")]
+    ShoeboxProcess {
+        input_paths: Vec<String>,
+        output_dir: String,
+        #[serde(default = "default_engine")]
+        engine: String,
+        #[serde(default)]
+        language: Option<String>,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        overwrite: bool,
+    },
+    #[serde(rename = "film.list")]
+    FilmList {
+        #[serde(default)]
+        include_mock: bool,
+    },
+}
+
+fn default_max_deskew_angle() -> f32 {
+    12.0
 }
 
 fn default_true() -> bool {
@@ -476,6 +507,9 @@ pub enum CommandResult {
     BedSplit(BedSplitReport),
     PhotoCraftHandoff(PhotoCraftHandoffReport),
     Batch(BatchReport),
+    Deskew(DeskewReport),
+    Shoebox(ShoeboxReport),
+    FilmInventory(FilmScannerInventory),
 }
 
 pub fn command_catalog() -> Vec<CommandSpec> {
@@ -675,6 +709,24 @@ pub fn command_catalog() -> Vec<CommandSpec> {
             id: "batch.process_folder".to_string(),
             description:
                 "Run Hot Folder batch OCR, searchable PDF export, and auto-organization on an inbox folder"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "image.deskew".to_string(),
+            description:
+                "Detect and straighten small-angle slant on a scanned page image while preserving DPI"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "shoebox.process".to_string(),
+            description:
+                "Turn a pile of receipt scans or PDFs into one searchable PDF plus an Excel ledger with date, shop, amount, and scan links"
+                    .to_string(),
+        },
+        CommandSpec {
+            id: "film.list".to_string(),
+            description:
+                "Check Plustek OpticFilm driver readiness and list detected or mock film scanners (Slice 1)"
                     .to_string(),
         },
     ]

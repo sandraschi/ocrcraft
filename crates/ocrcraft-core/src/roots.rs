@@ -104,6 +104,7 @@ impl Roots {
             | Command::CorpusSearch { .. }
             | Command::CorpusList
             | Command::ScanList
+            | Command::FilmList { .. }
             | Command::OrganizeClassify { .. }
             | Command::WikiCraftSearch { .. }
             // The scans of a photocopy go into a folder of the agent, see `dispatch`.
@@ -142,6 +143,7 @@ impl Roots {
                 ..
             } => odd_paths.iter_mut().chain(even_paths).try_for_each(read)?,
             Command::ImageRotate { path, .. }
+            | Command::ImageDeskew { path, .. }
             | Command::ImageSplitSpread { path, .. }
             | Command::ImageCleanShadow { path, .. }
             | Command::PhotoInvertNegative { path, .. }
@@ -220,6 +222,14 @@ impl Roots {
                 if let Some(dir) = output_dir {
                     write(dir)?;
                 }
+            }
+            Command::ShoeboxProcess {
+                input_paths,
+                output_dir,
+                ..
+            } => {
+                input_paths.iter_mut().try_for_each(read)?;
+                write(output_dir)?;
             }
         }
         Ok(command)

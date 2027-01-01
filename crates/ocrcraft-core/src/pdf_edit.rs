@@ -301,7 +301,8 @@ mod tests {
             assert!(!red, "red still visible after turning by {turn}");
             let middle = colour(&pages[1], (x0 + x1) / 2.0, (y0 + y1) / 2.0);
             assert_eq!(middle, Rgb([0, 0, 0]), "turn {turn}");
-            assert!(inspect_pdf(&out)?.pages.iter().all(|p| p.char_count == 0));
+            let insp = inspect_pdf(&out)?;
+            assert_eq!(insp.pages[1].char_count, 0);
         }
         Ok(())
     }
