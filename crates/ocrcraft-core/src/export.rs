@@ -103,6 +103,140 @@ fn check_out_path(raw: &str) -> Result<PathBuf, CoreError> {
     Ok(out)
 }
 
+fn push_word_table(doc: &mut WordDocument, raw_rows: &[Vec<String>]) {
+    let col_count = raw_rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+    let col_w = (468.0_f32 / col_count as f32).max(40.0);
+    let grid = vec![col_w; col_count];
+    let rule = Some(Border {
+        style: BorderStyle::Single,
+        width: 0.5,
+        color: None,
+        space: 0.0,
+    });
+    let props = TableProps {
+        borders: Some(Borders {
+            top: rule,
+            left: rule,
+            bottom: rule,
+            right: rule,
+            between: rule,
+            inside_v: rule,
+        }),
+        ..TableProps::default()
+    };
+    let rows: Vec<Row> = raw_rows
+        .iter()
+        .enumerate()
+        .map(|(r_idx, row)| {
+            let mut cells = Vec::with_capacity(col_count);
+            for c_idx in 0..col_count {
+                let cell_text = row.get(c_idx).map_or("", String::as_str);
+                let mut p = Paragraph::new();
+                let cprops = CharProps {
+                    bold: (r_idx == 0).then_some(true),
+                    ..CharProps::default()
+                };
+                p.push_text(cell_text, &cprops);
+                cells.push(Cell {
+                    props: CellProps {
+                        width: Some(col_w),
+                        span: 1,
+                        ..CellProps::default()
+                    },
+                    blocks: vec![craft_wordmodel::para_block(p)],
+                    ..Default::default()
+                });
+            }
+            Row {
+                cells,
+                ..Default::default()
+            }
+        })
+        .collect();
+    doc.body.push(std::sync::Arc::new(Block::Table(Table {
+        props,
+        grid,
+        rows,
+        ..Default::default()
+    })));
+}
+
+/// Parse a standalone numeric cell (integer, US decimal, or European decimal) into
+/// canonical Excel `<v>` numeric text. Rejects postal codes with leading zeros, dates,
+/// and strings containing letters or currency symbols.
+fn parse_numeric_cell(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let (sign, body) = if let Some(rest) = s.strip_prefix('-') {
+        ("-", rest)
+    } else if let Some(rest) = s.strip_prefix('+') {
+        ("", rest)
+    } else {
+        ("", s)
+    };
+    if body.is_empty()
+        || !body
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+    {
+        return None;
+    }
+    let dots = body.matches('.').count();
+    let commas = body.matches(',').count();
+    let normalized = match (dots, commas) {
+        (0, 0) => {
+            if body.len() > 1 && body.starts_with('0') {
+                return None;
+            }
+            body.to_string()
+        }
+        (1, 0) => {
+            let (int_p, frac_p) = body.split_once('.')?;
+            if int_p.is_empty() || frac_p.is_empty() || (int_p.len() > 1 && int_p.starts_with('0'))
+            {
+                return None;
+            }
+            format!("{int_p}.{frac_p}")
+        }
+        (0, 1) => {
+            let (int_p, frac_p) = body.split_once(',')?;
+            if int_p.is_empty() || frac_p.is_empty() || (int_p.len() > 1 && int_p.starts_with('0'))
+            {
+                return None;
+            }
+            format!("{int_p}.{frac_p}")
+        }
+        _ => {
+            let last_dot = body.rfind('.');
+            let last_comma = body.rfind(',');
+            let (sep, dec) = match (last_dot, last_comma) {
+                (Some(d), Some(c)) if c > d => ('.', ','),
+                (Some(d), Some(c)) if d > c => (',', '.'),
+                _ => return None,
+            };
+            let (int_part, frac_part) = body.rsplit_once(dec)?;
+            if frac_part.is_empty() || frac_part.contains(sep) {
+                return None;
+            }
+            let groups: Vec<&str> = int_part.split(sep).collect();
+            if groups.len() < 2
+                || groups[0].is_empty()
+                || groups[0].len() > 3
+                || (groups[0].len() > 1 && groups[0].starts_with('0'))
+                || groups[1..].iter().any(|g| g.len() != 3)
+            {
+                return None;
+            }
+            format!("{}.{frac_part}", groups.concat())
+        }
+    };
+    let full = format!("{sign}{normalized}");
+    full.parse::<f64>().ok().filter(|v| v.is_finite())?;
+    Some(full)
+}
+
 fn build_word_document(text: &str, title: Option<&str>) -> (WordDocument, usize) {
     let mut doc = WordDocument::default();
 
@@ -154,63 +288,25 @@ fn build_word_document(text: &str, title: Option<&str>) -> (WordDocument, usize)
                     i += 1;
                 }
                 tables_exported += 1;
-                let col_count = raw_rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-                let col_w = (468.0_f32 / col_count as f32).max(40.0);
-                let grid = vec![col_w; col_count];
-                let rule = Some(Border {
-                    style: BorderStyle::Single,
-                    width: 0.5,
-                    color: None,
-                    space: 0.0,
-                });
-                let props = TableProps {
-                    borders: Some(Borders {
-                        top: rule,
-                        left: rule,
-                        bottom: rule,
-                        right: rule,
-                        between: rule,
-                        inside_v: rule,
-                    }),
-                    ..TableProps::default()
-                };
-                let rows: Vec<Row> = raw_rows
-                    .iter()
-                    .enumerate()
-                    .map(|(r_idx, row)| {
-                        let mut cells = Vec::with_capacity(col_count);
-                        for c_idx in 0..col_count {
-                            let cell_text = row.get(c_idx).map_or("", String::as_str);
-                            let mut p = Paragraph::new();
-                            let cprops = CharProps {
-                                bold: (r_idx == 0).then_some(true),
-                                ..CharProps::default()
-                            };
-                            p.push_text(cell_text, &cprops);
-                            cells.push(Cell {
-                                props: CellProps {
-                                    width: Some(col_w),
-                                    span: 1,
-                                    ..CellProps::default()
-                                },
-                                blocks: vec![craft_wordmodel::para_block(p)],
-                                ..Default::default()
-                            });
-                        }
-                        Row {
-                            cells,
-                            ..Default::default()
-                        }
-                    })
-                    .collect();
-                doc.body.push(std::sync::Arc::new(Block::Table(Table {
-                    props,
-                    grid,
-                    rows,
-                    ..Default::default()
-                })));
+                push_word_table(&mut doc, &raw_rows);
                 continue;
             }
+        }
+        if lines[i].contains('\t') && i + 1 < lines.len() && lines[i + 1].contains('\t') {
+            let mut raw_rows: Vec<Vec<String>> = Vec::new();
+            while i < lines.len() && lines[i].contains('\t') {
+                raw_rows.push(
+                    lines[i]
+                        .trim_end()
+                        .split('\t')
+                        .map(|c| c.trim().to_string())
+                        .collect(),
+                );
+                i += 1;
+            }
+            tables_exported += 1;
+            push_word_table(&mut doc, &raw_rows);
+            continue;
         }
         if let Some(h) = s.strip_prefix("### ") {
             push_para(&mut doc, h.trim(), Some(12.0), true);
@@ -329,10 +425,14 @@ pub fn export_xlsx(text: &str, output_path: &str) -> Result<ExportReport, CoreEr
             sheet_rows.push_str(&format!("<row r=\"{row_num}\">"));
             for (c_idx, cell) in row.iter().enumerate() {
                 let cell_ref = format!("{}{row_num}", col_letter(c_idx));
-                sheet_rows.push_str(&format!(
-                    "<c r=\"{cell_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
-                    xml_escape(cell)
-                ));
+                if let Some(num) = parse_numeric_cell(cell) {
+                    sheet_rows.push_str(&format!("<c r=\"{cell_ref}\"><v>{num}</v></c>"));
+                } else {
+                    sheet_rows.push_str(&format!(
+                        "<c r=\"{cell_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+                        xml_escape(cell)
+                    ));
+                }
             }
             sheet_rows.push_str("</row>");
         }
@@ -570,11 +670,37 @@ mod tests {
                 )?)
             })
             .map_err(|e| CoreError::Processing(e.to_string()))?;
-        for cell in ["B2|Chair", "D2|105,00", "C3|Total", "D3|105,00"] {
+        for cell in ["B2|Chair", "C3|Total"] {
             let (place, text) = cell.split_once('|').unwrap_or_default();
             let want = format!("<c r=\"{place}\" t=\"inlineStr\"><is><t>{text}</t>");
             assert!(rows.contains(&want), "{want} in {rows}");
         }
+        for (place, num) in [("C2", "3"), ("D2", "105.00"), ("D3", "105.00")] {
+            let want = format!("<c r=\"{place}\"><v>{num}</v></c>");
+            assert!(rows.contains(&want), "{want} in {rows}");
+        }
+
+        // Tab-separated OCR rows export as real tables in Word and RTF.
+        let tab_docx = dir.join("tab.docx");
+        let tab_dx = export_docx(
+            "Item\tQty\tPrice\nChair\t3\t105,00\n",
+            &tab_docx.to_string_lossy(),
+            None,
+        )?;
+        assert_eq!(tab_dx.tables_exported, 1);
+        let tab_rtf = dir.join("tab.rtf");
+        let tab_rt = export_rtf(
+            "Item\tQty\tPrice\nChair\t3\t105,00\n",
+            &tab_rtf.to_string_lossy(),
+            None,
+        )?;
+        assert_eq!(tab_rt.tables_exported, 1);
+
+        // Numeric parser preserves postal codes and dates as text.
+        assert_eq!(parse_numeric_cell("1.234,56").as_deref(), Some("1234.56"));
+        assert_eq!(parse_numeric_cell("1,234.56").as_deref(), Some("1234.56"));
+        assert_eq!(parse_numeric_cell("01010"), None);
+        assert_eq!(parse_numeric_cell("26.12.2026"), None);
 
         let epub_p = dir.join("book.epub");
         let ep = export_epub(

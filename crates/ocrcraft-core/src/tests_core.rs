@@ -526,8 +526,10 @@ fn all_output_path_commands_refuse_overwrite_by_default_and_redact_never_overwri
             output_path: t_str(3),
             redactions: vec![PdfRedactionBox {
                 page_index: 0,
-                rect: [0.1, 0.1, 0.5, 0.5]
+                rect: [0.1, 0.1, 0.5, 0.5],
             }],
+            dpi: 150,
+            keep_unredacted_searchable: true,
             overwrite: false,
         })
         .is_err());
@@ -580,8 +582,10 @@ fn all_output_path_commands_refuse_overwrite_by_default_and_redact_never_overwri
             output_path: src_pdf_s.clone(),
             redactions: vec![PdfRedactionBox {
                 page_index: 0,
-                rect: [0.1, 0.1, 0.5, 0.5]
+                rect: [0.1, 0.1, 0.5, 0.5],
             }],
+            dpi: 150,
+            keep_unredacted_searchable: true,
             overwrite: true,
         })
         .is_err());
@@ -596,6 +600,70 @@ fn all_output_path_commands_refuse_overwrite_by_default_and_redact_never_overwri
     let new_bytes = std::fs::read(&targets[4])
         .map_err(|e| CoreError::Processing(format!("read replaced: {e}")))?;
     assert_ne!(new_bytes, sentinel);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn redact_pdf_300dpi_keeps_unredacted_page_searchable() -> Result<(), CoreError> {
+    let dir = std::env::temp_dir().join(format!("ocrcraft_redact300_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| CoreError::Processing(e.to_string()))?;
+    let p1 = dir.join("p1.png");
+    let p2 = dir.join("p2.png");
+    let src_pdf = dir.join("src.pdf");
+    let out_pdf = dir.join("redacted.pdf");
+
+    for p in [&p1, &p2] {
+        image::RgbImage::from_pixel(200, 200, image::Rgb([255, 255, 255]))
+            .save(p)
+            .map_err(|e| CoreError::Processing(e.to_string()))?;
+    }
+    crate::pdf::create_multipage_searchable_pdf(
+        &[
+            crate::pdf::SearchablePageInput {
+                image_path: p1,
+                words: Vec::new(),
+                fallback_text: "PUBLIC_PAGE_ONE_TEXT".to_string(),
+                rotation: 0,
+            },
+            crate::pdf::SearchablePageInput {
+                image_path: p2,
+                words: Vec::new(),
+                fallback_text: "TOP_SECRET_PAGE_TWO".to_string(),
+                rotation: 0,
+            },
+        ],
+        &src_pdf.to_string_lossy(),
+    )?;
+
+    let rep = crate::pdf::redact_pdf_with_options(
+        &src_pdf.to_string_lossy(),
+        &out_pdf.to_string_lossy(),
+        &[PdfRedactionBox {
+            page_index: 1,
+            rect: [0.2, 0.2, 0.8, 0.8],
+        }],
+        300,
+        true,
+    )?;
+    assert_eq!(rep.page_count, 2);
+    assert_eq!(rep.raster_dpi, 300);
+    assert_eq!(rep.redactions_applied, 1);
+
+    let insp = crate::pdf::inspect_pdf(&out_pdf.to_string_lossy())?;
+    assert!(
+        insp.pages[0].text_preview.contains("PUBLIC_PAGE_ONE_TEXT"),
+        "unredacted page must stay searchable: {:?}",
+        insp.pages[0]
+    );
+    assert!(
+        !insp.pages[1].text_preview.contains("TOP_SECRET"),
+        "redacted page must strip hidden text: {:?}",
+        insp.pages[1]
+    );
+    assert_eq!(insp.pages[1].char_count, 0);
 
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())

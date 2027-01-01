@@ -188,6 +188,8 @@ pub(crate) fn tool_input_schema(id: &str) -> Value {
             "properties": {
                 "path": { "type": "string" },
                 "output_path": { "type": "string" },
+                "dpi": { "type": "integer", "default": 150, "description": "Raster DPI for redacted pages (72-600, e.g. 150 or 300)" },
+                "keep_unredacted_searchable": { "type": "boolean", "default": true, "description": "Keep pages without redaction boxes vector-sharp and searchable" },
                 "overwrite": { "type": "boolean", "default": false },
                 "redactions": {
                     "type": "array",

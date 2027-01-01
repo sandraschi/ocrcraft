@@ -171,6 +171,10 @@ pub enum Command {
         path: String,
         output_path: String,
         redactions: Vec<PdfRedactionBox>,
+        #[serde(default = "default_redact_dpi")]
+        dpi: u32,
+        #[serde(default = "default_true")]
+        keep_unredacted_searchable: bool,
         #[serde(default)]
         overwrite: bool,
     },
@@ -330,6 +334,10 @@ pub enum Command {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_redact_dpi() -> u32 {
+    150
 }
 
 fn default_escl_dpi() -> u32 {
@@ -570,7 +578,7 @@ pub fn command_catalog() -> Vec<CommandSpec> {
         CommandSpec {
             id: "pdf.redact".to_string(),
             description:
-                "Irreversibly burn solid black redaction boxes into PDF pages (rasterizes every page to 150 DPI and removes all text layers, including unredacted pages)"
+                "Irreversibly burn solid black redaction boxes into PDF pages (150 or 300 DPI; strips text on redacted pages while keeping unredacted pages searchable by default)"
                     .to_string(),
         },
         CommandSpec {

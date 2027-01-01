@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+use std::io::Cursor;
 use std::path::PathBuf;
 
-use lopdf::{Document, Object, ObjectId};
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
 
 use crate::ocr_winrt::OcrWordBox;
@@ -348,13 +350,25 @@ impl Drop for TempFolder {
     }
 }
 
-/// Irreversibly redact regions of a PDF by rasterizing pages at 150 DPI via `hayro`,
-/// burning solid black pixels over each normalized `[x0, y0, x1, y1]` box, and writing
-/// a fresh PDF with zero surviving hidden text underneath.
+/// Irreversibly redact regions of a PDF at the default 150 DPI, keeping unredacted pages searchable.
 pub fn redact_pdf(
     path_str: &str,
     output_path: &str,
     redactions: &[PdfRedactionBox],
+) -> Result<PdfRedactReport, CoreError> {
+    redact_pdf_with_options(path_str, output_path, redactions, 150, true)
+}
+
+/// Irreversibly redact regions of a PDF at `dpi` (72..=600, e.g. 150 or 300).
+/// Redacted pages are rasterized via `hayro`, burned with solid black pixels, and stripped of all
+/// text and annotation layers. When `keep_unredacted_searchable` is true, pages without redaction
+/// boxes keep their original vector/text layers untouched.
+pub fn redact_pdf_with_options(
+    path_str: &str,
+    output_path: &str,
+    redactions: &[PdfRedactionBox],
+    dpi: u32,
+    keep_unredacted_searchable: bool,
 ) -> Result<PdfRedactReport, CoreError> {
     let src = check_safe_path(path_str)?;
     if !src.is_file() {
@@ -365,16 +379,29 @@ pub fn redact_pdf(
             "at least one redaction box is required".to_string(),
         ));
     }
+    if !(72..=600).contains(&dpi) {
+        return Err(CoreError::InvalidParameter(format!(
+            "dpi must be between 72 and 600 (got {dpi})"
+        )));
+    }
     let out = check_safe_path(output_path)?;
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| CoreError::Processing(format!("failed creating pdf dir: {e}")))?;
+        }
+    }
 
+    let dpi_f = dpi as f32;
     let temp = TempFolder(std::env::temp_dir().join(format!(
         "ocrcraft_redact_{}_{}",
         std::process::id(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
     )));
-    let page_pngs = rasterize_pdf_pages(path_str, 150.0, &temp.0)?;
+    let page_pngs = rasterize_pdf_pages(path_str, dpi_f, &temp.0)?;
     let page_count = page_pngs.len();
 
+    let mut redacted_pages = BTreeSet::new();
     for box_item in redactions {
         if box_item.page_index >= page_count {
             return Err(CoreError::InvalidParameter(format!(
@@ -394,9 +421,11 @@ pub fn redact_pdf(
                 "redaction rect must be normalized [x0, y0, x1, y1] with 0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0".to_string(),
             ));
         }
+        redacted_pages.insert(box_item.page_index);
     }
 
     let mut applied = 0usize;
+    let mut burned_images: Vec<Option<image::RgbImage>> = vec![None; page_count];
     for (p_idx, png_path) in page_pngs.iter().enumerate() {
         let page_boxes: Vec<&PdfRedactionBox> = redactions
             .iter()
@@ -422,10 +451,84 @@ pub fn redact_pdf(
             applied += 1;
         }
         save_png_preserving_dpi(
-            &image::DynamicImage::ImageRgb8(rgb),
+            &image::DynamicImage::ImageRgb8(rgb.clone()),
             png_path,
-            Some((150.0, 150.0)),
+            Some((dpi_f, dpi_f)),
         )?;
+        burned_images[p_idx] = Some(rgb);
+    }
+
+    if keep_unredacted_searchable {
+        let mut doc = Document::load(&src)
+            .map_err(|e| CoreError::Processing(format!("failed to load pdf for redaction: {e}")))?;
+        let mut page_ids: Vec<(u32, ObjectId)> = doc.get_pages().into_iter().collect();
+        page_ids.sort_by_key(|(num, _)| *num);
+        if page_ids.len() == page_count {
+            for &p_idx in &redacted_pages {
+                let Some(rgb) = burned_images[p_idx].as_ref() else {
+                    continue;
+                };
+                let (w, h) = rgb.dimensions();
+                let mut jpeg_buf = Cursor::new(Vec::new());
+                let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_buf, 92);
+                enc.encode(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
+                    .map_err(|e| {
+                        CoreError::Processing(format!("failed encoding redacted page jpeg: {e}"))
+                    })?;
+                let img_id = doc.add_object(Stream::new(
+                    dictionary! {
+                        "Type" => "XObject",
+                        "Subtype" => "Image",
+                        "Width" => i64::from(w),
+                        "Height" => i64::from(h),
+                        "ColorSpace" => "DeviceRGB",
+                        "BitsPerComponent" => 8,
+                        "Filter" => "DCTDecode",
+                    },
+                    jpeg_buf.into_inner(),
+                ));
+                let w_pt = w as f32 * 72.0 / dpi_f;
+                let h_pt = h as f32 * 72.0 / dpi_f;
+                let ops = format!("q {w_pt:.2} 0 0 {h_pt:.2} 0 0 cm /ImRedacted Do Q\n");
+                let content_id = doc.add_object(Stream::new(dictionary! {}, ops.into_bytes()));
+                let resources_id = doc.add_object(dictionary! {
+                    "XObject" => dictionary! {
+                        "ImRedacted" => img_id,
+                    },
+                });
+                let page_id = page_ids[p_idx].1;
+                if let Ok(page_dict) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                    page_dict.set("Contents", Object::Reference(content_id));
+                    page_dict.set("Resources", Object::Reference(resources_id));
+                    page_dict.set(
+                        "MediaBox",
+                        Object::Array(vec![
+                            Object::Integer(0),
+                            Object::Integer(0),
+                            Object::Real(w_pt),
+                            Object::Real(h_pt),
+                        ]),
+                    );
+                    page_dict.remove(b"Annots");
+                    page_dict.remove(b"Rotate");
+                    page_dict.remove(b"CropBox");
+                    page_dict.remove(b"StructParents");
+                }
+            }
+            doc.prune_objects();
+            doc.save(&out)
+                .map_err(|e| CoreError::Processing(format!("failed saving redacted pdf: {e}")))?;
+            return Ok(PdfRedactReport {
+                source_path: src.to_string_lossy().into_owned(),
+                output_path: out.to_string_lossy().into_owned(),
+                page_count,
+                redactions_applied: applied,
+                raster_dpi: dpi,
+                notes: format!(
+                    "Redacted page(s) rasterized at {dpi} DPI with all text and annotations stripped; unredacted pages kept searchable."
+                ),
+            });
+        }
     }
 
     let page_inputs: Vec<SearchablePageInput> = page_pngs
@@ -445,8 +548,10 @@ pub fn redact_pdf(
         output_path: rep.output_path,
         page_count: rep.page_count,
         redactions_applied: applied,
-        raster_dpi: 150,
-        notes: "All pages rasterized to 150 DPI images and all text layers removed, including pages without redactions.".to_string(),
+        raster_dpi: dpi,
+        notes: format!(
+            "All pages rasterized to {dpi} DPI images and all text layers removed, including pages without redactions."
+        ),
     })
 }
 

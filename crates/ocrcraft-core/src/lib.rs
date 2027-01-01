@@ -52,7 +52,7 @@ use crate::ocr_http::{has_deepseek_key, has_mistral_key};
 use crate::ocr_winrt::{is_winrt_ocr_available, ocr_languages, WinReader};
 use crate::organizer::{classify_document, organize_and_file};
 use crate::paths::plain_path;
-use crate::pdf::{inspect_pdf, redact_pdf, transform_pdf};
+use crate::pdf::{inspect_pdf, redact_pdf_with_options, transform_pdf};
 use crate::photo::{
     despeckle_photo, invert_negative, ir_clean_photo, reduce_grain_photo, restore_fading_photo,
     send_to_lightcraft, send_to_photocraft, split_bed_photos,
@@ -450,13 +450,17 @@ impl OcrCraftEngine {
                 path,
                 output_path,
                 redactions,
+                dpi,
+                keep_unredacted_searchable,
                 overwrite,
             } => {
                 ensure_output_target_safe(&output_path, overwrite, Some(&path))?;
-                Ok(CommandResult::PdfRedact(redact_pdf(
+                Ok(CommandResult::PdfRedact(redact_pdf_with_options(
                     &path,
                     &output_path,
                     &redactions,
+                    dpi,
+                    keep_unredacted_searchable,
                 )?))
             }
             Command::ExportDocx {
